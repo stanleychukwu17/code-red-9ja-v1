@@ -152,7 +152,8 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 // ProcessINECResultGrabberSync runs periodically (every 15 mins) to poll INEC IReV
 // for newly uploaded polling unit result sheets (EC8A) across all active election grabbers.
 func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+	defer cancel()
 
 	// 1. Acquire distributed lock in Redis to ensure only ONE instance/container executes this sync
 	// In multi-container ECS deployments, all containers trigger the cron at the same time;
@@ -170,6 +171,24 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 		slog.Error("cron INEC grabber: failed to acquire distributed lock", "error", err)
 		return
 	}
+
+	// Keep extending the Redis lock every 5 minutes while a long sync is still in progress
+	lockDone := make(chan struct{})
+	defer close(lockDone)
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				_ = redisTaskProcessor.rdb.Expire(ctx, INECGrabberSyncLockKey, INECGrabberSyncLockTTL).Err()
+			case <-lockDone:
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 
 	// 2. Retrieve Gemini API key for multi-modal AI OCR extraction of EC8A result sheets
 	geminiKey := redisTaskProcessor.cfg.GeminiAPIKey

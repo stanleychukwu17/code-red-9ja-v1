@@ -19,7 +19,10 @@ JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
 WHERE e.election_date <= NOW()
   AND NOW() <= e.election_date + (sqlc.arg('active_sync_days_limit')::int || ' days')::INTERVAL
-  AND g.sync_status NOT IN ('syncing', 'completed', 'paused')
+  AND (
+    g.sync_status NOT IN ('syncing', 'completed', 'paused')
+    OR (g.sync_status = 'syncing' AND g.updated_at < NOW() - INTERVAL '1 hour')
+  )
 ORDER BY g.id ASC;
 
 -- name: ListINECResultGrabbersPaginated :many

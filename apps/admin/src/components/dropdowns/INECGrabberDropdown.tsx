@@ -16,10 +16,7 @@ interface INECGrabberDropdownProps {
   className?: string;
 }
 
-export const INECGrabberDropdown = ({
-  data,
-  className,
-}: INECGrabberDropdownProps) => {
+export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProps) => {
   const [openMenu, setOpenMenu] = useState(false);
   const queryClient = useQueryClient();
 

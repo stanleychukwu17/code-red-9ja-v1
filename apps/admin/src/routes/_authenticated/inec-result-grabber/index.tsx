@@ -1,16 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 import { useEffect } from "react";
-import {
-  Layout,
-  PageHeader,
-  PageSearchLayer,
-  FilterButton,
-} from "@repo/ui/components/custom/AdminLayouts";
-import {
-  INECResultGrabberTable,
-  type INECResultGrabberType,
-} from "#/components/Tables";
+import { Layout, PageHeader, PageSearchLayer, FilterButton } from "@repo/ui/components/custom/AdminLayouts";
+import { INECResultGrabberTable, type INECResultGrabberType } from "#/components/Tables";
 import { INEC_RESULT_GRABBER_TABS } from "./-data";
 import { getINECResultGrabbers } from "#/lib/server/inec_grabber";
 import { useIntersectionObserver } from "usehooks-ts";
@@ -40,6 +32,7 @@ function RouteComponent() {
       }
       return undefined;
     },
+    staleTime: Infinity,
   });
 
   const { ref: sentinelRef, isIntersecting } = useIntersectionObserver({
@@ -88,9 +81,7 @@ function RouteComponent() {
           ref={sentinelRef}
           className="py-6 flex items-center justify-center text-c-50 text-[14px]"
         >
-          {isFetchingNextPage
-            ? "Loading more result grabbers..."
-            : "Scroll down to load more"}
+          {isFetchingNextPage ? "Loading more result grabbers..." : "Scroll down to load more"}
         </div>
       )}
     </Layout>
