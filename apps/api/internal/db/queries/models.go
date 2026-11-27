@@ -289,6 +289,7 @@ type ElectionPollingUnitFinalResult struct {
 	ID                       int64              `json:"id"`
 	ElectionGroupID          int32              `json:"election_group_id"`
 	ElectionID               int32              `json:"election_id"`
+	PartyID                  pgtype.Int2        `json:"party_id"`
 	PollingUnitID            int32              `json:"polling_unit_id"`
 	StateID                  pgtype.Int2        `json:"state_id"`
 	LgaID                    pgtype.Int4        `json:"lga_id"`
@@ -310,6 +311,9 @@ type ElectionPollingUnitFinalResult struct {
 	CandidateResultsLive     []byte             `json:"candidate_results_live"`
 	MatchingSubmissionsCount int32              `json:"matching_submissions_count"`
 	TotalSubmissionsCount    int32              `json:"total_submissions_count"`
+	MatchesInec              pgtype.Bool        `json:"matches_inec"`
+	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
+	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
 }

@@ -1338,6 +1338,7 @@ func (s *INECGrabberService) ListUnmatchedResults(ctx context.Context, electionI
 	if status != nil {
 		stText = pgtype.Text{String: *status, Valid: true}
 	}
+
 	return s.queries.ListUnmatchedPollingUnitResults(ctx, queries.ListUnmatchedPollingUnitResultsParams{
 		ElectionID:       elID,
 		ResolutionStatus: stText,

@@ -182,6 +182,7 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskExtractPUResultAI(ctx c
 	if status == constants.ResultStatusAIVerified {
 		err = redisTaskProcessor.taskDistributor.DistributeTaskCalculateFinalResult(ctx, &CalculateFinalResultPayload{
 			ElectionID:    payload.ElectionID,
+			PartyID:       updatedResult.PartyID,
 			PollingUnitID: payload.PollingUnitID,
 		})
 		if err != nil {

@@ -161,6 +161,7 @@ CREATE TABLE election_polling_unit_final_results (
 
   election_group_id        INT REFERENCES election_groups(id) ON DELETE CASCADE NOT NULL,
   election_id              INT      REFERENCES elections(id) ON DELETE CASCADE NOT NULL,
+  party_id                 SMALLINT REFERENCES parties(id) ON DELETE CASCADE,
   polling_unit_id          INTEGER  REFERENCES polling_units(id) ON DELETE CASCADE NOT NULL,
 
   -- Denormalized for fast geo-filtering
@@ -189,16 +190,21 @@ CREATE TABLE election_polling_unit_final_results (
   candidate_results        JSONB    NOT NULL DEFAULT '[]'::jsonb,
   candidate_results_live   JSONB    NOT NULL DEFAULT '[]'::jsonb,
 
-  -- Confidence metrics
+  -- Confidence & comparison metrics
   matching_submissions_count INT     NOT NULL DEFAULT 1,
   total_submissions_count INT     NOT NULL DEFAULT 1,
+  matches_inec             BOOLEAN,
+  inec_mismatch_reasons    TEXT[]  NOT NULL DEFAULT '{}',
+  all_agents_matched       BOOLEAN,
 
   created_at               TIMESTAMPTZ DEFAULT NOW(),
   updated_at               TIMESTAMPTZ DEFAULT NOW()
 );
 
--- One final result per election per polling unit
-CREATE UNIQUE INDEX uq_pu_final_result ON election_polling_unit_final_results (election_id, polling_unit_id);
+-- One final result per election, party, and polling unit
+CREATE UNIQUE INDEX uq_pu_final_result ON election_polling_unit_final_results (election_id, party_id, polling_unit_id) NULLS NOT DISTINCT;
+CREATE INDEX idx_pu_final_results_matches_inec ON election_polling_unit_final_results (election_id, party_id, matches_inec) WHERE matches_inec = FALSE;
+CREATE INDEX idx_pu_final_results_agent_mismatch ON election_polling_unit_final_results (election_id, party_id, all_agents_matched) WHERE all_agents_matched = FALSE;
 
 -- ============================================================
 -- collation_results

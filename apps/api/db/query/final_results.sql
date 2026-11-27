@@ -2,6 +2,7 @@
 INSERT INTO election_polling_unit_final_results (
   election_id,
   election_group_id,
+  party_id,
   polling_unit_id,
   state_id,
   senatorial_district_id,
@@ -24,11 +25,12 @@ INSERT INTO election_polling_unit_final_results (
   spoiled_ballot_papers,
   used_ballot_papers,
   matches_inec,
-  inec_mismatch_reason
+  inec_mismatch_reasons,
+  all_agents_matched
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, $24
+  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched')
 )
-ON CONFLICT (election_id, polling_unit_id)
+ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
   state_id = EXCLUDED.state_id,
   senatorial_district_id = EXCLUDED.senatorial_district_id,
@@ -50,7 +52,8 @@ DO UPDATE SET
   spoiled_ballot_papers = EXCLUDED.spoiled_ballot_papers,
   used_ballot_papers = EXCLUDED.used_ballot_papers,
   matches_inec = EXCLUDED.matches_inec,
-  inec_mismatch_reason = EXCLUDED.inec_mismatch_reason,
+  inec_mismatch_reasons = EXCLUDED.inec_mismatch_reasons,
+  all_agents_matched = EXCLUDED.all_agents_matched,
   updated_at = NOW()
 RETURNING *;
 

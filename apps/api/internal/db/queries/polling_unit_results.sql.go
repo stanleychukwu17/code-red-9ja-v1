@@ -37,17 +37,18 @@ func (q *Queries) DeletePollingUnitResultScoresByResultID(ctx context.Context, r
 const getAllPollingUnitResultsByPU = `-- name: GetAllPollingUnitResultsByPU :many
 SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
-WHERE election_id = $1 AND polling_unit_id = $2
-AND status NOT IN ('nullified')
+WHERE election_id = $1 AND party_id = $2 AND polling_unit_id = $3
+AND status = 'ai_verified'
 `
 
 type GetAllPollingUnitResultsByPUParams struct {
 	ElectionID    int32 `json:"election_id"`
+	PartyID       int16 `json:"party_id"`
 	PollingUnitID int32 `json:"polling_unit_id"`
 }
 
 func (q *Queries) GetAllPollingUnitResultsByPU(ctx context.Context, arg GetAllPollingUnitResultsByPUParams) ([]PollingUnitResult, error) {
-	rows, err := q.db.Query(ctx, getAllPollingUnitResultsByPU, arg.ElectionID, arg.PollingUnitID)
+	rows, err := q.db.Query(ctx, getAllPollingUnitResultsByPU, arg.ElectionID, arg.PartyID, arg.PollingUnitID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +98,38 @@ func (q *Queries) GetAllPollingUnitResultsByPU(ctx context.Context, arg GetAllPo
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getDistinctVerifiedPartiesForPU = `-- name: GetDistinctVerifiedPartiesForPU :many
+SELECT DISTINCT party_id
+FROM polling_unit_results
+WHERE election_id = $1 AND polling_unit_id = $2
+AND status = 'ai_verified'
+`
+
+type GetDistinctVerifiedPartiesForPUParams struct {
+	ElectionID    int32 `json:"election_id"`
+	PollingUnitID int32 `json:"polling_unit_id"`
+}
+
+func (q *Queries) GetDistinctVerifiedPartiesForPU(ctx context.Context, arg GetDistinctVerifiedPartiesForPUParams) ([]int16, error) {
+	rows, err := q.db.Query(ctx, getDistinctVerifiedPartiesForPU, arg.ElectionID, arg.PollingUnitID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int16
+	for rows.Next() {
+		var party_id int16
+		if err := rows.Scan(&party_id); err != nil {
+			return nil, err
+		}
+		items = append(items, party_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
