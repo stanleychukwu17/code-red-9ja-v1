@@ -18,6 +18,9 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
       polling_unit_id: number;
       result_sheet_image_url?: string;
       result_sheet_video_url?: string;
+      pu_outcome?: "concluded" | "disrupted";
+      disruption_code?: string;
+      disruption_reason?: string;
     }) => data,
   )
   .handler(async ({ data }) => {

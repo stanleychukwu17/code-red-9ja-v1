@@ -69,6 +69,9 @@ function UploadResultFlow() {
   mediaByElectionRef.current = mediaByElection;
   const [activeElectionId, setActiveElectionId] = useState<number | null>(null);
   const [submittingElectionId, setSubmittingElectionId] = useState<number | null>(null);
+  const [disruptedByElection, setDisruptedByElection] = useState<Record<number, boolean>>({});
+  const [disruptionCodeByElection, setDisruptionCodeByElection] = useState<Record<number, string>>({});
+  const [disruptionReasonByElection, setDisruptionReasonByElection] = useState<Record<number, string>>({});
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -188,34 +191,48 @@ function UploadResultFlow() {
       if (!selectedElectionGroup?.id) throw new Error("No active election group.");
       if (!pollingUnitAssignment?.id) throw new Error("No active polling unit assignment.");
 
-      // Ensure the required result sheet image is attached before queuing
+      const isDisrupted = Boolean(disruptedByElection[electionId]);
+      const disruptionCode = disruptionCodeByElection[electionId] ?? "";
+      const disruptionReason = (disruptionReasonByElection[electionId] ?? "").trim();
       const media = mediaByElection[electionId]; // grabs the object of image and video uploaded
-      if (!media?.image) {
+
+      if (isDisrupted) {
+        if (!disruptionCode && !disruptionReason && !media?.image && !media?.video) {
+          throw new Error("Please select a disruption reason or attach details/media.");
+        }
+      } else if (!media?.image) {
         throw new Error("Please upload a result sheet image first.");
       }
 
       // Track which election card is currently submitting to show its spinner
       setSubmittingElectionId(electionId);
 
-      let imageBlob: Blob = media.image.file;
-      let imageName = media.image.file.name;
-      try {
-        const compressed = await convertToWebP(media.image.file, 0.85, 1600);
-        imageBlob = compressed;
-        imageName = compressed.name;
-      } catch {
-        // Fall back to original file if WebP compression fails
+      let imageEntry: OutboxResultItem["image"];
+      if (media?.image) {
+        let imageBlob: Blob = media.image.file;
+        let imageName = media.image.file.name;
+        try {
+          const compressed = await convertToWebP(media.image.file, 0.85, 1600);
+          imageBlob = compressed;
+          imageName = compressed.name;
+        } catch {
+          // Fall back to original file if WebP compression fails
+        }
+        imageEntry = { name: imageName, blob: imageBlob };
       }
 
-      // Build offline outbox record with compressed image and optional video
+      // Build offline outbox record with optional compressed image, video, and disruption info
       const outboxItem: OutboxResultItem = {
         id: `result_${electionId}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
         electionId,
         electionGroupId: selectedElectionGroup.id,
         pollingUnitId: pollingUnitId ?? 0,
         assignmentId: pollingUnitAssignment.id,
-        image: { name: imageName, blob: imageBlob },
-        video: media.video ? { name: media.video.file.name, blob: media.video.file } : undefined,
+        puOutcome: isDisrupted ? "disrupted" : "concluded",
+        disruptionCode: isDisrupted && disruptionCode ? disruptionCode : undefined,
+        disruptionReason: isDisrupted && disruptionReason ? disruptionReason : undefined,
+        image: imageEntry,
+        video: media?.video ? { name: media.video.file.name, blob: media.video.file } : undefined,
         createdAt: Date.now(),
         syncStatus: "pending",
         retryCount: 0,
@@ -227,17 +244,22 @@ function UploadResultFlow() {
       const synced = typeof navigator !== "undefined" && navigator.onLine
         ? await triggerSync() : 0;
 
-      return { electionId, synced };
+      return { electionId, synced, isDisrupted };
     },
 
-    onSuccess: ({ electionId, synced }) => {
+    onSuccess: ({ electionId, synced, isDisrupted }) => {
       removeMedia(electionId, "image");
       removeMedia(electionId, "video");
+      if (isDisrupted) {
+        setDisruptedByElection((prev) => ({ ...prev, [electionId]: false }));
+        setDisruptionCodeByElection((prev) => ({ ...prev, [electionId]: "" }));
+        setDisruptionReasonByElection((prev) => ({ ...prev, [electionId]: "" }));
+      }
 
       if (synced > 0) {
-        toast.success("Result submitted successfully!");
+        toast.success(isDisrupted ? "Disruption report submitted!" : "Result submitted successfully!");
       } else {
-        toast.info("Saved offline. Your result will sync automatically when connected.");
+        toast.info("Saved offline. Your submission will sync automatically when connected.");
       }
     },
 
@@ -324,6 +346,9 @@ function UploadResultFlow() {
                   media={mediaByElection[election.id]}
                   isSubmitted={submittedElectionIds.has(Number(election.id))}
                   isQueuedOffline={pendingElectionIds.has(Number(election.id))}
+                  isDisrupted={Boolean(disruptedByElection[election.id])}
+                  disruptionCode={disruptionCodeByElection[election.id] ?? ""}
+                  disruptionReason={disruptionReasonByElection[election.id] ?? ""}
                   isSubmittingThis={
                     submitMutation.isPending &&
                     submittingElectionId === election.id
@@ -331,6 +356,24 @@ function UploadResultFlow() {
                   isSubmitDisabled={submitMutation.isPending}
                   onTriggerMedia={(type) => triggerMediaPicker(election.id, type)}
                   onRemoveMedia={(type) => removeMedia(election.id, type)}
+                  onToggleDisrupted={() =>
+                    setDisruptedByElection((prev) => ({
+                      ...prev,
+                      [election.id]: !prev[election.id],
+                    }))
+                  }
+                  onDisruptionCodeChange={(code) =>
+                    setDisruptionCodeByElection((prev) => ({
+                      ...prev,
+                      [election.id]: code,
+                    }))
+                  }
+                  onDisruptionReasonChange={(reason) =>
+                    setDisruptionReasonByElection((prev) => ({
+                      ...prev,
+                      [election.id]: reason,
+                    }))
+                  }
                   onSubmit={() => submitMutation.mutate(election.id)}
                 />
               ))}

@@ -98,18 +98,25 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 	maxCount := 0
 
 	for _, r := range results {
-		scores := scoresByResult[r.ID]
-		if len(scores) == 0 {
-			continue
+		var hash string
+		if r.PuOutcome != "" && r.PuOutcome != constants.PUOutcomeConcluded {
+			// Disrupted/cancelled polling units have no EC8A party scores, so group by outcome.
+			hash = "OUTCOME:" + r.PuOutcome
+		} else {
+			scores := scoresByResult[r.ID]
+			if len(scores) == 0 {
+				continue
+			}
+			sort.Slice(scores, func(i, j int) bool {
+				return scores[i].PartyShortName < scores[j].PartyShortName
+			})
+			var builder strings.Builder
+			builder.WriteString("CONCLUDED:")
+			for _, s := range scores {
+				builder.WriteString(fmt.Sprintf("%s:%d;", s.PartyShortName, s.VoteCount))
+			}
+			hash = builder.String()
 		}
-		sort.Slice(scores, func(i, j int) bool {
-			return scores[i].PartyShortName < scores[j].PartyShortName
-		})
-		var builder strings.Builder
-		for _, s := range scores {
-			builder.WriteString(fmt.Sprintf("%s:%d;", s.PartyShortName, s.VoteCount))
-		}
-		hash := builder.String()
 
 		if g, exists := groups[hash]; exists {
 			g.Count++
@@ -205,6 +212,8 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 		MatchesInec:              matchesInec,
 		InecMismatchReasons:      mismatchReasons,
 		AllAgentsMatched:         allAgentsMatched,
+		PuOutcome:                pgtype.Text{String: r.PuOutcome, Valid: r.PuOutcome != ""},
+		DisruptionCode:           r.DisruptionCode,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to upsert final result: %w", err)
@@ -273,6 +282,12 @@ func compareFinalResultWithINEC(
 		} else {
 			reasons = append(reasons, "INEC result is disputed")
 		}
+	}
+
+	// If agents reported that the election did not conclude (disrupted/cancelled), any INEC EC8A upload is an automatic mismatch
+	if agentResult.PuOutcome != "" && agentResult.PuOutcome != constants.PUOutcomeConcluded {
+		reasons = append(reasons, fmt.Sprintf("agents reported polling unit %s, but INEC uploaded an EC8A result", agentResult.PuOutcome))
+		return pgtype.Bool{Bool: false, Valid: true}, reasons
 	}
 
 	// Compare all ballot-accounting and vote-total fields

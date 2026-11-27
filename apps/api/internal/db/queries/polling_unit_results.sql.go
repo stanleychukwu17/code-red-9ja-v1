@@ -35,7 +35,7 @@ func (q *Queries) DeletePollingUnitResultScoresByResultID(ctx context.Context, r
 }
 
 const getAllPollingUnitResultsByPU = `-- name: GetAllPollingUnitResultsByPU :many
-SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
 WHERE election_id = $1 AND party_id = $2 AND polling_unit_id = $3
 AND status = 'ai_verified'
@@ -86,6 +86,8 @@ func (q *Queries) GetAllPollingUnitResultsByPU(ctx context.Context, arg GetAllPo
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
 			&i.Status,
+			&i.PuOutcome,
+			&i.DisruptionCode,
 			&i.AiExtractedData,
 			&i.IsValidResultSheet,
 			&i.ResultIsAiGenerated,
@@ -138,7 +140,7 @@ func (q *Queries) GetDistinctVerifiedPartiesForPU(ctx context.Context, arg GetDi
 }
 
 const getPollingUnitResult = `-- name: GetPollingUnitResult :one
-SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
 WHERE id = $1
 `
@@ -176,6 +178,8 @@ func (q *Queries) GetPollingUnitResult(ctx context.Context, id int64) (PollingUn
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
@@ -189,7 +193,7 @@ func (q *Queries) GetPollingUnitResult(ctx context.Context, id int64) (PollingUn
 }
 
 const getPollingUnitResultByUserAndElection = `-- name: GetPollingUnitResultByUserAndElection :one
-SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
 WHERE election_id = $1 AND party_id = $2 AND polling_unit_id = $3 AND submitted_by = $4
 LIMIT 1
@@ -240,6 +244,8 @@ func (q *Queries) GetPollingUnitResultByUserAndElection(ctx context.Context, arg
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
@@ -317,7 +323,7 @@ func (q *Queries) GetUserPollingUnitResultInElectionGroup(ctx context.Context, a
 }
 
 const listPollingUnitResults = `-- name: ListPollingUnitResults :many
-SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
 WHERE
   ($1::int    IS NULL OR election_id       = $1)
@@ -399,6 +405,8 @@ func (q *Queries) ListPollingUnitResults(ctx context.Context, arg ListPollingUni
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
 			&i.Status,
+			&i.PuOutcome,
+			&i.DisruptionCode,
 			&i.AiExtractedData,
 			&i.IsValidResultSheet,
 			&i.ResultIsAiGenerated,
@@ -461,6 +469,9 @@ INSERT INTO polling_unit_results (
   result_sheet_image_url,
   result_sheet_video_url,
   status,
+  pu_outcome,
+  disruption_code,
+  disputed_reason,
   ai_extracted_data,
   result_is_ai_generated,
   ai_confidence_score
@@ -480,10 +491,13 @@ INSERT INTO polling_unit_results (
   $13,
   $14,
   COALESCE($15::varchar(30), 'submitted'),
-  $16,
+  COALESCE(NULLIF($16::varchar(30), ''), 'concluded'),
   $17,
-  $18
-) RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+  $18,
+  $19,
+  $20,
+  $21
+) RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type SubmitPollingUnitResultParams struct {
@@ -502,6 +516,9 @@ type SubmitPollingUnitResultParams struct {
 	ResultSheetImageUrl   pgtype.Text    `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl   pgtype.Text    `json:"result_sheet_video_url"`
 	Status                pgtype.Text    `json:"status"`
+	PuOutcome             pgtype.Text    `json:"pu_outcome"`
+	DisruptionCode        pgtype.Text    `json:"disruption_code"`
+	DisputedReason        pgtype.Text    `json:"disputed_reason"`
 	AiExtractedData       []byte         `json:"ai_extracted_data"`
 	ResultIsAiGenerated   pgtype.Bool    `json:"result_is_ai_generated"`
 	AiConfidenceScore     pgtype.Numeric `json:"ai_confidence_score"`
@@ -524,6 +541,9 @@ func (q *Queries) SubmitPollingUnitResult(ctx context.Context, arg SubmitPolling
 		arg.ResultSheetImageUrl,
 		arg.ResultSheetVideoUrl,
 		arg.Status,
+		arg.PuOutcome,
+		arg.DisruptionCode,
+		arg.DisputedReason,
 		arg.AiExtractedData,
 		arg.ResultIsAiGenerated,
 		arg.AiConfidenceScore,
@@ -559,6 +579,8 @@ func (q *Queries) SubmitPollingUnitResult(ctx context.Context, arg SubmitPolling
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
@@ -583,7 +605,7 @@ SET
   status = 'submitted',
   updated_at = NOW()
 WHERE id = $1
-RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdatePollingUnitResultParams struct {
@@ -637,6 +659,8 @@ func (q *Queries) UpdatePollingUnitResult(ctx context.Context, arg UpdatePolling
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
@@ -674,7 +698,7 @@ SET
   disputed_reason                 = $20,
   updated_at                      = NOW()
 WHERE id = $21
-RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdatePollingUnitResultAIExtractionParams struct {
@@ -756,6 +780,8 @@ func (q *Queries) UpdatePollingUnitResultAIExtraction(ctx context.Context, arg U
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
@@ -779,7 +805,7 @@ SET
   dispute_codes       = COALESCE($7::text[], '{}'),
   updated_at          = NOW()
 WHERE id = $1
-RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateResultStatusParams struct {
@@ -833,6 +859,8 @@ func (q *Queries) UpdateResultStatus(ctx context.Context, arg UpdateResultStatus
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
 		&i.AiExtractedData,
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,

@@ -95,6 +95,9 @@ type SubmitResultInput struct {
 	StateConstituencyID   pgtype.Int4
 	ResultSheetImageURL   string
 	ResultSheetVideoURL   string
+	PUOutcome             string
+	DisruptionCode        string
+	DisruptionReason      string
 }
 
 // AIVerificationInput is used internally to apply Gemini findings.
@@ -107,9 +110,18 @@ type AIVerificationInput struct {
 	IsAIGenerated   bool
 }
 
-// SubmitResult inserts a new polling unit result record rapidly (<20ms) and queues an asynchronous AI extraction task.
+// SubmitResult inserts a new polling unit result record rapidly (<20ms) and queues an asynchronous AI extraction task
+// (or directly triggers final-result reconciliation when the polling unit is reported as disrupted).
 func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (queries.PollingUnitResult, error) {
-	if input.ResultSheetImageURL == "" {
+	puOutcome := input.PUOutcome
+	if puOutcome == "" {
+		puOutcome = constants.PUOutcomeConcluded
+	}
+	if puOutcome != constants.PUOutcomeConcluded && puOutcome != constants.PUOutcomeDisrupted {
+		return queries.PollingUnitResult{}, errors.New("invalid pu_outcome: must be 'concluded' or 'disrupted'")
+	}
+
+	if puOutcome == constants.PUOutcomeConcluded && input.ResultSheetImageURL == "" {
 		return queries.PollingUnitResult{}, errors.New("result_sheet_image_url is required")
 	}
 	if input.PartyID <= 0 {
@@ -122,6 +134,12 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 		return queries.PollingUnitResult{}, errors.New("assignment_id is required")
 	}
 
+	initialStatus := constants.ResultStatusSubmitted
+	if puOutcome == constants.PUOutcomeDisrupted {
+		// Disrupted submissions have no EC8A sheet to OCR, so mark ai_verified immediately.
+		initialStatus = constants.ResultStatusAIVerified
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return queries.PollingUnitResult{}, err
@@ -130,7 +148,7 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 
 	qtx := s.queries.WithTx(tx)
 
-	// Insert raw submission record with initial status 'submitted'
+	// Insert raw submission record
 	result, err := qtx.SubmitPollingUnitResult(ctx, queries.SubmitPollingUnitResultParams{
 		AssignmentID:          utils.PgInt8FromInt64(input.AssignmentID),
 		ElectionID:            input.ElectionID,
@@ -146,7 +164,10 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 		WardID:                utils.PgInt4FromInt32(input.WardID),
 		ResultSheetImageUrl:   utils.PgTextFromString(input.ResultSheetImageURL),
 		ResultSheetVideoUrl:   utils.PgTextFromString(input.ResultSheetVideoURL),
-		Status:                utils.PgTextFromString(constants.ResultStatusSubmitted),
+		Status:                utils.PgTextFromString(initialStatus),
+		PuOutcome:             utils.PgTextFromString(puOutcome),
+		DisruptionCode:        utils.PgTextFromString(input.DisruptionCode),
+		DisputedReason:        utils.PgTextFromString(input.DisruptionReason),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -174,14 +195,26 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 		_ = s.rdb.Del(ctx, fmt.Sprintf("%s%d:eg:%d", db.RedisUserPollingUnitAssignment, input.UserID, input.ElectionGroupID)).Err()
 	}
 
-	// Dispatch asynchronous AI extraction task
-	if err := s.distributor.DistributeTaskExtractPUResultAI(context.Background(), &worker.ExtractPUResultAIPayload{
-		ResultID:            result.ID,
-		ElectionID:          result.ElectionID,
-		PollingUnitID:       result.PollingUnitID,
-		ResultSheetImageURL: input.ResultSheetImageURL,
-	}); err != nil {
-		slog.Error("failed to enqueue AI extraction task", "result_id", result.ID, "err", err)
+	// Disrupted PUs have no EC8A sheet to OCR, so skip AI extraction and go straight to final-result reconciliation
+	if puOutcome == constants.PUOutcomeDisrupted {
+		// calls the task that will calculate the final result
+		if err := s.distributor.DistributeTaskCalculateFinalResult(context.Background(), &worker.CalculateFinalResultPayload{
+			ElectionID:    result.ElectionID,
+			PartyID:       result.PartyID,
+			PollingUnitID: result.PollingUnitID,
+		}); err != nil {
+			slog.Error("failed to enqueue final result task for disrupted PU", "result_id", result.ID, "err", err)
+		}
+	} else {
+		// Calls the task that will  extract the result from the image
+		if err := s.distributor.DistributeTaskExtractPUResultAI(context.Background(), &worker.ExtractPUResultAIPayload{
+			ResultID:            result.ID,
+			ElectionID:          result.ElectionID,
+			PollingUnitID:       result.PollingUnitID,
+			ResultSheetImageURL: input.ResultSheetImageURL,
+		}); err != nil {
+			slog.Error("failed to enqueue AI extraction task", "result_id", result.ID, "err", err)
+		}
 	}
 
 	return result, nil

@@ -141,8 +141,11 @@ type SubmitResultRequest struct {
 	ElectionID          int32  `json:"election_id" validate:"required,gt=0"`
 	ElectionGroupID     int32  `json:"election_group_id" validate:"required,gt=0"`
 	PollingUnitID       int32  `json:"polling_unit_id"`
-	ResultSheetImageURL string `json:"result_sheet_image_url" validate:"required"`
+	ResultSheetImageURL string `json:"result_sheet_image_url"`
 	ResultSheetVideoURL string `json:"result_sheet_video_url"`
+	PUOutcome           string `json:"pu_outcome,omitempty"`
+	DisruptionCode      string `json:"disruption_code,omitempty"`
+	DisruptionReason    string `json:"disruption_reason,omitempty"`
 }
 
 // ── Handlers ───────────────────────────────────────────────────────────────
@@ -265,6 +268,9 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			StateConstituencyID:   pu.StateConstituencyID,
 			ResultSheetImageURL:   req.ResultSheetImageURL,
 			ResultSheetVideoURL:   req.ResultSheetVideoURL,
+			PUOutcome:             req.PUOutcome,
+			DisruptionCode:        req.DisruptionCode,
+			DisruptionReason:      req.DisruptionReason,
 		})
 		if err != nil {
 			h.utils.RespondError(w, http.StatusBadRequest, err.Error())
@@ -281,6 +287,10 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 	// =========================================================================
 	// 2. Supervisor Flow -> collation_results (Form EC8B / EC8C / EC8D)
 	// =========================================================================
+	if req.ResultSheetImageURL == "" {
+		h.utils.RespondError(w, http.StatusBadRequest, "result_sheet_image_url is required")
+		return
+	}
 	supRes, err := h.supervisorService.GetUserSupervisorAssignments(r.Context(), claims.UserID, req.ElectionGroupID)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to verify supervisor assignment: "+err.Error())

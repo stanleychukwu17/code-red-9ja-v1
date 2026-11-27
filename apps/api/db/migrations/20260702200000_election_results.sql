@@ -102,6 +102,8 @@ CREATE TABLE polling_unit_results (
 
   -- Gemini AI verification lifecycle
   status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'confirmed', 'disputed', 'nullified')),
+  pu_outcome               VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
+  disruption_code          VARCHAR(50),
   
   -- Shape of ai_extracted_data:
   -- {
@@ -196,6 +198,8 @@ CREATE TABLE election_polling_unit_final_results (
   matches_inec             BOOLEAN,
   inec_mismatch_reasons    TEXT[]  NOT NULL DEFAULT '{}',
   all_agents_matched       BOOLEAN,
+  pu_outcome               VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
+  disruption_code          VARCHAR(50),
 
   created_at               TIMESTAMPTZ DEFAULT NOW(),
   updated_at               TIMESTAMPTZ DEFAULT NOW()

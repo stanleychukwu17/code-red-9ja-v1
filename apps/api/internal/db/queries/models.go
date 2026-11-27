@@ -314,6 +314,8 @@ type ElectionPollingUnitFinalResult struct {
 	MatchesInec              pgtype.Bool        `json:"matches_inec"`
 	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
 	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
+	PuOutcome                string             `json:"pu_outcome"`
+	DisruptionCode           pgtype.Text        `json:"disruption_code"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
 }
@@ -964,6 +966,8 @@ type PollingUnitResult struct {
 	ResultSheetImageUrl          pgtype.Text        `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl          pgtype.Text        `json:"result_sheet_video_url"`
 	Status                       string             `json:"status"`
+	PuOutcome                    string             `json:"pu_outcome"`
+	DisruptionCode               pgtype.Text        `json:"disruption_code"`
 	AiExtractedData              []byte             `json:"ai_extracted_data"`
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
 	ResultIsAiGenerated          pgtype.Bool        `json:"result_is_ai_generated"`

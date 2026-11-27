@@ -14,13 +14,15 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
   await updateResultOutboxItemStatus(item.id, "syncing");
 
   try {
-    // Upload required result sheet image to R2
-    const { public_url: imageUrl } = await uploadOutboxMediaBlob({
-      blob: item.image.blob,
-      name: item.image.name,
-      folder: "results/images",
-      mediaType: "image",
-    });
+    // Upload result sheet or scene image to R2 if attached
+    const imageUrl = item.image ? (
+      await uploadOutboxMediaBlob({
+        blob: item.image.blob,
+        name: item.image.name,
+        folder: "results/images",
+        mediaType: "image",
+      })
+    ).public_url : undefined;
 
     // Upload optional verification video to R2 if attached
     const videoUrl = item.video ? (
@@ -38,8 +40,14 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
       election_id: item.electionId,
       election_group_id: item.electionGroupId,
       polling_unit_id: item.pollingUnitId,
-      result_sheet_image_url: imageUrl,
+      pu_outcome: item.puOutcome,
+      disruption_code: item.disruptionCode,
+      disruption_reason: item.disruptionReason,
     };
+
+    if (imageUrl) {
+      payload.result_sheet_image_url = imageUrl;
+    }
 
     if (videoUrl) {
       payload.result_sheet_video_url = videoUrl;

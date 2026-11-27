@@ -26,9 +26,11 @@ INSERT INTO election_polling_unit_final_results (
   used_ballot_papers,
   matches_inec,
   inec_mismatch_reasons,
-  all_agents_matched
+  all_agents_matched,
+  pu_outcome,
+  disruption_code
 ) VALUES (
-  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched')
+  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -54,6 +56,8 @@ DO UPDATE SET
   matches_inec = EXCLUDED.matches_inec,
   inec_mismatch_reasons = EXCLUDED.inec_mismatch_reasons,
   all_agents_matched = EXCLUDED.all_agents_matched,
+  pu_outcome = EXCLUDED.pu_outcome,
+  disruption_code = EXCLUDED.disruption_code,
   updated_at = NOW()
 RETURNING *;
 

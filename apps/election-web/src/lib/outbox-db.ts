@@ -40,7 +40,10 @@ export type OutboxResultItem = {
   electionGroupId: number;
   pollingUnitId: number;
   assignmentId: number;
-  image: {
+  puOutcome?: "concluded" | "disrupted";
+  disruptionCode?: string;
+  disruptionReason?: string;
+  image?: {
     name: string;
     blob: Blob;
   };

@@ -15,6 +15,9 @@ INSERT INTO polling_unit_results (
   result_sheet_image_url,
   result_sheet_video_url,
   status,
+  pu_outcome,
+  disruption_code,
+  disputed_reason,
   ai_extracted_data,
   result_is_ai_generated,
   ai_confidence_score
@@ -34,6 +37,9 @@ INSERT INTO polling_unit_results (
   sqlc.narg('result_sheet_image_url'),
   sqlc.narg('result_sheet_video_url'),
   COALESCE(sqlc.narg('status')::varchar(30), 'submitted'),
+  COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'),
+  sqlc.narg('disruption_code'),
+  sqlc.narg('disputed_reason'),
   sqlc.narg('ai_extracted_data'),
   sqlc.narg('result_is_ai_generated'),
   sqlc.narg('ai_confidence_score')
