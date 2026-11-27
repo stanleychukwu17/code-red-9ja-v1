@@ -26,8 +26,11 @@ INSERT INTO inec_polling_unit_results (
   has_presiding_officer_signature,
   status,
   ai_extracted_data,
+  is_valid_result_sheet,
   result_is_ai_generated,
-  ai_confidence_score
+  ai_confidence_score,
+  dispute_codes,
+  disputed_reason
 ) VALUES (
   sqlc.arg('election_id'),
   sqlc.arg('election_group_id'),
@@ -55,8 +58,11 @@ INSERT INTO inec_polling_unit_results (
   COALESCE(sqlc.narg('has_presiding_officer_signature'), false),
   COALESCE(sqlc.narg('status')::varchar(30), 'submitted'),
   sqlc.narg('ai_extracted_data'),
+  sqlc.narg('is_valid_result_sheet'),
   sqlc.narg('result_is_ai_generated'),
-  sqlc.narg('ai_confidence_score')
+  sqlc.narg('ai_confidence_score'),
+  COALESCE(sqlc.narg('dispute_codes')::text[], '{}'),
+  sqlc.narg('disputed_reason')
 )
 ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   registered_voters               = EXCLUDED.registered_voters,
@@ -76,8 +82,11 @@ ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   has_presiding_officer_signature = EXCLUDED.has_presiding_officer_signature,
   status                          = EXCLUDED.status,
   ai_extracted_data               = EXCLUDED.ai_extracted_data,
+  is_valid_result_sheet           = EXCLUDED.is_valid_result_sheet,
   result_is_ai_generated          = EXCLUDED.result_is_ai_generated,
   ai_confidence_score             = EXCLUDED.ai_confidence_score,
+  dispute_codes                   = EXCLUDED.dispute_codes,
+  disputed_reason                 = EXCLUDED.disputed_reason,
   updated_at                      = NOW()
 RETURNING *;
 

@@ -17,9 +17,16 @@ INSERT INTO election_polling_unit_final_results (
   candidate_results,
   candidate_results_live,
   matching_submissions_count,
-  total_submissions_count
+  total_submissions_count,
+  registered_voters,
+  ballot_papers_issued,
+  unused_ballot_papers,
+  spoiled_ballot_papers,
+  used_ballot_papers,
+  matches_inec,
+  inec_mismatch_reason
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, $24
 )
 ON CONFLICT (election_id, polling_unit_id)
 DO UPDATE SET
@@ -37,6 +44,13 @@ DO UPDATE SET
   candidate_results = EXCLUDED.candidate_results,
   matching_submissions_count = EXCLUDED.matching_submissions_count,
   total_submissions_count = EXCLUDED.total_submissions_count,
+  registered_voters = EXCLUDED.registered_voters,
+  ballot_papers_issued = EXCLUDED.ballot_papers_issued,
+  unused_ballot_papers = EXCLUDED.unused_ballot_papers,
+  spoiled_ballot_papers = EXCLUDED.spoiled_ballot_papers,
+  used_ballot_papers = EXCLUDED.used_ballot_papers,
+  matches_inec = EXCLUDED.matches_inec,
+  inec_mismatch_reason = EXCLUDED.inec_mismatch_reason,
   updated_at = NOW()
 RETURNING *;
 

@@ -721,10 +721,15 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 		if err != nil {
 			return 0, fmt.Errorf("failed to fetch LGAs for inec election %s: %w", matchedINECElection.ID, err)
 		}
+		stateName := ""
+		if matchedINECElection.State != nil {
+			stateName = matchedINECElection.State.Name
+		}
 		s.traverseLGAs(ctx, traverseLGAsParams{
 			ElectionG:      ElectionG,
 			inecElectionID: matchedINECElection.ID,
 			lgas:           lgas,
+			stateName:      stateName,
 			baseURL:        baseURL,
 			uploadToR2:     uploadToR2,
 			saveToLocal:    saveToLocal,
@@ -971,10 +976,10 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 		// Look up this polling unit in our DB by its PU code
 		pu, puErr := s.queries.GetPollingUnitByPUCode(ctx, pgtype.Text{String: rawPUCode, Valid: true})
 		if puErr == nil {
-			if _, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
+			if existing, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
 				ElectionID:    params.ElectionG.ElectionID,
 				PollingUnitID: pu.ID,
-			}); err == nil {
+			}); err == nil && existing.IrevDocumentUrl.String == docURL {
 				slog.Debug("INEC SyncGrabber: PU result already ingested, skipping", "pu_code", rawPUCode)
 				continue
 			}
@@ -1019,48 +1024,84 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 		// DONE: stopped here NOTE:
 
 		// AI extraction via Gemini if enabled
-		var accreditedVoters, votesCast, validVotes, rejectedVotes int32
+		var registeredVoters, accreditedVoters, ballotPapersIssued, unusedBallotPapers, spoiledBallotPapers, usedBallotPapers, votesCast, validVotes, rejectedVotes int32
+		var serialNumber, presidingOfficerName pgtype.Text
+		var sheetDate pgtype.Date
+		var hasPresidingOfficerSignature bool
 		candidateResultsBytes := []byte("[]")
-		var extractedCandidates []utils.GeminiExtractedPartyScore
-		statusStr := "submitted"
+		var extractedParties []utils.GeminiExtractedPartyScore
+		statusStr := constants.ResultStatusSubmitted
 		var rawJSONBytes []byte
-		var isAIGenerated pgtype.Bool
+		var isValidResultSheet, isAIGenerated pgtype.Bool
 		var confidenceScore pgtype.Numeric
+		var disputeCodes []string
+		var disputedReason pgtype.Text
 
+		// if Ai Extraction is enabled, attempt to extract result sheet counts via Gemini AI Vision API
 		if params.aiExtract && s.geminiAPIKey != "" {
-			slog.Info("INEC SyncGrabber: extracting result sheet counts via Gemini AI Vision API", "pu_code", rawPUCode)
+			appCfg := config.Load()
 
-			extractedData, rawJSON, aiErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, config.Load().GeminiModel, finalImageURL, true)
+			// Pass 1: run fast, low-thinking OCR with the primary model
+			extractedData, rawJSON, aiErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiModel, finalImageURL, true)
 			if aiErr != nil {
-				slog.Warn("AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr)
+				slog.Warn(
+					"AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr,
+				)
 			} else if extractedData != nil {
-				accreditedVoters = int32(extractedData.AccreditedVoters)
-				votesCast = int32(extractedData.VotesCast)
-				validVotes = int32(extractedData.ValidVotes)
-				rejectedVotes = int32(extractedData.RejectedVotes)
+				// Pass 2: if it's a real EC8A sheet with math mismatches or low confidence, retry with the stronger fallback model
+				if extractedData.IsValidEC8AForm && !extractedData.IsAIGenerated && utils.NeedsFallbackEscalation(extractedData) {
+					slog.Warn("INEC SyncGrabber: escalating ambiguous sheet to fallback Gemini model", "pu_code", rawPUCode, "fallback_model", appCfg.GeminiFallbackModel, "confidence", extractedData.ConfidenceScore)
+
+					if fbData, fbRawJSON, fbErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiFallbackModel, finalImageURL, false); fbErr != nil {
+						slog.Warn("INEC SyncGrabber: fallback Gemini extraction failed, keeping primary result", "pu_code", rawPUCode, "err", fbErr)
+					} else {
+						extractedData = fbData
+						rawJSON = fbRawJSON
+					}
+				}
+
+				// extract some of the detailed items we need from the extraction
+				registeredVoters = int32(max(0, extractedData.RegisteredVoters))
+				accreditedVoters = int32(max(0, extractedData.AccreditedVoters))
+				ballotPapersIssued = int32(max(0, extractedData.BallotPapersIssued))
+				unusedBallotPapers = int32(max(0, extractedData.UnusedBallotPapers))
+				spoiledBallotPapers = int32(max(0, extractedData.SpoiledBallotPapers))
+				usedBallotPapers = int32(max(0, extractedData.UsedBallotPapers))
+				votesCast = int32(max(0, extractedData.VotesCast))
+				validVotes = int32(max(0, extractedData.ValidVotes))
+				rejectedVotes = int32(max(0, extractedData.RejectedVotes))
+				serialNumber = utils.PgTextFromString(strings.TrimSpace(extractedData.SerialNumber))
+				sheetDate = utils.PgDateFromString(strings.TrimSpace(extractedData.SheetDate))
+				presidingOfficerName = utils.PgTextFromString(strings.TrimSpace(extractedData.PresidingOfficerName))
+				hasPresidingOfficerSignature = extractedData.HasPresidingOfficerSignature
+				rawJSONBytes = rawJSON
+				isValidResultSheet = utils.PgBool(extractedData.IsValidEC8AForm)
+				isAIGenerated = utils.PgBool(extractedData.IsAIGenerated)
+
+				// Check math, turnout, and form validity; flag as disputed if anything looks off
+				validation := utils.ValidateEC8AExtraction(extractedData)
+				statusStr = validation.Status
+				disputeCodes = validation.DisputeCodes
+				disputedReason = utils.PgTextFromString(validation.DisputedReason)
+				_ = confidenceScore.Scan(validation.ConfidenceScore)
+
+				// Save party vote counts and convert them to JSON for JSONB columns
 				if len(extractedData.Parties) > 0 {
-					extractedCandidates = extractedData.Parties
+					extractedParties = extractedData.Parties
 					if cBytes, err := json.Marshal(extractedData.Parties); err == nil {
 						candidateResultsBytes = cBytes
 					}
-				}
-				rawJSONBytes = rawJSON
-				isAIGenerated = pgtype.Bool{Bool: extractedData.IsAIGenerated, Valid: true}
-				_ = confidenceScore.Scan("0.9500")
-				if extractedData.IsAIGenerated {
-					statusStr = "submitted"
-				} else {
-					statusStr = "ai_verified"
 				}
 
 				slog.Info("INEC SyncGrabber: AI extraction successful", "pu_code", rawPUCode, "status", statusStr, "valid_votes", validVotes)
 			}
 		}
 
+		// we did not find the polling unit in our polling units database
 		if puErr != nil {
 			// UNMATCHED: Queue in unmatched_polling_unit_results
 			slog.Warn("INEC SyncGrabber: Polling unit code not matched in database, queuing as unmatched result", "raw_pu_code", rawPUCode, "pu_name", puName, "ward_name", params.wardName)
-			_ = s.createUnmatchedRecord(ctx, params.ElectionG, rawPUCode, puName, params.wardName, params.lgaName, params.stateName, docURL, accreditedVoters, votesCast, validVotes, rejectedVotes, candidateResultsBytes)
+			_ = s.createUnmatchedRecord(ctx, params.ElectionG, rawPUCode, puName, params.wardName, params.lgaName, params.stateName, finalImageURL, accreditedVoters, votesCast, validVotes, rejectedVotes, candidateResultsBytes)
 			newResults++
 			params.budget.addCollected()
 			continue
@@ -1068,25 +1109,37 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 
 		// Insert or update in inec_polling_unit_results
 		submittedRes, err := s.queries.UpsertINECPollingUnitResult(ctx, queries.UpsertINECPollingUnitResultParams{
-			ElectionID:            params.ElectionG.ElectionID,
-			ElectionGroupID:       params.ElectionG.ElectionGroupID,
-			PollingUnitID:         pu.ID,
-			StateID:               utils.PgInt2FromPositive(pu.StateID),
-			SenatorialDistrictID:  pgtype.Int4{},
-			FederalConstituencyID: pgtype.Int4{},
-			StateConstituencyID:   pgtype.Int4{},
-			LgaID:                 utils.PgInt4FromInt32(pu.LgaID),
-			WardID:                utils.PgInt4FromInt32(pu.WardID),
-			AccreditedVoters:      accreditedVoters,
-			VotesCast:             votesCast,
-			ValidVotes:            validVotes,
-			RejectedVotes:         rejectedVotes,
-			ResultSheetImageUrl:   utils.PgTextFromString(finalImageURL),
-			IrevDocumentUrl:       utils.PgTextFromString(docURL),
-			Status:                utils.PgTextFromString(statusStr),
-			AiExtractedData:       rawJSONBytes,
-			ResultIsAiGenerated:   isAIGenerated,
-			AiConfidenceScore:     confidenceScore,
+			ElectionID:                   params.ElectionG.ElectionID,
+			ElectionGroupID:              params.ElectionG.ElectionGroupID,
+			PollingUnitID:                pu.ID,
+			StateID:                      utils.PgInt2FromPositive(pu.StateID),
+			SenatorialDistrictID:         pu.SenatorialDistrictID,
+			FederalConstituencyID:        pu.FederalConstituencyID,
+			StateConstituencyID:          pu.StateConstituencyID,
+			LgaID:                        utils.PgInt4FromInt32(pu.LgaID),
+			WardID:                       utils.PgInt4FromInt32(pu.WardID),
+			RegisteredVoters:             registeredVoters,
+			AccreditedVoters:             accreditedVoters,
+			BallotPapersIssued:           ballotPapersIssued,
+			UnusedBallotPapers:           unusedBallotPapers,
+			SpoiledBallotPapers:          spoiledBallotPapers,
+			RejectedVotes:                rejectedVotes,
+			ValidVotes:                   validVotes,
+			UsedBallotPapers:             usedBallotPapers,
+			VotesCast:                    votesCast,
+			ResultSheetImageUrl:          utils.PgTextFromString(finalImageURL),
+			IrevDocumentUrl:              utils.PgTextFromString(docURL),
+			SerialNumber:                 serialNumber,
+			SheetDate:                    sheetDate,
+			PresidingOfficerName:         presidingOfficerName,
+			HasPresidingOfficerSignature: hasPresidingOfficerSignature,
+			Status:                       utils.PgTextFromString(statusStr),
+			AiExtractedData:              rawJSONBytes,
+			IsValidResultSheet:           isValidResultSheet,
+			ResultIsAiGenerated:          isAIGenerated,
+			AiConfidenceScore:            confidenceScore,
+			DisputeCodes:                 disputeCodes,
+			DisputedReason:               disputedReason,
 		})
 
 		if err != nil {
@@ -1094,30 +1147,8 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 			continue
 		}
 
-		s.saveINECResultScores(ctx, submittedRes.ID, params.ElectionG.ElectionGroupID, params.ElectionG.ElectionID, pu.ID, extractedCandidates)
-
+		s.saveINECResultScores(ctx, submittedRes.ID, params.ElectionG.ElectionGroupID, params.ElectionG.ElectionID, pu.ID, extractedParties)
 		slog.Info("INEC SyncGrabber: successfully ingested matched PU result", "pu_code", rawPUCode, "pu_id", pu.ID, "pu_name", pu.Name, "result_id", submittedRes.ID, "election_id", params.ElectionG.ElectionID, "status", statusStr)
-
-		// Update local election final results and trigger rollups
-		_, _ = s.queries.UpsertPollingUnitFinalResult(ctx, queries.UpsertPollingUnitFinalResultParams{
-			ElectionID:               params.ElectionG.ElectionID,
-			ElectionGroupID:          params.ElectionG.ElectionGroupID,
-			PollingUnitID:            pu.ID,
-			StateID:                  utils.PgInt2FromPositive(pu.StateID),
-			SenatorialDistrictID:     pgtype.Int4{},
-			FederalConstituencyID:    pgtype.Int4{},
-			StateConstituencyID:      pgtype.Int4{},
-			LgaID:                    utils.PgInt4FromInt32(pu.LgaID),
-			WardID:                   utils.PgInt4FromInt32(pu.WardID),
-			PollingUnitResultID:      utils.PgInt8FromInt64(submittedRes.ID),
-			AccreditedVoters:         accreditedVoters,
-			VotesCast:                votesCast,
-			ValidVotes:               validVotes,
-			RejectedVotes:            rejectedVotes,
-			CandidateResults:         candidateResultsBytes,
-			MatchingSubmissionsCount: 1,
-			TotalSubmissionsCount:    1,
-		})
 
 		// Notify background task processor if notifier callback is present
 		if s.resultNotifier != nil {
@@ -1194,29 +1225,30 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 	}
 
 	// Return PDFs as-is without trying to decode/re-encode them as JPEG
+	detectedType := http.DetectContentType(imgData)
 	respContentType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
-	if http.DetectContentType(imgData) == "application/pdf" ||
-		respContentType == "application/pdf" ||
-		strings.HasSuffix(strings.ToLower(imageURL), ".pdf") {
+	if detectedType == "application/pdf" || respContentType == "application/pdf" || strings.HasSuffix(strings.ToLower(imageURL), ".pdf") {
 		return imgData, "application/pdf", "pdf", nil
 	}
 
+	// Preserve the real image type as fallback if decoding or compression is skipped
 	uploadBytes := imgData
-	contentType := "image/jpeg"
-	extension := "jpg"
+	contentType, extension := "image/jpeg", "jpg"
+	switch detectedType {
+	case "image/webp":
+		contentType, extension = "image/webp", "webp"
+	case "image/png":
+		contentType, extension = "image/png", "png"
+	}
 
-	// Optimize image (Quality 80: lossless-grade text/handwriting clarity with 75-85% size reduction)
+	// Re-encode to JPEG (Quality 80) only when it actually shrinks the file
 	if img, _, decodeErr := image.Decode(bytes.NewReader(imgData)); decodeErr == nil {
 		var buf bytes.Buffer
-		if encodeErr := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80}); encodeErr == nil && buf.Len() > 0 {
+		if encodeErr := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80}); encodeErr == nil && buf.Len() > 0 && buf.Len() < len(imgData) {
 			uploadBytes = buf.Bytes()
 			contentType = "image/jpeg"
 			extension = "jpg"
-			slog.Info("Successfully compressed INEC result sheet image",
-				"pu_code", puCode,
-				"original_size_kb", len(imgData)/1024,
-				"compressed_size_kb", buf.Len()/1024,
-				"savings_pct", 100-(buf.Len()*100/len(imgData)))
+			slog.Info("Successfully compressed INEC result sheet image", "pu_code", puCode, "original_size_kb", len(imgData)/1024, "compressed_size_kb", buf.Len()/1024, "savings_pct", 100-(buf.Len()*100/len(imgData)))
 		}
 	}
 
@@ -1279,11 +1311,12 @@ func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL stri
 
 	// Save the file as <puCode>-<timestamp>.<ext>
 	safePU := strings.ReplaceAll(filepath.Base(puCode), string(filepath.Separator), "_")
-	filePath := filepath.Join(dir, fmt.Sprintf("%s-%d.%s", safePU, time.Now().Unix(), extension))
-	if err := os.WriteFile(filePath, imgBytes, 0o644); err != nil {
+	filePathAndFileName := filepath.Join(dir, fmt.Sprintf("%s-%d.%s", safePU, time.Now().Unix(), extension))
+	if err := os.WriteFile(filePathAndFileName, imgBytes, 0o644); err != nil {
 		return "", err
 	}
-	return filePath, nil
+
+	return filePathAndFileName, nil
 }
 
 // ListLogs returns a page of sync run logs for a single grabber.
@@ -1370,27 +1403,6 @@ func (s *INECGrabberService) ResolveUnmatchedResult(
 					_ = json.Unmarshal(unmatched.CandidateResults, &unmatchedCandidates)
 				}
 				s.saveINECResultScores(ctx, pur.ID, unmatched.ElectionGroupID, unmatched.ElectionID, pu.ID, unmatchedCandidates)
-
-				// Upsert election_polling_unit_final_results directly
-				_, _ = s.queries.UpsertPollingUnitFinalResult(ctx, queries.UpsertPollingUnitFinalResultParams{
-					ElectionID:               unmatched.ElectionID,
-					ElectionGroupID:          unmatched.ElectionGroupID,
-					PollingUnitID:            pu.ID,
-					StateID:                  pgtype.Int2{Int16: int16(pu.StateID), Valid: true},
-					SenatorialDistrictID:     pgtype.Int4{},
-					FederalConstituencyID:    pgtype.Int4{},
-					StateConstituencyID:      pgtype.Int4{},
-					LgaID:                    pgtype.Int4{Int32: pu.LgaID, Valid: true},
-					WardID:                   pgtype.Int4{Int32: pu.WardID, Valid: true},
-					PollingUnitResultID:      pgtype.Int8{},
-					AccreditedVoters:         unmatched.AccreditedVoters,
-					VotesCast:                unmatched.VotesCast,
-					ValidVotes:               unmatched.ValidVotes,
-					RejectedVotes:            unmatched.RejectedVotes,
-					CandidateResults:         unmatched.CandidateResults,
-					MatchingSubmissionsCount: 1,
-					TotalSubmissionsCount:    1,
-				})
 
 				// Notify background worker to trigger geographic rollups
 				if s.resultNotifier != nil {

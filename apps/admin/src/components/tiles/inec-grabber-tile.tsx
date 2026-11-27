@@ -1,9 +1,4 @@
-import {
-  TileHeader,
-  TileLeft,
-  TileRight,
-  TileRow,
-} from "@repo/ui/components/tiles";
+import { TileHeader, TileLeft, TileRight, TileRow } from "@repo/ui/components/tiles";
 import { timeAgo } from "@repo/ui/lib/date";
 import { INECGrabberDropdown } from "../dropdowns/INECGrabberDropdown";
 

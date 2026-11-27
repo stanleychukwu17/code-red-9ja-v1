@@ -212,25 +212,25 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 		return
 	}
 
-	// 6. Query all active grabber profiles within the active window (e.g. elections within last 7 days)
-	activeGrabbers, err := redisTaskProcessor.queries.ListActiveINECResultGrabbers(ctx, int32(cfg.ActiveSyncDaysLimit))
+	// 6. Query all active election grabber configs within the active window (e.g. elections within last 7 days)
+	activeElectionsToGrab, err := redisTaskProcessor.queries.ListActiveINECResultGrabbers(ctx, int32(cfg.ActiveSyncDaysLimit))
 	if err != nil {
-		slog.Error("cron INEC grabber: failed to list active grabbers", "err", err)
+		slog.Error("cron INEC grabber: failed to list active election grabbers", "err", err)
 		return
 	}
 
-	// If no elections/grabbers are currently active, exit early to save compute
-	if len(activeGrabbers) == 0 {
+	// If no election grabbers are currently active, exit early to save compute
+	if len(activeElectionsToGrab) == 0 {
 		return
 	}
 
 	// 7. Iterate through each active election grabber and sync newly available results from INEC IReV
-	slog.Info("cron INEC grabber: starting sync for active grabbers", "count", len(activeGrabbers))
-	for _, grabber := range activeGrabbers {
+	slog.Info("cron INEC grabber: starting sync for active election grabbers", "count", len(activeElectionsToGrab))
+	for _, electionGrabber := range activeElectionsToGrab {
 		opts := inecgrabber.SyncOptions{}
-		_, err := grabberSvc.SyncGrabber(ctx, grabber.ID, opts)
+		_, err := grabberSvc.SyncGrabber(ctx, electionGrabber.ID, opts)
 		if err != nil {
-			slog.Error("cron INEC grabber: sync error for grabber", "grabber_id", grabber.ID, "err", err)
+			slog.Error("cron INEC grabber: sync error for election grabber", "grabber_id", electionGrabber.ID, "err", err)
 		}
 	}
 }

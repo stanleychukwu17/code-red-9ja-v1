@@ -148,8 +148,11 @@ INSERT INTO inec_polling_unit_results (
   has_presiding_officer_signature,
   status,
   ai_extracted_data,
+  is_valid_result_sheet,
   result_is_ai_generated,
-  ai_confidence_score
+  ai_confidence_score,
+  dispute_codes,
+  disputed_reason
 ) VALUES (
   $1,
   $2,
@@ -178,7 +181,10 @@ INSERT INTO inec_polling_unit_results (
   COALESCE($25::varchar(30), 'submitted'),
   $26,
   $27,
-  $28
+  $28,
+  $29,
+  COALESCE($30::text[], '{}'),
+  $31
 )
 ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   registered_voters               = EXCLUDED.registered_voters,
@@ -198,8 +204,11 @@ ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   has_presiding_officer_signature = EXCLUDED.has_presiding_officer_signature,
   status                          = EXCLUDED.status,
   ai_extracted_data               = EXCLUDED.ai_extracted_data,
+  is_valid_result_sheet           = EXCLUDED.is_valid_result_sheet,
   result_is_ai_generated          = EXCLUDED.result_is_ai_generated,
   ai_confidence_score             = EXCLUDED.ai_confidence_score,
+  dispute_codes                   = EXCLUDED.dispute_codes,
+  disputed_reason                 = EXCLUDED.disputed_reason,
   updated_at                      = NOW()
 RETURNING id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
 `
@@ -231,8 +240,11 @@ type UpsertINECPollingUnitResultParams struct {
 	HasPresidingOfficerSignature interface{}    `json:"has_presiding_officer_signature"`
 	Status                       pgtype.Text    `json:"status"`
 	AiExtractedData              []byte         `json:"ai_extracted_data"`
+	IsValidResultSheet           pgtype.Bool    `json:"is_valid_result_sheet"`
 	ResultIsAiGenerated          pgtype.Bool    `json:"result_is_ai_generated"`
 	AiConfidenceScore            pgtype.Numeric `json:"ai_confidence_score"`
+	DisputeCodes                 []string       `json:"dispute_codes"`
+	DisputedReason               pgtype.Text    `json:"disputed_reason"`
 }
 
 func (q *Queries) UpsertINECPollingUnitResult(ctx context.Context, arg UpsertINECPollingUnitResultParams) (InecPollingUnitResult, error) {
@@ -263,8 +275,11 @@ func (q *Queries) UpsertINECPollingUnitResult(ctx context.Context, arg UpsertINE
 		arg.HasPresidingOfficerSignature,
 		arg.Status,
 		arg.AiExtractedData,
+		arg.IsValidResultSheet,
 		arg.ResultIsAiGenerated,
 		arg.AiConfidenceScore,
+		arg.DisputeCodes,
+		arg.DisputedReason,
 	)
 	var i InecPollingUnitResult
 	err := row.Scan(

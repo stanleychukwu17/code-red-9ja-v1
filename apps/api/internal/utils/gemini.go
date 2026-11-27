@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 
+	"free9ja/api/internal/constants"
+
 	"google.golang.org/genai"
 )
 
@@ -207,4 +209,126 @@ func ExtractPollingUnitResultFromImage(ctx context.Context, apiKey, modelName, i
 	}
 
 	return &extractedData, []byte(rawJSON), nil
+}
+
+// EC8AValidationResult holds the status, dispute details, and formatted confidence from validating a Gemini extraction.
+type EC8AValidationResult struct {
+	Status          string
+	DisputeCodes    []string
+	DisputedReason  string
+	ConfidenceScore string
+}
+
+// ValidateEC8AExtraction runs EC8A arithmetic, turnout, authenticity, and confidence checks on extracted results.
+func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResult {
+	status := constants.ResultStatusAIVerified
+	var disputeCodes []string
+	var disputeReasons []string
+
+	// Helper to record each dispute reason and keep disputeCodes deduplicated
+	seenCodes := make(map[string]bool)
+	addDispute := func(code, reason string) {
+		if !seenCodes[code] {
+			seenCodes[code] = true
+			disputeCodes = append(disputeCodes, code)
+		}
+		disputeReasons = append(disputeReasons, reason)
+	}
+
+	// Flag if Gemini suspects the sheet image was AI-generated or edited
+	if extracted.IsAIGenerated {
+		addDispute(constants.DisputeCodeAIGeneratedImage, "Result sheet image flagged as potentially AI-generated or manipulated")
+	}
+
+	// Treat any negative OCR numbers as 0 before running math checks
+	registeredVoters := max(0, extracted.RegisteredVoters)
+	accreditedVoters := max(0, extracted.AccreditedVoters)
+	spoiledBallotPapers := max(0, extracted.SpoiledBallotPapers)
+	rejectedVotes := max(0, extracted.RejectedVotes)
+	validVotes := max(0, extracted.ValidVotes)
+	usedBallotPapers := max(0, extracted.UsedBallotPapers)
+	votesCast := max(0, extracted.VotesCast)
+
+	// Clamp OCR confidence score to [0.0, 1.0] to fit NUMERIC(5, 4)
+	confidenceScore := min(max(extracted.ConfidenceScore, 0), 1)
+
+	if !extracted.IsValidEC8AForm {
+		addDispute(constants.DisputeCodeInvalidEC8AForm, "Uploaded image is not a valid INEC Form EC8A result sheet")
+	} else {
+		if validVotes+rejectedVotes != votesCast {
+			addDispute(constants.DisputeCodeVoteArithmeticMismatch, fmt.Sprintf("Vote arithmetic mismatch: valid(%d) + rejected(%d) != cast(%d)", validVotes, rejectedVotes, votesCast))
+		}
+		if usedBallotPapers > 0 && spoiledBallotPapers+rejectedVotes+validVotes != usedBallotPapers {
+			addDispute(constants.DisputeCodeUsedBallotsMismatch, fmt.Sprintf("Used ballots mismatch: spoiled(%d) + rejected(%d) + valid(%d) != used(%d)", spoiledBallotPapers, rejectedVotes, validVotes, usedBallotPapers))
+		}
+		if len(extracted.Parties) == 0 {
+			addDispute(constants.DisputeCodeNoPartyScores, "No political party scores could be extracted from the result sheet")
+		} else {
+			partySum := 0
+			for _, p := range extracted.Parties {
+				partySum += max(0, p.VoteCount)
+			}
+			if partySum != validVotes {
+				addDispute(constants.DisputeCodePartySumMismatch, fmt.Sprintf("Party vote sum(%d) != valid_votes(%d)", partySum, validVotes))
+			}
+		}
+		if accreditedVoters > 0 && votesCast > accreditedVoters {
+			addDispute(constants.DisputeCodeOverVoting, fmt.Sprintf("Over-voting detected: cast(%d) > accredited(%d)", votesCast, accreditedVoters))
+		}
+		if registeredVoters > 0 && accreditedVoters > registeredVoters {
+			addDispute(constants.DisputeCodeAccreditedExceedsRegistered, fmt.Sprintf("Accredited voters(%d) > registered_voters(%d)", accreditedVoters, registeredVoters))
+		}
+		if confidenceScore < 0.6 {
+			addDispute(constants.DisputeCodeLowConfidence, fmt.Sprintf("Low OCR confidence score (%.2f)", confidenceScore))
+		}
+	}
+
+	if len(disputeReasons) > 0 {
+		status = constants.ResultStatusDisputed
+	}
+
+	return EC8AValidationResult{
+		Status:          status,
+		DisputeCodes:    disputeCodes,
+		DisputedReason:  strings.Join(disputeReasons, "; "),
+		ConfidenceScore: fmt.Sprintf("%.4f", confidenceScore),
+	}
+}
+
+// NeedsFallbackEscalation returns true when low-thinking Flash hit borderline confidence or an EC8A arithmetic mismatch.
+func NeedsFallbackEscalation(extracted *GeminiExtractedResult) bool {
+	// 1. Low AI confidence: escalate if the model is less than 75% confident in its extraction
+	if extracted.ConfidenceScore < 0.75 {
+		return true
+	}
+
+	// 2. Votes cast reconciliation: valid votes + rejected votes must equal total votes cast
+	validVotes := max(0, extracted.ValidVotes)
+	rejectedVotes := max(0, extracted.RejectedVotes)
+	votesCast := max(0, extracted.VotesCast)
+	if validVotes+rejectedVotes != votesCast {
+		return true
+	}
+
+	// 3. Ballot paper accounting: used ballots must account for spoiled, rejected, and valid votes
+	spoiledBallots := max(0, extracted.SpoiledBallotPapers)
+	usedBallots := max(0, extracted.UsedBallotPapers)
+	if usedBallots > 0 && spoiledBallots+rejectedVotes+validVotes != usedBallots {
+		return true
+	}
+
+	// 4. Candidate breakdown check: sum of individual party votes must match reported valid votes
+	if len(extracted.Parties) > 0 {
+		partySum := 0
+		for _, party := range extracted.Parties {
+			partySum += max(0, party.VoteCount)
+		}
+
+		if partySum != validVotes {
+			return true
+		}
+	}
+
+	// All arithmetic checks reconciled with high confidence; no escalation required
+	return false
 }

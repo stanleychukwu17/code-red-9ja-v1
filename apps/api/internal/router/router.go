@@ -245,19 +245,16 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mediaAssetsSvc := mediaassetsservice.NewMediaAssetsService(q, r2AssetsSvc)
 	mediaAssetsHandler := mediaassetshandler.NewHandler(mediaAssetsSvc, utilsInstance)
 
-	geminiKey := ""
-	if cfg != nil {
-		geminiKey = cfg.GeminiAPIKey
+	// Callback triggered when an INEC result is scraped to enqueue background final result consensus calculation
+	notifier := func(ctx context.Context, electionID int32, puID int32) {
+		_ = distributor.DistributeTaskCalculateFinalResult(ctx, &worker.CalculateFinalResultPayload{
+			ElectionID:    electionID,
+			PollingUnitID: puID,
+		})
 	}
-	var notifier inecgrabberservice.ResultNotifierFunc
-	if distributor != nil {
-		notifier = func(ctx context.Context, electionID int32, puID int32) {
-			_ = distributor.DistributeTaskCalculateFinalResult(ctx, &worker.CalculateFinalResultPayload{
-				ElectionID:    electionID,
-				PollingUnitID: puID,
-			})
-		}
-	}
+
+	// Initialize INEC Result Grabber service (with Gemini OCR and final result notifier) and its admin handler
+	geminiKey := cfg.GeminiAPIKey
 	inecGrabberService := inecgrabberservice.NewINECGrabberService(q, pool, rdb, r2Svc, geminiKey, notifier)
 	inecGrabberHandler := inecgrabberhandler.NewINECGrabberHandler(inecGrabberService, utilsInstance)
 
@@ -304,7 +301,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mainRouter.Post("/api/v1/seed/users", seedHandler.SeedUsers)                                         // Seed users endpoint
 	mainRouter.Post("/api/v1/seed/admins", seedHandler.SeedAdmins)                                       // Seed admins endpoint
 	mainRouter.Post("/api/v1/seed/election-groups", seedHandler.SeedElectionGroups)                      // Seed election groups endpoint
-	mainRouter.Post("/api/v1/seed/election-groups/set-today", seedHandler.SetElectionGroupDateToToday)    // Set election group date to today endpoint
+	mainRouter.Post("/api/v1/seed/election-groups/set-today", seedHandler.SetElectionGroupDateToToday)   // Set election group date to today endpoint
 	mainRouter.Post("/api/v1/seed/election-instances", seedHandler.SeedElectionInstances)                // Seed election instances endpoint
 	mainRouter.Post("/api/v1/seed/candidates/presidential", seedHandler.SeedPresidentialCandidates)      // Seed presidential candidate tickets
 	mainRouter.Post("/api/v1/seed/candidates/governorship", seedHandler.SeedGovernorshipCandidates)      // Seed governorship candidate tickets

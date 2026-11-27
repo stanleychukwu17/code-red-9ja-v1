@@ -79,7 +79,7 @@ LIMIT sqlc.arg('limit');
 SELECT *
 FROM polling_unit_results
 WHERE election_id = $1 AND polling_unit_id = $2
-AND status NOT IN ('nullified');
+AND status IN ('ai_verified', 'verified');
 
 -- name: UpdateResultStatus :one
 UPDATE polling_unit_results
