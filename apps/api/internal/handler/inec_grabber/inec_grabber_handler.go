@@ -34,8 +34,6 @@ func NewINECGrabberHandler(svc *inecservice.INECGrabberService, u *utils.Utils) 
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id path int true "INEC Result Grabber ID"
-// @Param        upload_to_r2 query bool false "Upload result sheet images to R2 (default from config)"
-// @Param        ai_extract query bool false "Extract candidate results via AI (default from config)"
 // @Success      200 {object} map[string]interface{} "Sync completed successfully"
 // @Failure      400 {object} map[string]interface{} "Invalid request params"
 // @Failure      500 {object} map[string]interface{} "Internal server error"
@@ -54,47 +52,29 @@ func (h *INECGrabberHandler) SyncGrabber(w http.ResponseWriter, r *http.Request)
 		_ = json.NewDecoder(r.Body).Decode(&opts)
 	}
 
-	q := r.URL.Query()
-	if r2Val := q.Get("upload_to_r2"); r2Val != "" {
-		b, err := strconv.ParseBool(r2Val)
-		if err == nil {
-			opts.UploadToR2 = &b
-		}
-	}
-	if aiVal := q.Get("ai_extract"); aiVal != "" {
-		b, err := strconv.ParseBool(aiVal)
-		if err == nil {
-			opts.AIExtract = &b
-		}
-	}
-	if forceVal := q.Get("force"); forceVal != "" {
-		b, err := strconv.ParseBool(forceVal)
-		if err == nil {
-			opts.Force = &b
-		}
-	}
+	slog.Info("INEC SyncGrabber API hit", "grabber_id", grabberID, "upload_to_r2", opts.UploadToR2, "ai_extract", opts.AIExtract, "force", opts.Force)
 
-	slog.Info("INEC SyncGrabber API hit",
-		"grabber_id", grabberID,
-		"upload_to_r2", opts.UploadToR2,
-		"ai_extract", opts.AIExtract,
-		"force", opts.Force,
-	)
-
+	// Scrapes can take several minutes; decouple from request deadline with a 15-minute window
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
+	// Trigger the grabber sync: scrapes upstream IReV results, stores sheets, and records an execution log
 	logRecord, syncErr := h.svc.SyncGrabber(ctx, grabberID, opts)
 	if syncErr != nil {
 		slog.Error("INEC SyncGrabber API execution failed", "grabber_id", grabberID, "err", syncErr)
+
+		// Return 400 if validation/pre-checks failed before a run log was created, otherwise 500
 		if logRecord == nil {
 			h.utils.RespondError(w, http.StatusBadRequest, syncErr.Error())
 			return
 		}
+
+		// Sync failed during execution; a log record was persisted in the DB
 		h.utils.RespondError(w, http.StatusInternalServerError, syncErr.Error())
 		return
 	}
 
+	// Sync completed; log outcome and return the execution log record
 	slog.Info("INEC SyncGrabber API execution completed successfully",
 		"grabber_id", grabberID,
 		"log_id", logRecord.ID,

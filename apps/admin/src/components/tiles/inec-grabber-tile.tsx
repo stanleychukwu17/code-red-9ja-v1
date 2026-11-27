@@ -25,8 +25,8 @@ export type INECResultGrabberType = {
 export function INECGrabberTableHeader() {
   return (
     <TileHeader>
-      <TileLeft className="!grow-0 w-[240px] sm:w-[320px]">
-        <span className="text-c-50 text-[14px] w-[90px] shrink-0">
+      <TileLeft className="grow-0! w-60 sm:w-[320px]">
+        <span className="text-c-50 text-[14px] w-22.5 shrink-0">
           Last ran
         </span>
         <span className="text-c-80 text-[14px]">Election</span>
@@ -56,7 +56,7 @@ export function INECGrabberTableTile({
   return (
     <TileRow>
       <TileLeft>
-        <span className="text-[15px] text-c-60 w-[90px] shrink-0">
+        <span className="text-[15px] text-c-60 w-22.5 shrink-0">
           {lastRunText}
         </span>
         <p className="truncate text-[16px] text-c-90">{electionName}</p>

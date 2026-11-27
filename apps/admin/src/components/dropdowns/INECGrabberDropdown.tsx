@@ -20,12 +20,14 @@ export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProp
   const [openMenu, setOpenMenu] = useState(false);
   const queryClient = useQueryClient();
 
+  // Track paused state to disable manual sync and toggle menu labels
   const isPaused = data.sync_status === "paused";
 
+  // Trigger an immediate manual sync for this grabber (uses backend .env defaults)
   const syncMutation = useMutation({
     mutationFn: async () => {
       const res = await syncINECResultGrabber({
-        data: { id: data.id, aiExtract: false, uploadToR2: false },
+        data: { id: data.id },
       });
       if (!res.success) {
         throw new Error(res.message || "Failed to trigger INEC grabber sync");
@@ -33,11 +35,13 @@ export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProp
       return res.data;
     },
     onSuccess: () => {
+      // Refresh both the grabbers list and execution logs after sync finishes
       queryClient.invalidateQueries({ queryKey: ["inec-result-grabbers"] });
       queryClient.invalidateQueries({ queryKey: ["inec-result-grabber-logs"] });
     },
   });
 
+  // Pause or resume automatic cron syncing for this grabber
   const togglePauseMutation = useMutation({
     mutationFn: async () => {
       const res = await toggleINECResultGrabberPause({ data: { id: data.id } });
@@ -51,6 +55,7 @@ export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProp
     },
   });
 
+  // Close the dropdown and show toast progress for the manual sync
   const handleSync = () => {
     setOpenMenu(false);
     toast.promise(syncMutation.mutateAsync(), {
@@ -60,6 +65,7 @@ export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProp
     });
   };
 
+  // Close the dropdown and show toast progress for pausing/resuming
   const handleTogglePause = () => {
     setOpenMenu(false);
     toast.promise(togglePauseMutation.mutateAsync(), {
@@ -71,6 +77,7 @@ export const INECGrabberDropdown = ({ data, className }: INECGrabberDropdownProp
     });
   };
 
+  // Menu items for manual sync and pause/resume controls
   const group1: TDropdownGroup = [
     {
       title: "Sync Now",

@@ -63,7 +63,10 @@ type Config struct {
 	JWTSecret            string
 	JWTAccessExpiration  time.Duration
 	JWTRefreshExpiration time.Duration
-	WorkerConcurrency    int // Concurrency for Asynq background workers (default 10)
+	WorkerConcurrency    int  // Concurrency for Asynq background workers (default 10)
+	INECUploadToR2       bool // Default: upload scraped INEC sheets to R2
+	INECAIExtract        bool // Default: run Gemini OCR on scraped INEC sheets
+	INECSaveToLocal      bool // Default (dev only): save scraped INEC sheets to local folder
 }
 
 var (
@@ -217,6 +220,11 @@ func LoadConfig() (*Config, error) {
 
 		// Concurrency limit for Asynq background workers processing queue jobs on this instance
 		WorkerConcurrency: GetIntEnv("WORKER_CONCURRENCY", 10),
+
+		// INEC Result Grabber defaults (can be overridden per-environment via .env)
+		INECUploadToR2:  GetBoolEnv("INEC_UPLOAD_TO_R2", true),
+		INECAIExtract:   GetBoolEnv("INEC_AI_EXTRACT", true),
+		INECSaveToLocal: GetBoolEnv("INEC_SAVE_TO_LOCAL", false),
 	}
 
 	// Validation: Ensure critical variables are set
@@ -252,6 +260,16 @@ func GetIntEnv(key string, defaultValue int) int {
 	if value := os.Getenv(key); value != "" {
 		if i, err := strconv.Atoi(value); err == nil {
 			return i
+		}
+	}
+	return defaultValue
+}
+
+// GetBoolEnv retrieves an environment variable as a boolean with a fallback default.
+func GetBoolEnv(key string, defaultValue bool) bool {
+	if value := os.Getenv(key); value != "" {
+		if b, err := strconv.ParseBool(value); err == nil {
+			return b
 		}
 	}
 	return defaultValue

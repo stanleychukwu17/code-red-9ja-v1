@@ -162,7 +162,7 @@ func (q *Queries) GetINECResultGrabberByElectionID(ctx context.Context, election
 }
 
 const getINECResultGrabberByID = `-- name: GetINECResultGrabberByID :one
-SELECT g.id, g.election_group_id, g.election_id, g.name, g.scope, g.election_date, g.sync_status, g.sync_error_message, g.created_at, g.updated_at, e.scope, e.election_date, e.state_id, e.office_id, o.inec_election_type_id, o.name AS office_name
+SELECT g.id, g.election_group_id, g.election_id, g.name, g.scope, g.election_date, g.sync_status, g.sync_error_message, g.created_at, g.updated_at, e.scope, e.election_date, e.state_id, e.senatorial_district_id, e.federal_constituency_id, e.state_constituency_id, e.lga_id, e.ward_id, e.office_id, o.inec_election_type_id, o.name AS office_name
 FROM inec_result_grabber g
 JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
@@ -170,22 +170,27 @@ WHERE g.id = $1
 `
 
 type GetINECResultGrabberByIDRow struct {
-	ID                 int64              `json:"id"`
-	ElectionGroupID    int32              `json:"election_group_id"`
-	ElectionID         int32              `json:"election_id"`
-	Name               pgtype.Text        `json:"name"`
-	Scope              string             `json:"scope"`
-	ElectionDate       pgtype.Date        `json:"election_date"`
-	SyncStatus         string             `json:"sync_status"`
-	SyncErrorMessage   pgtype.Text        `json:"sync_error_message"`
-	CreatedAt          pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
-	Scope_2            string             `json:"scope_2"`
-	ElectionDate_2     pgtype.Date        `json:"election_date_2"`
-	StateID            pgtype.Int2        `json:"state_id"`
-	OfficeID           int16              `json:"office_id"`
-	InecElectionTypeID pgtype.Text        `json:"inec_election_type_id"`
-	OfficeName         string             `json:"office_name"`
+	ID                    int64              `json:"id"`
+	ElectionGroupID       int32              `json:"election_group_id"`
+	ElectionID            int32              `json:"election_id"`
+	Name                  pgtype.Text        `json:"name"`
+	Scope                 string             `json:"scope"`
+	ElectionDate          pgtype.Date        `json:"election_date"`
+	SyncStatus            string             `json:"sync_status"`
+	SyncErrorMessage      pgtype.Text        `json:"sync_error_message"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	Scope_2               string             `json:"scope_2"`
+	ElectionDate_2        pgtype.Date        `json:"election_date_2"`
+	StateID               pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                 pgtype.Int4        `json:"lga_id"`
+	WardID                pgtype.Int4        `json:"ward_id"`
+	OfficeID              int16              `json:"office_id"`
+	InecElectionTypeID    pgtype.Text        `json:"inec_election_type_id"`
+	OfficeName            string             `json:"office_name"`
 }
 
 func (q *Queries) GetINECResultGrabberByID(ctx context.Context, id int64) (GetINECResultGrabberByIDRow, error) {
@@ -205,6 +210,11 @@ func (q *Queries) GetINECResultGrabberByID(ctx context.Context, id int64) (GetIN
 		&i.Scope_2,
 		&i.ElectionDate_2,
 		&i.StateID,
+		&i.SenatorialDistrictID,
+		&i.FederalConstituencyID,
+		&i.StateConstituencyID,
+		&i.LgaID,
+		&i.WardID,
 		&i.OfficeID,
 		&i.InecElectionTypeID,
 		&i.OfficeName,

@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS unmatched_polling_unit_results (
   updated_at               TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_unmatched_pu_results_election_code ON unmatched_polling_unit_results (election_id, raw_polling_unit_code);
+
 
 CREATE TABLE polling_unit_results (
   id                       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -329,6 +331,7 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
   created_at               TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   updated_at               TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
+
 CREATE UNIQUE INDEX uq_inec_pu_result ON inec_polling_unit_results (election_id, polling_unit_id);
 
 
