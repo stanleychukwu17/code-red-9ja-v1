@@ -210,6 +210,22 @@ func PgInt8FromPositive[T ~int | ~int16 | ~int32 | ~int64](id T) pgtype.Int8 {
 	return pgtype.Int8{}
 }
 
+// PgInt4FromPositivePtr converts an optional integer pointer to a valid pgtype.Int4 if non-nil and > 0, otherwise null.
+func PgInt4FromPositivePtr[T ~int | ~int16 | ~int32 | ~int64](id *T) pgtype.Int4 {
+	if id != nil {
+		return PgInt4FromPositive(*id)
+	}
+	return pgtype.Int4{}
+}
+
+// PgInt8FromPositivePtr converts an optional integer pointer to a valid pgtype.Int8 if non-nil and > 0, otherwise null.
+func PgInt8FromPositivePtr[T ~int | ~int16 | ~int32 | ~int64](id *T) pgtype.Int8 {
+	if id != nil {
+		return PgInt8FromPositive(*id)
+	}
+	return pgtype.Int8{}
+}
+
 // PgFloat8FromFloat64 wraps a non-pointer float64 as an always-valid pgtype.Float8.
 func PgFloat8FromFloat64(v float64) pgtype.Float8 {
 	return pgtype.Float8{Float64: v, Valid: true}

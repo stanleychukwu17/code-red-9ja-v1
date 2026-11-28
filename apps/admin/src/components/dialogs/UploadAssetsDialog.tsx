@@ -1,34 +1,14 @@
 import { useState, useRef, useCallback } from "react";
 import { Button } from "@repo/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogPadding,
-} from "@repo/ui/components/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogPadding } from "@repo/ui/components/dialog";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  UploadCloud,
-  File as FileIcon,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  X,
-  FileCode2,
-  FileBox,
-  FileImage,
-  FileVideo,
-  FileText,
-} from "lucide-react";
-import {
-  getAssetUploadPresignedURL,
-  confirmAssetUpload,
-} from "#/lib/server/assets";
+import { UploadCloud, File as FileIcon, CheckCircle2, AlertCircle, Loader2, X, FileCode2, FileBox, FileImage, FileVideo, FileText } from "lucide-react";
+import { getAssetUploadPresignedURL, confirmAssetUpload } from "#/lib/server/assets";
 import { QUERY_KEYS } from "#/lib/config";
 import { toast } from "sonner";
 import { formatBytes } from "#/routes/_authenticated/assets";
 
+// Props for the asset upload dialog
 export type UploadAssetsDialogProps = {
   open: boolean;
   onClose: () => void;
@@ -37,8 +17,10 @@ export type UploadAssetsDialogProps = {
   onSuccess?: () => void;
 };
 
+// Lifecycle status for a queued file upload
 type FileUploadStatus = "pending" | "uploading" | "confirming" | "success" | "error";
 
+// Represents a file selected for upload and its progress state
 type QueuedFile = {
   id: string;
   file: File;
@@ -49,18 +31,14 @@ type QueuedFile = {
   errorMessage?: string;
 };
 
+// Returns an icon component matching the file's extension
 function getUploadFileIcon(fileName: string) {
   const ext = fileName.split(".").pop()?.toLowerCase() || "";
+
   if (ext === "ai" || ext === "eps" || ext === "svg") {
     return <FileCode2 className="size-5 text-amber-500 shrink-0" />;
   }
-  if (
-    ext === "blend" ||
-    ext === "obj" ||
-    ext === "fbx" ||
-    ext === "glb" ||
-    ext === "gltf"
-  ) {
+  if (ext === "blend" || ext === "obj" || ext === "fbx" || ext === "glb" || ext === "gltf") {
     return <FileBox className="size-5 text-orange-500 shrink-0" />;
   }
   if (["png", "jpg", "jpeg", "webp", "gif", "avif"].includes(ext)) {
@@ -75,13 +53,7 @@ function getUploadFileIcon(fileName: string) {
   return <FileIcon className="size-5 text-muted-foreground shrink-0" />;
 }
 
-export function UploadAssetsDialog({
-  open,
-  onClose,
-  parentId,
-  currentPath = "Root",
-  onSuccess,
-}: UploadAssetsDialogProps) {
+export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Root", onSuccess }: UploadAssetsDialogProps) {
   const [queue, setQueue] = useState<QueuedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -89,6 +61,7 @@ export function UploadAssetsDialog({
 
   const queryClient = useQueryClient();
 
+  // Appends selected or dropped files to the upload queue
   const addFilesToQueue = useCallback((files: FileList | File[]) => {
     const newItems: QueuedFile[] = Array.from(files).map((file) => ({
       id: `${file.name}-${file.size}-${Date.now()}-${Math.random()}`,
@@ -102,18 +75,21 @@ export function UploadAssetsDialog({
     setQueue((prev) => [...prev, ...newItems]);
   }, []);
 
+  // Highlights the dropzone while dragging files over it
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(true);
   };
 
+  // Resets dropzone highlight when drag leaves the area
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
   };
 
+  // Queues files dropped onto the dropzone
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -123,12 +99,15 @@ export function UploadAssetsDialog({
     }
   };
 
+  // Removes a file from the upload queue by ID
   const removeQueuedFile = (id: string) => {
     setQueue((prev) => prev.filter((item) => item.id !== id));
   };
 
+  // Runs the 3-step presign -> R2 PUT -> confirm flow for a single queued file
   const uploadSingleFile = async (item: QueuedFile): Promise<boolean> => {
     try {
+      // Mark item as uploading with initial progress before requesting presigned URL
       setQueue((prev) =>
         prev.map((f) =>
           f.id === item.id ? { ...f, status: "uploading", progress: 5 } : f,
@@ -144,14 +123,13 @@ export function UploadAssetsDialog({
         },
       });
 
+      // Abort early if presign request failed or returned no payload
       if (!presignRes.success || !presignRes.data) {
-        throw new Error(
-          presignRes.message || "Failed to generate presigned upload URL",
-        );
+        throw new Error(presignRes.message || "Failed to generate presigned upload URL");
       }
 
-      const { upload_url, r2_key, public_url, file_type, mime_type } =
-        presignRes.data;
+      // Extract presigned PUT URL and server-resolved asset metadata
+      const { upload_url, r2_key, public_url, file_type, mime_type } = presignRes.data;
 
       // 2. Perform direct PUT upload to Cloudflare R2 with progress tracking
       await new Promise<void>((resolve, reject) => {
@@ -161,32 +139,27 @@ export function UploadAssetsDialog({
           xhr.setRequestHeader("Content-Type", mime_type);
         }
 
+        // Track upload progress, clamped between 10% and 95% (leaving 98-100% for confirm)
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
-            const percent = Math.max(
-              10,
-              Math.min(95, Math.round((e.loaded / e.total) * 100)),
-            );
-            setQueue((prev) =>
-              prev.map((f) =>
-                f.id === item.id ? { ...f, progress: percent } : f,
-              ),
-            );
+            const percent = Math.max(10, Math.min(95, Math.round((e.loaded / e.total) * 100)));
+            setQueue((prev) => prev.map((f) => f.id === item.id ? { ...f, progress: percent } : f));
           }
         };
 
+        // Resolve on 2xx response from R2; reject with HTTP status otherwise
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            reject(
-              new Error(`R2 upload rejected with status ${xhr.status}`),
-            );
+            reject(new Error(`R2 upload rejected with status ${xhr.status}`));
           }
         };
 
-        xhr.onerror = () =>
-          reject(new Error("Network connection error during R2 upload"));
+        // Fires on browser-level network/CORS failures (no HTTP status available)
+        xhr.onerror = () => reject(new Error("Network connection error during R2 upload"));
+
+        // uploads the file
         xhr.send(item.file);
       });
 
@@ -197,10 +170,10 @@ export function UploadAssetsDialog({
         ),
       );
 
-      const ext = item.name.includes(".")
-        ? `.${item.name.split(".").pop()}`
-        : "";
+      // Extract leading-dot extension from filename (or empty string if none)
+      const ext = item.name.includes(".") ? `.${item.name.split(".").pop()}` : "";
 
+      // Persist uploaded asset metadata in the database
       const confirmRes = await confirmAssetUpload({
         data: {
           folder_id: parentId,
@@ -214,10 +187,12 @@ export function UploadAssetsDialog({
         },
       });
 
+      // Throw if backend confirmation failed so catch marks the item as errored
       if (!confirmRes.success) {
         throw new Error(confirmRes.message || "Failed to confirm upload");
       }
 
+      // Mark item as completed at 100%
       setQueue((prev) =>
         prev.map((f) =>
           f.id === item.id ? { ...f, status: "success", progress: 100 } : f,
@@ -226,22 +201,26 @@ export function UploadAssetsDialog({
 
       return true;
     } catch (err: any) {
+      // Mark item as failed with its error message so the user can retry
       setQueue((prev) =>
         prev.map((f) =>
           f.id === item.id
             ? {
-                ...f,
-                status: "error",
-                errorMessage: err?.message || "Upload failed",
-              }
+              ...f,
+              status: "error",
+              errorMessage: err?.message || "Upload failed",
+            }
             : f,
         ),
       );
+
       return false;
     }
   };
 
+  // Uploads all pending or failed files in the queue and refreshes the asset list
   const handleStartUpload = async () => {
+    // Collect un-uploaded or failed items; exit early if nothing needs uploading
     const pendingItems = queue.filter(
       (item) => item.status === "pending" || item.status === "error",
     );
@@ -258,29 +237,31 @@ export function UploadAssetsDialog({
 
     setIsUploading(false);
 
+    // Notify user, refresh folder listing, and trigger parent callback if any uploads succeeded
     if (successCount > 0) {
-      toast.success(
-        `Successfully uploaded ${successCount} ${successCount === 1 ? "asset" : "assets"}`,
-      );
+      toast.success(`Successfully uploaded ${successCount} ${successCount === 1 ? "asset" : "assets"}`);
+
       // Invalidate assets queries so newly uploaded assets show up immediately
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.assets.list({ folderId: parentId }),
       });
+
       onSuccess?.();
     }
   };
 
+  // Clears the queue and closes the dialog unless an upload is in progress
   const handleClose = () => {
     if (isUploading) return;
     setQueue([]);
     onClose();
   };
 
+  // Derived queue states for enabling/updating action buttons
   const hasPending = queue.some(
     (item) => item.status === "pending" || item.status === "error",
   );
-  const allSuccessful =
-    queue.length > 0 && queue.every((item) => item.status === "success");
+  const allSuccessful = queue.length > 0 && queue.every((item) => item.status === "success");
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
@@ -303,11 +284,10 @@ export function UploadAssetsDialog({
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
-                isDragging
-                  ? "border-primary bg-primary/10 scale-[1.01]"
-                  : "border-border/80 bg-sidebar-softer/40 hover:bg-sidebar-softer/80 hover:border-border"
-              }`}
+              className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${isDragging
+                ? "border-primary bg-primary/10 scale-[1.01]"
+                : "border-border/80 bg-sidebar-softer/40 hover:bg-sidebar-softer/80 hover:border-border"
+                }`}
             >
               <input
                 ref={fileInputRef}
@@ -459,7 +439,7 @@ export function UploadAssetsDialog({
             )}
           </DialogFooter>
         </div>
-      </DialogContent>
-    </Dialog>
+      </DialogContent >
+    </Dialog >
   );
 }

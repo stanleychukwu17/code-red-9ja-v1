@@ -35,6 +35,7 @@ type CreateFolderRequest struct {
 	Description string `json:"description"`
 }
 
+// CreateFolder creates a new media asset folder.
 func (h *Handler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	var req CreateFolderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -63,6 +64,7 @@ func (h *Handler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	h.utils.RespondJSON(w, http.StatusCreated, folder)
 }
 
+// ListFolders returns media asset folders, optionally filtered by parent_id.
 func (h *Handler) ListFolders(w http.ResponseWriter, r *http.Request) {
 	var parentID *int32
 	parentIDStr := r.URL.Query().Get("parent_id")
@@ -84,6 +86,7 @@ func (h *Handler) ListFolders(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetFolder retrieves a single media asset folder by ID.
 func (h *Handler) GetFolder(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := strconv.Atoi(idStr)
@@ -101,6 +104,7 @@ func (h *Handler) GetFolder(w http.ResponseWriter, r *http.Request) {
 	h.utils.RespondJSON(w, http.StatusOK, folder)
 }
 
+// DeleteFolder deletes a media asset folder by ID.
 func (h *Handler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := strconv.Atoi(idStr)
@@ -129,7 +133,9 @@ type PresignUploadRequest struct {
 	ContentType string `json:"content_type"`
 }
 
+// GetUploadPresignedURL generates a presigned R2 URL for uploading a media asset.
 func (h *Handler) GetUploadPresignedURL(w http.ResponseWriter, r *http.Request) {
+	// Parse and validate request body
 	var req PresignUploadRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
@@ -141,6 +147,7 @@ func (h *Handler) GetUploadPresignedURL(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Extract uploader ID from authenticated JWT claims if present
 	var uploadedBy *int64
 	claims, _ := r.Context().Value(apimiddleware.ClaimsKey).(*utils.JWTClaims)
 	if claims != nil && claims.UserID > 0 {
@@ -148,6 +155,7 @@ func (h *Handler) GetUploadPresignedURL(w http.ResponseWriter, r *http.Request) 
 		uploadedBy = &uID
 	}
 
+	// Request presigned upload URL from the media assets service
 	resp, err := h.service.GetUploadPresignedURL(r.Context(), req.FolderID, req.FileName, req.ContentType, uploadedBy)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to generate presigned upload URL: "+err.Error())
@@ -157,7 +165,9 @@ func (h *Handler) GetUploadPresignedURL(w http.ResponseWriter, r *http.Request) 
 	h.utils.RespondJSON(w, http.StatusOK, resp)
 }
 
+// ConfirmUpload records a completed R2 upload as a media asset.
 func (h *Handler) ConfirmUpload(w http.ResponseWriter, r *http.Request) {
+	// Parse and validate request payload
 	var req mediaassetsservice.ConfirmUploadRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
@@ -169,12 +179,14 @@ func (h *Handler) ConfirmUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Attach uploader ID from authenticated JWT claims if present
 	claims, _ := r.Context().Value(apimiddleware.ClaimsKey).(*utils.JWTClaims)
 	if claims != nil && claims.UserID > 0 {
 		uID := claims.UserID
 		req.UploadedBy = &uID
 	}
 
+	// Persist the media asset record in the database
 	asset, err := h.service.ConfirmAssetUpload(r.Context(), req)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to confirm upload: "+err.Error())
@@ -184,6 +196,7 @@ func (h *Handler) ConfirmUpload(w http.ResponseWriter, r *http.Request) {
 	h.utils.RespondJSON(w, http.StatusCreated, asset)
 }
 
+// ListAssets returns a paginated list of media assets with optional filters.
 func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
 	var folderID *int32
 	folderIDStr := r.URL.Query().Get("folder_id")
@@ -220,6 +233,7 @@ func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
 	h.utils.RespondJSON(w, http.StatusOK, res)
 }
 
+// GetAsset retrieves a single media asset by ID.
 func (h *Handler) GetAsset(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := strconv.Atoi(idStr)
@@ -237,6 +251,7 @@ func (h *Handler) GetAsset(w http.ResponseWriter, r *http.Request) {
 	h.utils.RespondJSON(w, http.StatusOK, asset)
 }
 
+// DeleteAsset deletes a media asset by ID.
 func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := strconv.Atoi(idStr)
@@ -263,6 +278,7 @@ type SyncRequest struct {
 	Prefix string `json:"prefix"` // optional, defaults to "assets/"
 }
 
+// SyncR2 synchronizes objects from Cloudflare R2 into media asset records.
 func (h *Handler) SyncR2(w http.ResponseWriter, r *http.Request) {
 	var req SyncRequest
 	_ = json.NewDecoder(r.Body).Decode(&req)

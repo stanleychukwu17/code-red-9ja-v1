@@ -10,6 +10,7 @@ import (
 
 	"free9ja/api/internal/db/queries"
 	r2service "free9ja/api/internal/service/r2"
+	"free9ja/api/internal/utils"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -254,22 +255,9 @@ func (s *mediaAssetsService) GetUploadPresignedURL(ctx context.Context, folderID
 	}, nil
 }
 
+// ConfirmAssetUpload persists metadata for a completed R2 upload in the database.
 func (s *mediaAssetsService) ConfirmAssetUpload(ctx context.Context, req ConfirmUploadRequest) (queries.MediaAsset, error) {
-	var folderPID pgtype.Int4
-	if req.FolderID != nil && *req.FolderID > 0 {
-		folderPID = pgtype.Int4{Int32: *req.FolderID, Valid: true}
-	}
-
-	var durationVal pgtype.Int4
-	if req.DurationSeconds != nil {
-		durationVal = pgtype.Int4{Int32: *req.DurationSeconds, Valid: true}
-	}
-
-	var uploadedByVal pgtype.Int8
-	if req.UploadedBy != nil && *req.UploadedBy > 0 {
-		uploadedByVal = pgtype.Int8{Int64: *req.UploadedBy, Valid: true}
-	}
-
+	// Derive missing extension, file type, and public URL from the filename/R2 key
 	ext := req.Extension
 	if ext == "" {
 		ext = path.Ext(req.Name)
@@ -281,8 +269,15 @@ func (s *mediaAssetsService) ConfirmAssetUpload(ctx context.Context, req Confirm
 		req.PublicURL = s.r2Svc.PublicURL(req.R2Key)
 	}
 
+	// Default nil tags to an empty slice so pgx doesn't send SQL NULL for NOT NULL column
+	tags := req.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+
+	// Insert the media asset record into PostgreSQL
 	asset, err := s.queries.CreateMediaAsset(ctx, queries.CreateMediaAssetParams{
-		FolderID:        folderPID,
+		FolderID:        utils.PgInt4FromPositivePtr(req.FolderID),
 		Name:            req.Name,
 		R2Key:           req.R2Key,
 		PublicUrl:       req.PublicURL,
@@ -290,10 +285,10 @@ func (s *mediaAssetsService) ConfirmAssetUpload(ctx context.Context, req Confirm
 		Extension:       ext,
 		MimeType:        req.MimeType,
 		FileSizeBytes:   req.FileSizeBytes,
-		Dimensions:      pgtype.Text{String: req.Dimensions, Valid: req.Dimensions != ""},
-		DurationSeconds: durationVal,
-		Tags:            req.Tags,
-		UploadedBy:      uploadedByVal,
+		Dimensions:      utils.PgTextFromString(req.Dimensions),
+		DurationSeconds: utils.PgInt4FromPtr(req.DurationSeconds),
+		Tags:            tags,
+		UploadedBy:      utils.PgInt8FromPositivePtr(req.UploadedBy),
 	})
 	if err != nil {
 		return queries.MediaAsset{}, fmt.Errorf("failed to save asset to db: %w", err)
@@ -383,17 +378,20 @@ func (s *mediaAssetsService) DeleteAsset(ctx context.Context, id int32) error {
 // SyncFromR2 crawls Cloudflare R2 bucket under the given rootPrefix (empty string for bucket root)
 // and automatically reconciles folders and files into PostgreSQL.
 func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) (*SyncStats, error) {
+	// Normalize rootPrefix: strip leading slash and ensure trailing slash when non-empty
 	rootPrefix = strings.TrimPrefix(rootPrefix, "/")
 	if rootPrefix != "" && !strings.HasSuffix(rootPrefix, "/") {
 		rootPrefix += "/"
 	}
 
+	// Track sync counters and cache resolved folder IDs to avoid duplicate DB lookups
 	stats := &SyncStats{}
 	folderCache := make(map[string]int32) // prefix -> folder_id
 
+	// Paginate through all R2 objects in batches of up to 1,000 using continuationToken
 	var continuationToken string
 	for {
-		// Fetch a page of objects from R2 using AWS S3 ListObjectsV2
+		// Fetch the next page of objects from R2 (empty delimiter lists all keys flatly)
 		res, err := s.r2Svc.ListObjects(ctx, rootPrefix, "", continuationToken, 1000)
 
 		if err != nil {
@@ -462,11 +460,12 @@ func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) 
 			}
 		}
 
+		// Stop if R2 has no more pages; otherwise advance continuationToken for the next 1,000
 		if !res.IsTruncated || res.NextToken == "" {
 			break
 		}
 
-		continuationToken = res.NextToken
+		continuationToken = res.NextToken // Pass cursor to fetch the next page of up to 1,000 objects
 	}
 
 	return stats, nil

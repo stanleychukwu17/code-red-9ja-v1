@@ -45,13 +45,10 @@ CREATE TABLE IF NOT EXISTS media_assets (
 -- 1. Folder browsing and pagination (composite index satisfies queries filtering on folder_id alone as well)
 CREATE INDEX IF NOT EXISTS idx_media_assets_folder_id ON media_assets(folder_id, id DESC);
 
--- 2. Filter by media file type (e.g. "image", "video", "document")
-CREATE INDEX IF NOT EXISTS idx_media_assets_type ON media_assets(file_type);
-
--- 3. Trigram index for fast substring search on filenames (e.g. searching "banner", "hero", "icon")
+-- 2. Trigram index for fast substring search on filenames (e.g. searching "banner", "hero", "icon")
 CREATE INDEX IF NOT EXISTS idx_media_assets_name_trgm ON media_assets USING gin (name gin_trgm_ops);
 
--- 4. GIN index for fast tag filtering: WHERE tags @> ARRAY['demo'] or = ANY(tags)
+-- 3. GIN index for fast tag filtering: WHERE tags @> ARRAY['demo'] or = ANY(tags)
 CREATE INDEX IF NOT EXISTS idx_media_assets_tags ON media_assets USING gin (tags);
 
 -- +goose Down
