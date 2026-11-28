@@ -16,7 +16,6 @@ INSERT INTO election_polling_unit_final_results (
   valid_votes,
   rejected_votes,
   candidate_results,
-  candidate_results_live,
   matching_submissions_count,
   total_submissions_count,
   registered_voters,
@@ -31,7 +30,7 @@ INSERT INTO election_polling_unit_final_results (
   pu_outcome,
   disruption_code
 ) VALUES (
-  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_codes')::text[], '{}'), COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
+  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_codes')::text[], '{}'), COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -112,6 +111,3 @@ WHERE
   AND fr.id < sqlc.arg('cursor')::bigint
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit')::int;
-
--- name: RollupSingleElectionFinalResults :exec
-SELECT 1;

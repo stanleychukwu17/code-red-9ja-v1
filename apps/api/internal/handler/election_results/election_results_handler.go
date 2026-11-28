@@ -1603,7 +1603,7 @@ func (h *Handler) GetElectoralUnitsBreakdown(w http.ResponseWriter, r *http.Requ
 				0 AS sub_units_counted,
 				0 AS total_sub_units,
 				COALESCE(fr.candidate_results, '[]'::jsonb),
-				COALESCE(fr.candidate_results_live, '[]'::jsonb)
+				'[]'::jsonb
 			FROM polling_units pu
 			LEFT JOIN election_polling_unit_final_results fr
 				ON fr.polling_unit_id = pu.id AND fr.election_id = $1
@@ -1623,7 +1623,7 @@ func (h *Handler) GetElectoralUnitsBreakdown(w http.ResponseWriter, r *http.Requ
 				0 AS sub_units_counted,
 				0 AS total_sub_units,
 				COALESCE(fr.candidate_results, '[]'::jsonb),
-				COALESCE(fr.candidate_results_live, '[]'::jsonb)
+				'[]'::jsonb
 			FROM polling_units pu
 			LEFT JOIN election_polling_unit_final_results fr
 				ON fr.polling_unit_id = pu.id AND fr.election_id = $1
@@ -1643,7 +1643,7 @@ func (h *Handler) GetElectoralUnitsBreakdown(w http.ResponseWriter, r *http.Requ
 				COALESCE(fr.polling_units_counted, 0) AS sub_units_counted,
 				COALESCE(fr.total_polling_units, 0) AS total_sub_units,
 				COALESCE(fr.candidate_results, '[]'::jsonb),
-				COALESCE(fr.candidate_results_live, '[]'::jsonb)
+				'[]'::jsonb
 			FROM wards w
 			LEFT JOIN (
 				SELECT
@@ -1688,7 +1688,7 @@ func (h *Handler) GetElectoralUnitsBreakdown(w http.ResponseWriter, r *http.Requ
 				COALESCE(fr.wards_counted, 0) AS sub_units_counted,
 				COALESCE(fr.total_wards, 0) AS total_sub_units,
 				COALESCE(fr.candidate_results, '[]'::jsonb),
-				COALESCE(fr.candidate_results_live, '[]'::jsonb)
+				'[]'::jsonb
 			FROM lgas l
 			LEFT JOIN (
 				SELECT
@@ -1734,7 +1734,7 @@ func (h *Handler) GetElectoralUnitsBreakdown(w http.ResponseWriter, r *http.Requ
 				COALESCE(fr.senatorial_districts_counted, 0) AS sub_units_counted,
 				COALESCE(NULLIF(fr.total_senatorial_districts, 0), (SELECT count(*)::int FROM senatorial_districts sd WHERE sd.state_id = s.id), 3) AS total_sub_units,
 				COALESCE(fr.candidate_results, '[]'::jsonb),
-				COALESCE(fr.candidate_results_live, '[]'::jsonb)
+				'[]'::jsonb
 			FROM c_states s
 			LEFT JOIN (
 				SELECT

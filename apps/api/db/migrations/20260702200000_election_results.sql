@@ -175,7 +175,7 @@ CREATE TABLE election_polling_unit_final_results (
   state_constituency_id    INT      REFERENCES state_constituencies(id) ON DELETE SET NULL,
 
   -- The actual submission that was accepted as the final result
-  polling_unit_result_id BIGINT   REFERENCES polling_unit_results(id) ON DELETE SET NULL,
+  polling_unit_result_id   BIGINT   REFERENCES polling_unit_results(id) ON DELETE SET NULL,
 
   -- Final calculated values based on consensus
   registered_voters        INTEGER  NOT NULL DEFAULT 0 CHECK (registered_voters >= 0),
@@ -190,20 +190,19 @@ CREATE TABLE election_polling_unit_final_results (
 
   -- Final per-party breakdown: [{party_short_name, vote_count, vote_share}]
   candidate_results        JSONB    NOT NULL DEFAULT '[]'::jsonb,
-  candidate_results_live   JSONB    NOT NULL DEFAULT '[]'::jsonb,
 
   -- Confidence & comparison metrics
-  matching_submissions_count INT     NOT NULL DEFAULT 1,
-  total_submissions_count INT     NOT NULL DEFAULT 1,
-  matches_inec             BOOLEAN,
-  inec_mismatch_codes      TEXT[]  NOT NULL DEFAULT '{}',
-  inec_mismatch_reasons    TEXT[]  NOT NULL DEFAULT '{}',
-  all_agents_matched       BOOLEAN,
-  pu_outcome               VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
-  disruption_code          VARCHAR(50),
+  matching_submissions_count  INT     NOT NULL DEFAULT 1,
+  total_submissions_count     INT     NOT NULL DEFAULT 1,
+  matches_inec                BOOLEAN,
+  inec_mismatch_codes         TEXT[]  NOT NULL DEFAULT '{}',
+  inec_mismatch_reasons       TEXT[]  NOT NULL DEFAULT '{}',
+  all_agents_matched          BOOLEAN,
+  pu_outcome                  VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
+  disruption_code             VARCHAR(50),
 
-  created_at               TIMESTAMPTZ DEFAULT NOW(),
-  updated_at               TIMESTAMPTZ DEFAULT NOW()
+  created_at                  TIMESTAMPTZ DEFAULT NOW(),
+  updated_at                  TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- One final result per election, party, and polling unit

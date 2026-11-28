@@ -11,74 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getEligiblePollingUnitsForElection = `-- name: GetEligiblePollingUnitsForElection :many
-SELECT 
-    pu.id,
-    pu.state_id,
-    pu.senatorial_district_id,
-    pu.federal_constituency_id,
-    pu.state_constituency_id,
-    pu.lga_id,
-    pu.ward_id
-FROM polling_units pu
-JOIN elections e ON e.id = $1
-WHERE 
-    (e.scope = 'nationwide') OR
-    (e.scope = 'state' AND pu.state_id = e.state_id) OR
-    (e.scope = 'senatorial-district' AND pu.senatorial_district_id = e.senatorial_district_id) OR
-    (e.scope = 'federal-constituency' AND pu.federal_constituency_id = e.federal_constituency_id) OR
-    (e.scope = 'state-constituency' AND pu.state_constituency_id = e.state_constituency_id) OR
-    (e.scope = 'lga' AND pu.lga_id = e.lga_id) OR
-    (e.scope = 'ward' AND pu.ward_id = e.ward_id)
-ORDER BY pu.id ASC
-LIMIT COALESCE(NULLIF($2::int, 0), 200000)
-`
-
-type GetEligiblePollingUnitsForElectionParams struct {
-	ID      int32 `json:"id"`
-	Column2 int32 `json:"column_2"`
-}
-
-type GetEligiblePollingUnitsForElectionRow struct {
-	ID                    int32       `json:"id"`
-	StateID               int32       `json:"state_id"`
-	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
-	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
-	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
-	LgaID                 int32       `json:"lga_id"`
-	WardID                int32       `json:"ward_id"`
-}
-
-func (q *Queries) GetEligiblePollingUnitsForElection(ctx context.Context, arg GetEligiblePollingUnitsForElectionParams) ([]GetEligiblePollingUnitsForElectionRow, error) {
-	rows, err := q.db.Query(ctx, getEligiblePollingUnitsForElection, arg.ID, arg.Column2)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetEligiblePollingUnitsForElectionRow
-	for rows.Next() {
-		var i GetEligiblePollingUnitsForElectionRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.StateID,
-			&i.SenatorialDistrictID,
-			&i.FederalConstituencyID,
-			&i.StateConstituencyID,
-			&i.LgaID,
-			&i.WardID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getPollingUnitFinalResult = `-- name: GetPollingUnitFinalResult :one
-SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
+SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
 WHERE election_id = $1 AND polling_unit_id = $2
 `
 
@@ -113,7 +47,6 @@ func (q *Queries) GetPollingUnitFinalResult(ctx context.Context, arg GetPollingU
 		&i.RejectedVotes,
 		&i.UsedBallotPapers,
 		&i.CandidateResults,
-		&i.CandidateResultsLive,
 		&i.MatchingSubmissionsCount,
 		&i.TotalSubmissionsCount,
 		&i.MatchesInec,
@@ -273,132 +206,6 @@ func (q *Queries) ListPollingUnitFinalResults(ctx context.Context, arg ListPolli
 	return items, nil
 }
 
-const rollupElectionFinalResults = `-- name: RollupElectionFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupElectionFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupElectionFinalResults)
-	return err
-}
-
-const rollupFederalConstituencyFinalResults = `-- name: RollupFederalConstituencyFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupFederalConstituencyFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupFederalConstituencyFinalResults)
-	return err
-}
-
-const rollupLGAFinalResults = `-- name: RollupLGAFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupLGAFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupLGAFinalResults)
-	return err
-}
-
-const rollupSenatorialDistrictFinalResults = `-- name: RollupSenatorialDistrictFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSenatorialDistrictFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSenatorialDistrictFinalResults)
-	return err
-}
-
-const rollupSingleElectionFinalResults = `-- name: RollupSingleElectionFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleElectionFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleElectionFinalResults)
-	return err
-}
-
-const rollupSingleFederalConstituencyFinalResults = `-- name: RollupSingleFederalConstituencyFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleFederalConstituencyFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleFederalConstituencyFinalResults)
-	return err
-}
-
-const rollupSingleLGAFinalResults = `-- name: RollupSingleLGAFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleLGAFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleLGAFinalResults)
-	return err
-}
-
-const rollupSingleSenatorialDistrictFinalResults = `-- name: RollupSingleSenatorialDistrictFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleSenatorialDistrictFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleSenatorialDistrictFinalResults)
-	return err
-}
-
-const rollupSingleStateConstituencyFinalResults = `-- name: RollupSingleStateConstituencyFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleStateConstituencyFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleStateConstituencyFinalResults)
-	return err
-}
-
-const rollupSingleStateFinalResults = `-- name: RollupSingleStateFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleStateFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleStateFinalResults)
-	return err
-}
-
-const rollupSingleWardFinalResults = `-- name: RollupSingleWardFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupSingleWardFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupSingleWardFinalResults)
-	return err
-}
-
-const rollupStateConstituencyFinalResults = `-- name: RollupStateConstituencyFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupStateConstituencyFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupStateConstituencyFinalResults)
-	return err
-}
-
-const rollupStateFinalResults = `-- name: RollupStateFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupStateFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupStateFinalResults)
-	return err
-}
-
-const rollupWardFinalResults = `-- name: RollupWardFinalResults :exec
-SELECT 1
-`
-
-func (q *Queries) RollupWardFinalResults(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, rollupWardFinalResults)
-	return err
-}
-
 const upsertPollingUnitFinalResult = `-- name: UpsertPollingUnitFinalResult :one
 INSERT INTO election_polling_unit_final_results (
   election_id,
@@ -417,7 +224,6 @@ INSERT INTO election_polling_unit_final_results (
   valid_votes,
   rejected_votes,
   candidate_results,
-  candidate_results_live,
   matching_submissions_count,
   total_submissions_count,
   registered_voters,
@@ -432,7 +238,7 @@ INSERT INTO election_polling_unit_final_results (
   pu_outcome,
   disruption_code
 ) VALUES (
-  $1, $2, $24, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE($25::text[], '{}'), COALESCE($26::text[], '{}'), $27, COALESCE(NULLIF($28::varchar(30), ''), 'concluded'), $29
+  $1, $2, $24, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE($25::text[], '{}'), COALESCE($26::text[], '{}'), $27, COALESCE(NULLIF($28::varchar(30), ''), 'concluded'), $29
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -462,7 +268,7 @@ DO UPDATE SET
   pu_outcome = EXCLUDED.pu_outcome,
   disruption_code = EXCLUDED.disruption_code,
   updated_at = NOW()
-RETURNING id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at
+RETURNING id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at
 `
 
 type UpsertPollingUnitFinalResultParams struct {
@@ -553,7 +359,6 @@ func (q *Queries) UpsertPollingUnitFinalResult(ctx context.Context, arg UpsertPo
 		&i.RejectedVotes,
 		&i.UsedBallotPapers,
 		&i.CandidateResults,
-		&i.CandidateResultsLive,
 		&i.MatchingSubmissionsCount,
 		&i.TotalSubmissionsCount,
 		&i.MatchesInec,

@@ -32,14 +32,6 @@ type TaskProcessor interface {
 	Shutdown()
 	ProcessTaskCalculateFinalResult(ctx context.Context, task *asynq.Task) error
 	ProcessTaskExtractPUResultAI(ctx context.Context, task *asynq.Task) error
-	// Scoped candidate rollup processors
-	ProcessTaskRollupSingleWard(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleStateConstituency(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleLGA(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleFederalConstituency(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleSenatorialDistrict(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleState(ctx context.Context, task *asynq.Task) error
-	ProcessTaskRollupSingleElection(ctx context.Context, task *asynq.Task) error
 	ProcessTaskDeleteAsset(ctx context.Context, task *asynq.Task) error
 	ProcessTaskEnrollAgentInCampaignGroup(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRemoveAgentFromCampaignGroup(ctx context.Context, task *asynq.Task) error
@@ -111,15 +103,6 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(TaskCalculateFinalResult, redisTaskProcessor.ProcessTaskCalculateFinalResult)
 	mux.HandleFunc(TaskExtractPUResultAI, redisTaskProcessor.ProcessTaskExtractPUResultAI)
-
-	// Scoped candidate rollup handlers (event-driven, bottom-up cascading).
-	mux.HandleFunc(TaskRollupSingleWard, redisTaskProcessor.ProcessTaskRollupSingleWard)
-	mux.HandleFunc(TaskRollupSingleStateConstituency, redisTaskProcessor.ProcessTaskRollupSingleStateConstituency)
-	mux.HandleFunc(TaskRollupSingleLGA, redisTaskProcessor.ProcessTaskRollupSingleLGA)
-	mux.HandleFunc(TaskRollupSingleFederalConstituency, redisTaskProcessor.ProcessTaskRollupSingleFederalConstituency)
-	mux.HandleFunc(TaskRollupSingleSenatorialDistrict, redisTaskProcessor.ProcessTaskRollupSingleSenatorialDistrict)
-	mux.HandleFunc(TaskRollupSingleState, redisTaskProcessor.ProcessTaskRollupSingleState)
-	mux.HandleFunc(TaskRollupSingleElection, redisTaskProcessor.ProcessTaskRollupSingleElection)
 	mux.HandleFunc(TaskDeleteAsset, redisTaskProcessor.ProcessTaskDeleteAsset)
 	mux.HandleFunc(TaskCheckOrphanFile, redisTaskProcessor.ProcessTaskCheckOrphanFile)
 	mux.HandleFunc(TaskEnrollAgentInCampaignGroup, redisTaskProcessor.ProcessTaskEnrollAgentInCampaignGroup)

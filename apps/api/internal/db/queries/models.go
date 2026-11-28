@@ -308,7 +308,6 @@ type ElectionPollingUnitFinalResult struct {
 	RejectedVotes            int32              `json:"rejected_votes"`
 	UsedBallotPapers         int32              `json:"used_ballot_papers"`
 	CandidateResults         []byte             `json:"candidate_results"`
-	CandidateResultsLive     []byte             `json:"candidate_results_live"`
 	MatchingSubmissionsCount int32              `json:"matching_submissions_count"`
 	TotalSubmissionsCount    int32              `json:"total_submissions_count"`
 	MatchesInec              pgtype.Bool        `json:"matches_inec"`

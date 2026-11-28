@@ -200,7 +200,6 @@ type Querier interface {
 	GetElectionsForLGA(ctx context.Context, arg GetElectionsForLGAParams) ([]GetElectionsForLGARow, error)
 	GetElectionsForState(ctx context.Context, arg GetElectionsForStateParams) ([]GetElectionsForStateRow, error)
 	GetElectionsForWard(ctx context.Context, arg GetElectionsForWardParams) ([]GetElectionsForWardRow, error)
-	GetEligiblePollingUnitsForElection(ctx context.Context, arg GetEligiblePollingUnitsForElectionParams) ([]GetEligiblePollingUnitsForElectionRow, error)
 	GetFakeIDByAdditionalPhone(ctx context.Context, phone string) (pgtype.Int8, error)
 	GetFakeIDByEmail(ctx context.Context, email pgtype.Text) (pgtype.Int8, error)
 	GetFakeIDByPhone(ctx context.Context, phone pgtype.Text) (pgtype.Int8, error)
@@ -466,20 +465,6 @@ type Querier interface {
 	RequestAgentEarningsPayoutByID(ctx context.Context, id int64) (AgentEarning, error)
 	ResetPartyLogo(ctx context.Context, id int16) error
 	ResolvePollingUnitIssues(ctx context.Context, arg ResolvePollingUnitIssuesParams) error
-	RollupElectionFinalResults(ctx context.Context) error
-	RollupFederalConstituencyFinalResults(ctx context.Context) error
-	RollupLGAFinalResults(ctx context.Context) error
-	RollupSenatorialDistrictFinalResults(ctx context.Context) error
-	RollupSingleElectionFinalResults(ctx context.Context) error
-	RollupSingleFederalConstituencyFinalResults(ctx context.Context) error
-	RollupSingleLGAFinalResults(ctx context.Context) error
-	RollupSingleSenatorialDistrictFinalResults(ctx context.Context) error
-	RollupSingleStateConstituencyFinalResults(ctx context.Context) error
-	RollupSingleStateFinalResults(ctx context.Context) error
-	RollupSingleWardFinalResults(ctx context.Context) error
-	RollupStateConstituencyFinalResults(ctx context.Context) error
-	RollupStateFinalResults(ctx context.Context) error
-	RollupWardFinalResults(ctx context.Context) error
 	SearchAssetFolders(ctx context.Context, arg SearchAssetFoldersParams) ([]AssetFolder, error)
 	SearchMediaAssets(ctx context.Context, arg SearchMediaAssetsParams) ([]MediaAsset, error)
 	// Citizen-facing user search: requires active or placeholder accounts and filters by text, state, party, politician, and verification.

@@ -110,9 +110,9 @@ func slugify(name string) string {
 func DetectFileType(ext string) string {
 	ext = strings.ToLower(strings.TrimPrefix(ext, "."))
 	switch ext {
-	case "png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico":
+	case "png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico", "heic", "heif":
 		return "image"
-	case "mp4", "webm", "mov", "mkv", "avi", "wmv", "m4v":
+	case "mp4", "webm", "mov", "mkv", "avi", "wmv", "m4v", "3gp":
 		return "video"
 	case "ai", "eps", "svg", "cdr":
 		return "vector"
@@ -124,7 +124,7 @@ func DetectFileType(ext string) string {
 		return "document"
 	case "zip", "tar", "gz", "7z", "rar":
 		return "archive"
-	case "mp3", "wav", "ogg", "aac", "flac":
+	case "mp3", "wav", "ogg", "aac", "flac", "m4a", "opus", "amr":
 		return "audio"
 	default:
 		return "other"

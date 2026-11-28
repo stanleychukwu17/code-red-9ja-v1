@@ -3,6 +3,8 @@ package inecgrabber
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -1023,8 +1025,6 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 			}
 		}
 
-		// DONE: stopped here NOTE:
-
 		// AI extraction via Gemini if enabled
 		var registeredVoters, accreditedVoters, ballotPapersIssued, unusedBallotPapers, spoiledBallotPapers, usedBallotPapers, votesCast, validVotes, rejectedVotes int32
 		var serialNumber, presidingOfficerName pgtype.Text
@@ -1041,27 +1041,44 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 
 		// if Ai Extraction is enabled, attempt to extract result sheet counts via Gemini AI Vision API
 		if params.aiExtract && s.geminiAPIKey != "" {
-			appCfg := config.Load()
+			var extractedData *utils.GeminiExtractedResult
+			var rawJSON []byte
 
-			// Pass 1: run fast, low-thinking OCR with the primary model
-			extractedData, rawJSON, aiErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiModel, finalImageURL, true)
-			if aiErr != nil {
-				slog.Warn(
-					"AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr,
-				)
-			} else if extractedData != nil {
-				// Pass 2: if it's a real EC8A sheet with math mismatches or low confidence, retry with the stronger fallback model
-				if extractedData.IsValidEC8AForm && !extractedData.IsAIGenerated && utils.NeedsFallbackEscalation(extractedData) {
-					slog.Warn("INEC SyncGrabber: escalating ambiguous sheet to fallback Gemini model", "pu_code", rawPUCode, "fallback_model", appCfg.GeminiFallbackModel, "confidence", extractedData.ConfidenceScore)
+			// In dev mode, reuse previously extracted Gemini JSON from .data/inec-gemini-cache so DB resets don't re-call Gemini
+			if cachedData, cachedRaw, ok := loadDevGeminiCache(docURL); ok {
+				extractedData = cachedData
+				rawJSON = cachedRaw
+				slog.Info("INEC SyncGrabber: using cached dev Gemini extraction", "pu_code", rawPUCode)
+			} else {
+				appCfg := config.Load()
 
-					if fbData, fbRawJSON, fbErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiFallbackModel, finalImageURL, false); fbErr != nil {
-						slog.Warn("INEC SyncGrabber: fallback Gemini extraction failed, keeping primary result", "pu_code", rawPUCode, "err", fbErr)
-					} else {
-						extractedData = fbData
-						rawJSON = fbRawJSON
+				// Pass 1: run fast, low-thinking OCR with the primary model
+				var aiErr error
+				extractedData, rawJSON, aiErr = utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiModel, finalImageURL, true)
+				if aiErr != nil {
+					slog.Warn(
+						"AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr,
+					)
+				} else if extractedData != nil {
+					// Pass 2: if it's a real EC8A sheet with math mismatches or low confidence, retry with the stronger fallback model
+					if extractedData.IsValidEC8AForm && !extractedData.IsAIGenerated && utils.NeedsFallbackEscalation(extractedData) {
+						slog.Warn("INEC SyncGrabber: escalating ambiguous sheet to fallback Gemini model", "pu_code", rawPUCode, "fallback_model", appCfg.GeminiFallbackModel, "confidence", extractedData.ConfidenceScore)
+
+						if fbData, fbRawJSON, fbErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiFallbackModel, finalImageURL, false); fbErr != nil {
+							slog.Warn("INEC SyncGrabber: fallback Gemini extraction failed, keeping primary result", "pu_code", rawPUCode, "err", fbErr)
+						} else {
+							extractedData = fbData
+							rawJSON = fbRawJSON
+						}
 					}
-				}
 
+					// Persist extraction locally in dev mode so future DB resets skip Gemini
+					saveDevGeminiCache(docURL, extractedData, rawJSON)
+				}
+			}
+
+			// Map extracted fields (from either dev cache or Gemini) into DB-ready values
+			if extractedData != nil {
 				// extract some of the detailed items we need from the extraction
 				registeredVoters = int32(max(0, extractedData.RegisteredVoters))
 				accreditedVoters = int32(max(0, extractedData.AccreditedVoters))
@@ -1456,6 +1473,7 @@ func (s *INECGrabberService) TogglePause(ctx context.Context, id int64) (queries
 	return s.queries.ToggleINECResultGrabberPause(ctx, id)
 }
 
+// DONE: reviewed
 // saveINECResultScores replaces the normalized per-party scores for an INEC polling unit result.
 func (s *INECGrabberService) saveINECResultScores(ctx context.Context, inecResultID int64, electionGroupID, electionID, pollingUnitID int32, candidates []utils.GeminiExtractedPartyScore) {
 	if err := s.queries.DeleteINECPollingUnitResultScoresByResultID(ctx, inecResultID); err != nil {
@@ -1480,4 +1498,68 @@ func (s *INECGrabberService) saveINECResultScores(ctx context.Context, inecResul
 			slog.Warn("failed to upsert INEC result score", "inec_result_id", inecResultID, "party", shortName, "err", err)
 		}
 	}
+}
+
+// devGeminiCachePath hashes docURL with SHA-256 into a safe local JSON filename under .data/inec-gemini-cache.
+func devGeminiCachePath(docURL string) string {
+	// Hash the URL so slashes, query params, and long URLs become a fixed-length filename
+	sum := sha256.Sum256([]byte(docURL))
+
+	// Convert the 32-byte hash to hex and place it inside .data/inec-gemini-cache/
+	return filepath.Join(".data", "inec-gemini-cache", hex.EncodeToString(sum[:])+".json")
+}
+
+// devGeminiCacheEntry is the JSON structure saved to disk for each cached INEC sheet extraction.
+type devGeminiCacheEntry struct {
+	DocURL  string                       `json:"doc_url"`
+	Data    *utils.GeminiExtractedResult `json:"data"`
+	RawJSON json.RawMessage              `json:"raw_json,omitempty"`
+}
+
+// loadDevGeminiCache returns a previously extracted EC8A payload from .data/inec-gemini-cache in dev mode.
+func loadDevGeminiCache(docURL string) (*utils.GeminiExtractedResult, []byte, bool) {
+	if !isDevEnv() || docURL == "" {
+		return nil, nil, false
+	}
+
+	// Look up the cached JSON file for this docURL; cache miss if not found
+	b, err := os.ReadFile(devGeminiCachePath(docURL))
+	if err != nil {
+		return nil, nil, false
+	}
+
+	// Parse the cached JSON back into the Gemini result struct
+	var entry devGeminiCacheEntry
+	if err := json.Unmarshal(b, &entry); err != nil || entry.Data == nil {
+		return nil, nil, false
+	}
+
+	// Return the cached extraction and raw Gemini JSON so we skip the API call
+	return entry.Data, []byte(entry.RawJSON), true
+}
+
+// saveDevGeminiCache persists a Gemini EC8A extraction to .data/inec-gemini-cache in dev mode.
+func saveDevGeminiCache(docURL string, data *utils.GeminiExtractedResult, rawJSON []byte) {
+	if !isDevEnv() || docURL == "" || data == nil {
+		return
+	}
+
+	// Ensure the local cache directory exists
+	dir := filepath.Join(".data", "inec-gemini-cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+
+	// Format the extracted result and raw JSON as readable indented JSON
+	payload, err := json.MarshalIndent(devGeminiCacheEntry{
+		DocURL:  docURL,
+		Data:    data,
+		RawJSON: json.RawMessage(rawJSON),
+	}, "", "  ")
+	if err != nil {
+		return
+	}
+
+	// Write the cached extraction to disk (best-effort; ignore write errors in dev)
+	_ = os.WriteFile(devGeminiCachePath(docURL), payload, 0o644)
 }
