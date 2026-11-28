@@ -158,7 +158,6 @@ CREATE UNIQUE INDEX uq_pu_result_score_party ON polling_unit_result_scores (resu
 
 
 
-
 CREATE TABLE election_polling_unit_final_results (
   id                       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
@@ -197,6 +196,7 @@ CREATE TABLE election_polling_unit_final_results (
   matching_submissions_count INT     NOT NULL DEFAULT 1,
   total_submissions_count INT     NOT NULL DEFAULT 1,
   matches_inec             BOOLEAN,
+  inec_mismatch_codes      TEXT[]  NOT NULL DEFAULT '{}',
   inec_mismatch_reasons    TEXT[]  NOT NULL DEFAULT '{}',
   all_agents_matched       BOOLEAN,
   pu_outcome               VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),

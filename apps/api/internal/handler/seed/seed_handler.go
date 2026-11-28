@@ -7,9 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strconv"
-
-	"github.com/go-chi/chi/v5"
 
 	"free9ja/api/internal/db/queries"
 	seedservice "free9ja/api/internal/service/seed"
@@ -19,7 +16,6 @@ import (
 type SeedService interface {
 	SeedUsers(ctx context.Context, users []seedservice.SeedUserRequest) (string, error)
 	SeedAdmins(ctx context.Context, req seedservice.SeedAdminsRequest) (string, error)
-	SimulateElectionResults(ctx context.Context, electionID int32, req seedservice.SimulateElectionResultsRequest) (*seedservice.SimulateResultsResponse, error)
 	FlushRedis(ctx context.Context) (string, error)
 	SeedElectionGroups(ctx context.Context, groups []seedservice.SeedElectionGroupRequest) ([]queries.ElectionGroup, error)
 	SeedElectionInstances(ctx context.Context, instances []seedservice.SeedElectionInstanceRequest) (string, error)
@@ -45,14 +41,6 @@ func NewHandler(seedService SeedService, utils *utils.Utils) *Handler {
 		seedService: seedService,
 		utils:       utils,
 	}
-}
-
-type SimulateElectionResultsResponse struct {
-	ElectionID            int32  `json:"election_id"`
-	ElectionName          string `json:"election_name"`
-	Scope                 string `json:"scope"`
-	SimulatedPollingUnits int    `json:"simulated_polling_units"`
-	PartiesCount          int    `json:"parties_count"`
 }
 
 // @Summary Seed testing users
@@ -131,68 +119,6 @@ func (h *Handler) SeedAdmins(w http.ResponseWriter, r *http.Request) {
 }
 
 // SimulatePartyShare specifies a target vote share for one party.
-type SimulatePartyShare struct {
-	PartyShortName string  `json:"party_short_name" example:"APC"`
-	VoteShare      float64 `json:"vote_share"       example:"35"`
-}
-
-// SimulateElectionRequest is the request body for SimulateElectionResults.
-type SimulateElectionRequest struct {
-	Limit           int32                `json:"limit"            example:"1000"`
-	MinVotesPerPU   int32                `json:"min_votes_per_pu" example:"100"`
-	MaxVotesPerPU   int32                `json:"max_votes_per_pu" example:"750"`
-	TriggerRealtime *bool                `json:"trigger_realtime"`
-	RunFullRollup   bool                 `json:"run_full_rollup"`
-	PartyShares     []SimulatePartyShare `json:"party_shares"`
-}
-
-// @Summary Simulate election polling unit results
-// @Description Populates mock consensus final results for all eligible polling units of an election with optional party target vote shares and triggers rollups
-// @Tags Seed
-// @Accept json
-// @Produce json
-// @Param id path integer true "Election ID"
-// @Param request body SimulateElectionRequest false "Simulation options including optional party target vote shares"
-// @Success 200 {object} map[string]interface{} "Results simulated successfully"
-// @Failure 400 {object} map[string]interface{} "Invalid request body"
-// @Failure 500 {object} map[string]interface{} "Failed to simulate election results"
-// @Router /seed/elections/{id}/simulate-results [post]
-func (h *Handler) SimulateElectionResults(w http.ResponseWriter, r *http.Request) {
-	if os.Getenv("ENV") == "production" {
-		h.utils.RespondError(w, http.StatusForbidden, "This endpoint is disabled in production")
-		return
-	}
-
-	idStr := chi.URLParam(r, "id")
-	electionID, err := strconv.ParseInt(idStr, 10, 32)
-	if err != nil {
-		h.utils.RespondError(w, http.StatusBadRequest, "Invalid election ID")
-		return
-	}
-
-	var req seedservice.SimulateElectionResultsRequest
-	if r.Body != nil {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
-			h.utils.RespondError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
-			return
-		}
-	}
-
-	res, err := h.seedService.SimulateElectionResults(r.Context(), int32(electionID), req)
-	if err != nil {
-		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to simulate election results: "+err.Error())
-		return
-	}
-
-	h.utils.RespondSuccessData(w, http.StatusOK, res.Message, SimulateElectionResultsResponse{
-		ElectionID:            res.ElectionID,
-		ElectionName:          res.ElectionName,
-		Scope:                 res.Scope,
-		SimulatedPollingUnits: res.SimulatedPollingUnits,
-		PartiesCount:          res.PartiesCount,
-	})
-}
-
 // @Summary Flush Redis Cache
 // @Description Clears and flushes all application-managed keys from Redis cache using pipelines
 // @Tags Seed

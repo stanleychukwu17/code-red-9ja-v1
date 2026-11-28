@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"time"
 
-
 	"github.com/hibiken/asynq"
 )
 

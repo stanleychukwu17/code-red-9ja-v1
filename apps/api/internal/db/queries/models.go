@@ -312,6 +312,7 @@ type ElectionPollingUnitFinalResult struct {
 	MatchingSubmissionsCount int32              `json:"matching_submissions_count"`
 	TotalSubmissionsCount    int32              `json:"total_submissions_count"`
 	MatchesInec              pgtype.Bool        `json:"matches_inec"`
+	InecMismatchCodes        []string           `json:"inec_mismatch_codes"`
 	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
 	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
 	PuOutcome                string             `json:"pu_outcome"`

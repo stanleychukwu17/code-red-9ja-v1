@@ -25,12 +25,13 @@ INSERT INTO election_polling_unit_final_results (
   spoiled_ballot_papers,
   used_ballot_papers,
   matches_inec,
+  inec_mismatch_codes,
   inec_mismatch_reasons,
   all_agents_matched,
   pu_outcome,
   disruption_code
 ) VALUES (
-  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
+  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_codes')::text[], '{}'), COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -54,6 +55,7 @@ DO UPDATE SET
   spoiled_ballot_papers = EXCLUDED.spoiled_ballot_papers,
   used_ballot_papers = EXCLUDED.used_ballot_papers,
   matches_inec = EXCLUDED.matches_inec,
+  inec_mismatch_codes = EXCLUDED.inec_mismatch_codes,
   inec_mismatch_reasons = EXCLUDED.inec_mismatch_reasons,
   all_agents_matched = EXCLUDED.all_agents_matched,
   pu_outcome = EXCLUDED.pu_outcome,
@@ -110,67 +112,6 @@ WHERE
   AND fr.id < sqlc.arg('cursor')::bigint
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit')::int;
-
--- name: GetEligiblePollingUnitsForElection :many
-SELECT 
-    pu.id,
-    pu.state_id,
-    pu.senatorial_district_id,
-    pu.federal_constituency_id,
-    pu.state_constituency_id,
-    pu.lga_id,
-    pu.ward_id
-FROM polling_units pu
-JOIN elections e ON e.id = $1
-WHERE 
-    (e.scope = 'nationwide') OR
-    (e.scope = 'state' AND pu.state_id = e.state_id) OR
-    (e.scope = 'senatorial-district' AND pu.senatorial_district_id = e.senatorial_district_id) OR
-    (e.scope = 'federal-constituency' AND pu.federal_constituency_id = e.federal_constituency_id) OR
-    (e.scope = 'state-constituency' AND pu.state_constituency_id = e.state_constituency_id) OR
-    (e.scope = 'lga' AND pu.lga_id = e.lga_id) OR
-    (e.scope = 'ward' AND pu.ward_id = e.ward_id)
-ORDER BY pu.id ASC
-LIMIT COALESCE(NULLIF($2::int, 0), 200000);
-
--- name: RollupWardFinalResults :exec
-SELECT 1;
-
--- name: RollupStateConstituencyFinalResults :exec
-SELECT 1;
-
--- name: RollupLGAFinalResults :exec
-SELECT 1;
-
--- name: RollupFederalConstituencyFinalResults :exec
-SELECT 1;
-
--- name: RollupSenatorialDistrictFinalResults :exec
-SELECT 1;
-
--- name: RollupStateFinalResults :exec
-SELECT 1;
-
--- name: RollupElectionFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleWardFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleStateConstituencyFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleLGAFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleFederalConstituencyFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleSenatorialDistrictFinalResults :exec
-SELECT 1;
-
--- name: RollupSingleStateFinalResults :exec
-SELECT 1;
 
 -- name: RollupSingleElectionFinalResults :exec
 SELECT 1;

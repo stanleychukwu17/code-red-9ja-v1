@@ -75,20 +75,15 @@ func (q *Queries) GetINECPollingUnitResultByElectionAndPU(ctx context.Context, a
 	return i, err
 }
 
-const getINECPollingUnitResultScoresByPU = `-- name: GetINECPollingUnitResultScoresByPU :many
+const getINECPollingUnitResultScoresByResultID = `-- name: GetINECPollingUnitResultScoresByResultID :many
 SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
 FROM inec_polling_unit_result_scores
-WHERE election_id = $1 AND polling_unit_id = $2
-ORDER BY inec_result_id, party_short_name
+WHERE inec_result_id = $1
+ORDER BY party_short_name
 `
 
-type GetINECPollingUnitResultScoresByPUParams struct {
-	ElectionID    int32 `json:"election_id"`
-	PollingUnitID int32 `json:"polling_unit_id"`
-}
-
-func (q *Queries) GetINECPollingUnitResultScoresByPU(ctx context.Context, arg GetINECPollingUnitResultScoresByPUParams) ([]InecPollingUnitResultScore, error) {
-	rows, err := q.db.Query(ctx, getINECPollingUnitResultScoresByPU, arg.ElectionID, arg.PollingUnitID)
+func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, inecResultID int64) ([]InecPollingUnitResultScore, error) {
+	rows, err := q.db.Query(ctx, getINECPollingUnitResultScoresByResultID, inecResultID)
 	if err != nil {
 		return nil, err
 	}

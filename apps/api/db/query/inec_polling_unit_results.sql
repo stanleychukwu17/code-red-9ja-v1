@@ -130,8 +130,8 @@ ON CONFLICT (inec_result_id, party_short_name) DO UPDATE SET
   updated_at    = NOW()
 RETURNING *;
 
--- name: GetINECPollingUnitResultScoresByPU :many
+-- name: GetINECPollingUnitResultScoresByResultID :many
 SELECT *
 FROM inec_polling_unit_result_scores
-WHERE election_id = $1 AND polling_unit_id = $2
-ORDER BY inec_result_id, party_short_name;
+WHERE inec_result_id = $1
+ORDER BY party_short_name;

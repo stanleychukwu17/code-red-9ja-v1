@@ -78,7 +78,7 @@ func (q *Queries) GetEligiblePollingUnitsForElection(ctx context.Context, arg Ge
 }
 
 const getPollingUnitFinalResult = `-- name: GetPollingUnitFinalResult :one
-SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
+SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
 WHERE election_id = $1 AND polling_unit_id = $2
 `
 
@@ -117,6 +117,7 @@ func (q *Queries) GetPollingUnitFinalResult(ctx context.Context, arg GetPollingU
 		&i.MatchingSubmissionsCount,
 		&i.TotalSubmissionsCount,
 		&i.MatchesInec,
+		&i.InecMismatchCodes,
 		&i.InecMismatchReasons,
 		&i.AllAgentsMatched,
 		&i.PuOutcome,
@@ -425,12 +426,13 @@ INSERT INTO election_polling_unit_final_results (
   spoiled_ballot_papers,
   used_ballot_papers,
   matches_inec,
+  inec_mismatch_codes,
   inec_mismatch_reasons,
   all_agents_matched,
   pu_outcome,
   disruption_code
 ) VALUES (
-  $1, $2, $24, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE($25::text[], '{}'), $26, COALESCE(NULLIF($27::varchar(30), ''), 'concluded'), $28
+  $1, $2, $24, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '[]'::jsonb, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE($25::text[], '{}'), COALESCE($26::text[], '{}'), $27, COALESCE(NULLIF($28::varchar(30), ''), 'concluded'), $29
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -454,12 +456,13 @@ DO UPDATE SET
   spoiled_ballot_papers = EXCLUDED.spoiled_ballot_papers,
   used_ballot_papers = EXCLUDED.used_ballot_papers,
   matches_inec = EXCLUDED.matches_inec,
+  inec_mismatch_codes = EXCLUDED.inec_mismatch_codes,
   inec_mismatch_reasons = EXCLUDED.inec_mismatch_reasons,
   all_agents_matched = EXCLUDED.all_agents_matched,
   pu_outcome = EXCLUDED.pu_outcome,
   disruption_code = EXCLUDED.disruption_code,
   updated_at = NOW()
-RETURNING id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at
+RETURNING id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, candidate_results_live, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at
 `
 
 type UpsertPollingUnitFinalResultParams struct {
@@ -487,6 +490,7 @@ type UpsertPollingUnitFinalResultParams struct {
 	UsedBallotPapers         int32       `json:"used_ballot_papers"`
 	MatchesInec              pgtype.Bool `json:"matches_inec"`
 	PartyID                  pgtype.Int2 `json:"party_id"`
+	InecMismatchCodes        []string    `json:"inec_mismatch_codes"`
 	InecMismatchReasons      []string    `json:"inec_mismatch_reasons"`
 	AllAgentsMatched         pgtype.Bool `json:"all_agents_matched"`
 	PuOutcome                pgtype.Text `json:"pu_outcome"`
@@ -519,6 +523,7 @@ func (q *Queries) UpsertPollingUnitFinalResult(ctx context.Context, arg UpsertPo
 		arg.UsedBallotPapers,
 		arg.MatchesInec,
 		arg.PartyID,
+		arg.InecMismatchCodes,
 		arg.InecMismatchReasons,
 		arg.AllAgentsMatched,
 		arg.PuOutcome,
@@ -552,6 +557,7 @@ func (q *Queries) UpsertPollingUnitFinalResult(ctx context.Context, arg UpsertPo
 		&i.MatchingSubmissionsCount,
 		&i.TotalSubmissionsCount,
 		&i.MatchesInec,
+		&i.InecMismatchCodes,
 		&i.InecMismatchReasons,
 		&i.AllAgentsMatched,
 		&i.PuOutcome,

@@ -192,8 +192,8 @@ ON CONFLICT (result_id, party_short_name) DO UPDATE SET
   updated_at    = NOW()
 RETURNING *;
 
--- name: GetPollingUnitResultScoresByPU :many
+-- name: GetPollingUnitResultScoresByResultIDs :many
 SELECT *
 FROM polling_unit_result_scores
-WHERE election_id = $1 AND polling_unit_id = $2
+WHERE result_id = ANY(sqlc.arg('result_ids')::bigint[])
 ORDER BY result_id, party_short_name;

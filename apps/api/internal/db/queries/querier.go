@@ -212,7 +212,7 @@ type Querier interface {
 	GetFileByKey(ctx context.Context, fileKey string) (File, error)
 	GetFileByPublicUrl(ctx context.Context, publicUrl string) (File, error)
 	GetINECPollingUnitResultByElectionAndPU(ctx context.Context, arg GetINECPollingUnitResultByElectionAndPUParams) (InecPollingUnitResult, error)
-	GetINECPollingUnitResultScoresByPU(ctx context.Context, arg GetINECPollingUnitResultScoresByPUParams) ([]InecPollingUnitResultScore, error)
+	GetINECPollingUnitResultScoresByResultID(ctx context.Context, inecResultID int64) ([]InecPollingUnitResultScore, error)
 	GetINECResultGrabberByElectionID(ctx context.Context, electionID int32) (GetINECResultGrabberByElectionIDRow, error)
 	GetINECResultGrabberByID(ctx context.Context, id int64) (GetINECResultGrabberByIDRow, error)
 	GetIssueOptionByID(ctx context.Context, id int16) (GetIssueOptionByIDRow, error)
@@ -266,7 +266,7 @@ type Querier interface {
 	GetPollingUnitFinalResult(ctx context.Context, arg GetPollingUnitFinalResultParams) (ElectionPollingUnitFinalResult, error)
 	GetPollingUnitResult(ctx context.Context, id int64) (PollingUnitResult, error)
 	GetPollingUnitResultByUserAndElection(ctx context.Context, arg GetPollingUnitResultByUserAndElectionParams) (PollingUnitResult, error)
-	GetPollingUnitResultScoresByPU(ctx context.Context, arg GetPollingUnitResultScoresByPUParams) ([]PollingUnitResultScore, error)
+	GetPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]PollingUnitResultScore, error)
 	// =====================================================
 	// AGENT COVERAGE BREAKDOWN QUERIES
 	// =====================================================

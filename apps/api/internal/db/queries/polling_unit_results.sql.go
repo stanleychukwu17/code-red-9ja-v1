@@ -258,20 +258,15 @@ func (q *Queries) GetPollingUnitResultByUserAndElection(ctx context.Context, arg
 	return i, err
 }
 
-const getPollingUnitResultScoresByPU = `-- name: GetPollingUnitResultScoresByPU :many
+const getPollingUnitResultScoresByResultIDs = `-- name: GetPollingUnitResultScoresByResultIDs :many
 SELECT id, result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
 FROM polling_unit_result_scores
-WHERE election_id = $1 AND polling_unit_id = $2
+WHERE result_id = ANY($1::bigint[])
 ORDER BY result_id, party_short_name
 `
 
-type GetPollingUnitResultScoresByPUParams struct {
-	ElectionID    int32 `json:"election_id"`
-	PollingUnitID int32 `json:"polling_unit_id"`
-}
-
-func (q *Queries) GetPollingUnitResultScoresByPU(ctx context.Context, arg GetPollingUnitResultScoresByPUParams) ([]PollingUnitResultScore, error) {
-	rows, err := q.db.Query(ctx, getPollingUnitResultScoresByPU, arg.ElectionID, arg.PollingUnitID)
+func (q *Queries) GetPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]PollingUnitResultScore, error) {
+	rows, err := q.db.Query(ctx, getPollingUnitResultScoresByResultIDs, resultIds)
 	if err != nil {
 		return nil, err
 	}
