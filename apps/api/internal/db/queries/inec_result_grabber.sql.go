@@ -61,16 +61,26 @@ WITH election_pu_totals AS (
     pu.ward_id,
     pu.lga_id,
     COUNT(pu.id) AS total_pus,
-    COUNT(DISTINCT pur.polling_unit_id) AS uploaded_pus
+    COUNT(ipr.polling_unit_id) AS uploaded_pus
   FROM polling_units pu
-  LEFT JOIN polling_unit_results pur 
-    ON pu.id = pur.polling_unit_id AND pur.election_id = $1::int
+  JOIN elections e ON e.id = $1::int
+  LEFT JOIN inec_polling_unit_results ipr
+    ON pu.id = ipr.polling_unit_id AND ipr.election_id = e.id
+  WHERE
+    (e.scope = 'nationwide') OR
+    (e.scope = 'state' AND pu.state_id = e.state_id) OR
+    (e.scope = 'senatorial-district' AND pu.senatorial_district_id = e.senatorial_district_id) OR
+    (e.scope = 'federal-constituency' AND pu.federal_constituency_id = e.federal_constituency_id) OR
+    (e.scope = 'state-constituency' AND pu.state_constituency_id = e.state_constituency_id) OR
+    (e.scope = 'lga' AND pu.lga_id = e.lga_id) OR
+    (e.scope = 'ward' AND pu.ward_id = e.ward_id)
   GROUP BY pu.ward_id, pu.lga_id
 ),
 ward_completion AS (
   SELECT 
     ward_id,
     lga_id,
+    uploaded_pus,
     (total_pus > 0 AND total_pus = uploaded_pus) AS is_ward_complete
   FROM election_pu_totals
 ),
@@ -82,7 +92,7 @@ lga_completion AS (
   GROUP BY lga_id
 )
 SELECT 
-  (SELECT COUNT(DISTINCT polling_unit_id) FROM polling_unit_results WHERE election_id = $1::int) AS uploaded_results_count,
+  COALESCE((SELECT SUM(uploaded_pus)::bigint FROM ward_completion), 0)::bigint AS uploaded_results_count,
   (SELECT COUNT(*) FROM ward_completion WHERE is_ward_complete = true) AS wards_with_complete_results_count,
   (SELECT COUNT(*) FROM lga_completion WHERE is_lga_complete = true) AS lgas_with_complete_results_count,
   (SELECT COUNT(*) FROM ward_completion) AS total_wards_count,

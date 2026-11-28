@@ -721,10 +721,12 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 		if err != nil {
 			return 0, fmt.Errorf("failed to fetch LGAs for inec election %s: %w", matchedINECElection.ID, err)
 		}
+
 		stateName := ""
 		if matchedINECElection.State != nil {
 			stateName = matchedINECElection.State.Name
 		}
+
 		s.traverseLGAs(ctx, traverseLGAsParams{
 			ElectionG:      ElectionG,
 			inecElectionID: matchedINECElection.ID,

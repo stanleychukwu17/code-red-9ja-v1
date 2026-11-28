@@ -34,10 +34,12 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskCalculateFinalResult(ct
 		return fmt.Errorf("failed to unmarshal payload: %w", err)
 	}
 
+	// Agent upload or disrupted PU report: calculate consensus only for that specific party
 	if payload.PartyID > 0 {
 		return redisTaskProcessor.calculateFinalResultForParty(ctx, payload.ElectionID, payload.PartyID, payload.PollingUnitID)
 	}
 
+	// INEC grabber trigger (PartyID == 0): refresh INEC comparison for all parties with verified results on this PU
 	partyIDs, err := redisTaskProcessor.queries.GetDistinctVerifiedPartiesForPU(ctx, queries.GetDistinctVerifiedPartiesForPUParams{
 		ElectionID:    payload.ElectionID,
 		PollingUnitID: payload.PollingUnitID,
@@ -45,11 +47,14 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskCalculateFinalResult(ct
 	if err != nil {
 		return fmt.Errorf("failed to fetch parties for PU: %w", err)
 	}
+
+	// Exit early if no party agents have uploaded verified results for this PU yet
 	if len(partyIDs) == 0 {
 		slog.Warn("no verified party submissions found for PU", "election_id", payload.ElectionID, "polling_unit_id", payload.PollingUnitID)
 		return nil
 	}
 
+	// Re-run consensus and INEC comparison separately for each party
 	for _, partyID := range partyIDs {
 		if err := redisTaskProcessor.calculateFinalResultForParty(ctx, payload.ElectionID, partyID, payload.PollingUnitID); err != nil {
 			return err
@@ -219,31 +224,24 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 		return fmt.Errorf("failed to upsert final result: %w", err)
 	}
 
-	slog.Info("calculated final result for PU",
-		"election_id", electionID,
-		"party_id", partyID,
-		"polling_unit_id", pollingUnitID,
-		"matching", winningGroup.Count,
-		"total", len(results),
-		"matches_inec", matchesInec)
+	slog.Info("calculated final result for PU", "election_id", electionID, "party_id", partyID, "polling_unit_id", pollingUnitID, "matching", winningGroup.Count, "total", len(results), "matches_inec", matchesInec)
 
 	// Trigger the cascading candidate rollup chain starting from this Ward and State Constituency
-	if redisTaskProcessor.taskDistributor != nil {
-		_ = redisTaskProcessor.taskDistributor.DistributeTaskRollupSingleWard(ctx, &RollupSingleWardPayload{
-			ElectionID:            r.ElectionID,
-			WardID:                r.WardID.Int32,
-			LGAID:                 r.LgaID.Int32,
-			StateID:               r.StateID.Int16,
-			StateConstituencyID:   r.StateConstituencyID.Int32,
-			FederalConstituencyID: r.FederalConstituencyID.Int32,
-			SenatorialDistrictID:  r.SenatorialDistrictID.Int32,
+	_ = redisTaskProcessor.taskDistributor.DistributeTaskRollupSingleWard(ctx, &RollupSingleWardPayload{
+		ElectionID:            r.ElectionID,
+		WardID:                r.WardID.Int32,
+		LGAID:                 r.LgaID.Int32,
+		StateID:               r.StateID.Int16,
+		StateConstituencyID:   r.StateConstituencyID.Int32,
+		FederalConstituencyID: r.FederalConstituencyID.Int32,
+		SenatorialDistrictID:  r.SenatorialDistrictID.Int32,
+	})
+
+	if r.StateConstituencyID.Valid && r.StateConstituencyID.Int32 > 0 {
+		_ = redisTaskProcessor.taskDistributor.DistributeTaskRollupSingleStateConstituency(ctx, &RollupSingleStateConstituencyPayload{
+			ElectionID:          r.ElectionID,
+			StateConstituencyID: r.StateConstituencyID.Int32,
 		})
-		if r.StateConstituencyID.Valid && r.StateConstituencyID.Int32 > 0 {
-			_ = redisTaskProcessor.taskDistributor.DistributeTaskRollupSingleStateConstituency(ctx, &RollupSingleStateConstituencyPayload{
-				ElectionID:          r.ElectionID,
-				StateConstituencyID: r.StateConstituencyID.Int32,
-			})
-		}
 	}
 
 	return nil

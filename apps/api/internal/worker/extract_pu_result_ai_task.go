@@ -28,6 +28,7 @@ type ExtractPUResultAIPayload struct {
 	ResultSheetImageURL string `json:"result_sheet_image_url"`
 }
 
+// clampNonNegInt32 prevents negative AI/OCR numbers from violating non-negative DB CHECK constraints.
 func clampNonNegInt32(v int) int32 {
 	if v < 0 {
 		return 0
@@ -175,8 +176,6 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskExtractPUResultAI(ctx c
 			slog.Error("failed to enqueue agent earnings task", "result_id", payload.ResultID, "assignment_id", updatedResult.AssignmentID.Int64, "err", err)
 		}
 	}
-
-	// DONE: above NOTE:
 
 	// Trigger consensus calculation and hierarchical rollup
 	if status == constants.ResultStatusAIVerified {
