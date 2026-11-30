@@ -9,9 +9,7 @@ import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 import { useUserParty } from "#/hooks/useUserParty";
 import { APP_URL } from "#/lib/config";
-import { Radio, Layers, AlertTriangle, RefreshCw, Users, ArrowRight, Flame } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { getINECResultGrabbers } from "#/lib/server/inec_grabber";
+import { Radio, Layers, AlertTriangle, Users, ArrowRight, Flame } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/home")({
   head: () => getPageHeader({
@@ -23,21 +21,6 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/home")({
 function SituationRoomHome() {
   const { partyShortName } = useParams({ from: "/_authenticated/$partyShortName/home" });
   const { party } = useUserParty();
-
-  // Fetch INEC scraper status
-  const { data: grabberData, isLoading: isScraperLoading } = useQuery({
-    queryKey: ["control-center-scraper-status"],
-    queryFn: async () => {
-      const res = await getINECResultGrabbers({ data: { limit: 5 } });
-      return res;
-    },
-    staleTime: Infinity,
-  });
-
-  const grabbers = (grabberData as any)?.data?.inec_result_grabbers || [];
-  const activeScrapersCount = grabbers.filter(
-    (g: any) => g.status === "active" || g.status === "running"
-  ).length;
 
   return (
     <div className="space-y-6">
@@ -69,18 +52,11 @@ function SituationRoomHome() {
           >
             <span>Wall Display Mode</span>
           </Link>
-          <Link
-            to={APP_URL.controlCenter.inecSync(partyShortName)}
-            className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs"
-          >
-            <RefreshCw className="size-3.5" />
-            <span>INEC Scraper Sync</span>
-          </Link>
         </div>
       </div>
 
       {/* KPI Command Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1: PU Reporting Rate */}
         <div className="p-4 rounded-2xl bg-card border border-border space-y-2 shadow-xs">
           <div className="flex items-center justify-between text-muted-foreground">
@@ -127,24 +103,6 @@ function SituationRoomHome() {
             <div className="bg-amber-500 h-1.5 rounded-full" style={{ width: "18%" }} />
           </div>
           <p className="text-[11px] text-muted-foreground">PU vs INEC Grabber mismatch</p>
-        </div>
-
-        {/* Card 4: Scraper Health & Sync */}
-        <div className="p-4 rounded-2xl bg-card border border-border space-y-2 shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-xs font-medium">INEC Scraper Daemons</span>
-            <RefreshCw className="size-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-foreground">
-              {isScraperLoading ? "--" : `${activeScrapersCount} Active`}
-            </span>
-            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Syncing</span>
-          </div>
-          <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-            <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: "100%" }} />
-          </div>
-          <p className="text-[11px] text-muted-foreground">Official INEC portal extraction</p>
         </div>
       </div>
 

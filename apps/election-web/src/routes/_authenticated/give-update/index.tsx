@@ -13,6 +13,11 @@ import { MediaAttachmentActions, type AttachedMedia } from "./-components/MediaA
 import { LocationStatusBanner } from "./-components/LocationStatusBanner";
 import { IntervalStatusBanner } from "./-components/IntervalStatusBanner";
 import { MissingLocationAlertDialog } from "./-components/MissingLocationAlertDialog";
+import {
+  AssignmentsLoadingScreen,
+  NoActiveElectionGroup,
+  NoDutyAssignment,
+} from "#/components/DutyGuards";
 import { saveToOutbox, type OutboxUpdateItem } from "#/lib/outbox-db";
 import { useOfflineOutbox } from "#/lib/use-offline-update-outbox";
 import { OfflineSyncBanner } from "#/components/OfflineSyncBanner";
@@ -32,16 +37,33 @@ export const Route = createFileRoute("/_authenticated/give-update/")({
 
 function GiveUpdate() {
   const navigate = useNavigate();
-  const { supervisorAssignment, electionGroupId, partyId } = useAssignments();
+  const {
+    supervisorAssignment,
+    electionGroupId,
+    partyId,
+    pollingUnitAssignment: hookPUAssignment,
+    isLoading: assignmentsLoading,
+    hasActiveAssignment,
+  } = useAssignments();
   const isSupervisor = !!supervisorAssignment;
   const currentSupervisorAssignment = supervisorAssignment?.data;
   const supervisorRoleType = supervisorAssignment?.type;
 
   // Active election schedule context and duty eligibility
-  const { validateEligibility, isElectionMismatch, electionDay, daysLeft, pollingUnitAssignment, selectedElectionGroup } = useAgentDutyEligibility({
+  const {
+    validateEligibility,
+    isElectionMismatch,
+    electionDay,
+    daysLeft,
+    pollingUnitAssignment: eligibilityPUAssignment,
+    selectedElectionGroup,
+  } = useAgentDutyEligibility({
     dutyName: isSupervisor ? "Supervisor updates" : "Updates",
     roleType: isSupervisor ? "supervisor" : "agent",
   });
+
+  const pollingUnitAssignment = hookPUAssignment ?? eligibilityPUAssignment;
+  const hasAssignment = Boolean(hasActiveAssignment || pollingUnitAssignment || supervisorAssignment);
 
   // Offline outbox queue manager
   const { isOnline, pendingCount, triggerSync } = useOfflineOutbox();
@@ -198,6 +220,16 @@ function GiveUpdate() {
 
     submitUpdate();
   };
+
+  const isPractice =
+    typeof window !== "undefined" &&
+    (new URLSearchParams(window.location.search).get("isPractice") === "true" ||
+      new URLSearchParams(window.location.search).get("isReport") === "true");
+
+  // Guards: prevent users without an active assignment from seeing the main update form
+  if (!selectedElectionGroup) return <NoActiveElectionGroup />;
+  if (assignmentsLoading) return <AssignmentsLoadingScreen />;
+  if (!isPractice && !hasAssignment) return <NoDutyAssignment onBack={() => navigate({ to: "/" })} />;
 
   return (
     <PageWrapper>

@@ -35,7 +35,6 @@ export const APP_URL = {
     home: (party: string) => `/${party}/home`,
     collation: (party: string) => `/${party}/collation`,
     discrepancies: (party: string) => `/${party}/discrepancies`,
-    inecSync: (party: string) => `/${party}/inec-sync`,
     agentTelemetry: (party: string) => `/${party}/agent-telemetry`,
     incidents: (party: string) => `/${party}/incidents`,
     warRoom: (party: string) => `/${party}/war-room`,
@@ -304,39 +303,6 @@ export const API_URL = {
   partyMarketingCampaigns: (id: string | number) =>
     `${api}/parties/${id}/agent-marketing-campaigns`,
   userPreferences: `${api}/user_preferences`,
-  inecResultGrabbers: (args?: { limit?: number; cursor?: string | number }) => {
-    const params = new URLSearchParams();
-    if (args?.limit) params.append("limit", String(args.limit));
-    if (args?.cursor) params.append("cursor", String(args.cursor));
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabbers${qs ? `?${qs}` : ""}`;
-  },
-  inecResultGrabberLogs: (args?: {
-    grabberId?: number | string;
-    limit?: number;
-    cursor?: string | number;
-  }) => {
-    const params = new URLSearchParams();
-    if (args?.grabberId) params.append("grabber_id", String(args.grabberId));
-    if (args?.limit) params.append("limit", String(args.limit));
-    if (args?.cursor) params.append("cursor", String(args.cursor));
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabber-logs${qs ? `?${qs}` : ""}`;
-  },
-  syncINECResultGrabber: (
-    id: number | string,
-    uploadToR2?: boolean,
-    aiExtract?: boolean,
-  ) => {
-    const params = new URLSearchParams();
-    if (uploadToR2 !== undefined) params.append("upload_to_r2", String(uploadToR2));
-    if (aiExtract !== undefined) params.append("ai_extract", String(aiExtract));
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabbers/${id}/sync${qs ? `?${qs}` : ""}`;
-  },
-  toggleINECResultGrabberPause: (id: number | string) => {
-    return `${api}/admin/inec-result-grabbers/${id}/toggle-pause`;
-  },
 };
 
 
