@@ -14,10 +14,9 @@ import { useQuery } from "@tanstack/react-query";
 import { getINECResultGrabbers } from "#/lib/server/inec_grabber";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/home")({
-  head: () =>
-    getPageHeader({
-      title: "Situation Room Command | Free9ja Control Center",
-    }),
+  head: () => getPageHeader({
+    title: "Situation Room Command | Free9ja Control Center",
+  }),
   component: SituationRoomHome,
 });
 
