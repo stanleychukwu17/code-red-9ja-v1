@@ -9,15 +9,7 @@ import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 import { useUserParty } from "#/hooks/useUserParty";
 import { APP_URL } from "#/lib/config";
-import {
-  Radio,
-  Layers,
-  AlertTriangle,
-  RefreshCw,
-  Users,
-  ArrowRight,
-  Flame,
-} from "lucide-react";
+import { Radio, Layers, AlertTriangle, RefreshCw, Users, ArrowRight, Flame } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getINECResultGrabbers } from "#/lib/server/inec_grabber";
 

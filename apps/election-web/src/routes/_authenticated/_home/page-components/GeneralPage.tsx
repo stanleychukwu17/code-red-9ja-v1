@@ -1,6 +1,5 @@
 import { useElection } from "#/hooks/useElection";
 import { useNavigate } from "@tanstack/react-router";
-import { ApplicationsCard } from "../components/ApplicationsCard";
 import { UploadResultCard } from "../components/UploadResultCard";
 
 /**
@@ -31,8 +30,6 @@ export function GeneralPage() {
           />
         )}
 
-        {/* Opportunity to apply as an accredited party supervisor or agent */}
-        <ApplicationsCard />
       </div>
     </>
   );

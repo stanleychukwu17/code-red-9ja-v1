@@ -20,10 +20,9 @@ export const Route = createFileRoute("/")({
       });
     }
   },
-  head: () =>
-    getPageHeader({
-      title: "Situation Room | Free9ja Control Center",
-    }),
+  head: () => getPageHeader({
+    title: "Situation Room | Free9ja Control Center",
+  }),
   component: LandingPage,
 });
 
@@ -74,7 +73,7 @@ function LandingPage() {
 
         <h1 className="text-4xl md:text-6xl font-black tracking-tight text-foreground">
           Election Day War Room & <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-200">
+          <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-200">
             Party Collation Control
           </span>
         </h1>
