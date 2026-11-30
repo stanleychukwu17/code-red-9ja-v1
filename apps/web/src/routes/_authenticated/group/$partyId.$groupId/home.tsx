@@ -73,6 +73,7 @@ function CampaignGroupHomeTabComponent() {
       lga_supervisor: 0,
       state_supervisor: 0,
     };
+
     for (const m of members) {
       if (m.role === "candidate") counts.candidate += 1;
       else if (m.role === "party_official") counts.party_official += 1;

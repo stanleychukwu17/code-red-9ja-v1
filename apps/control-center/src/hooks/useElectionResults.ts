@@ -8,10 +8,10 @@ import { useElection } from "./useElection";
  * Hook to fetch candidates fielded for the currently active election.
  */
 export const useElectionCandidates = () => {
-	const { selectedElection, selectedElectionGroup } = useElection();
+	const { selectedElection, selectedGroup } = useElection();
 	const fetchElectionDetails = useServerFn(getElectionByFakeId);
 
-	const electionGroupId = selectedElection?.election_group_id || selectedElectionGroup?.id;
+	const electionGroupId = selectedElection?.election_group_id || selectedGroup?.id;
 	const scope = selectedElection?.scope;
 	const fakeId = selectedElection?.fake_id ? Number(selectedElection.fake_id) : selectedElection?.id;
 
@@ -45,7 +45,6 @@ export const useElectionScopedFinalResult = () => {
 		selectedStateConstituencyId,
 		selectedLGAId,
 		selectedWardId,
-		isLive,
 	} = useElection();
 
 	const fetchScopedFinalResultFn = useServerFn(getElectionScopedFinalResult);
@@ -60,7 +59,6 @@ export const useElectionScopedFinalResult = () => {
 			selectedStateConstituencyId,
 			selectedLGAId,
 			selectedWardId,
-			isLive,
 		],
 		queryFn: () =>
 			fetchScopedFinalResultFn({
@@ -75,7 +73,7 @@ export const useElectionScopedFinalResult = () => {
 				},
 			}),
 		enabled: !!selectedElection?.id,
-		refetchInterval: isLive ? 15000 : false,
+		staleTime: Infinity,
 	});
 
 	const finalResultObj = scopedResultData?.data?.final_result || null;

@@ -214,76 +214,76 @@ function ControlCenterShell() {
 
       <div className="flex flex-col flex-1 w-full min-w-0 min-h-screen">
         {/* Top Situation Room Operational Command Bar */}
-          <header className="sticky top-0 z-30 min-h-14 py-2 bg-sidebar-softer/50 px-4 md:px-6 flex items-center justify-between gap-4">
-            {/* Left: Active Party Pill */}
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-sidebar-softer">
-                  {party?.logo ? (
-                    <img
-                      src={party.logo}
-                      alt={party.short_name}
-                      className="size-5 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="size-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center uppercase">
-                      {partyShortName.slice(0, 2)}
-                    </span>
-                  )}
-                  <span className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    {partyShortName}
-                  </span>
-                  {isAdminOrSuperAdmin && (
-                    <Link
-                      to={APP_URL.parties}
-                      className="text-[10px] text-muted-foreground hover:text-primary transition-colors ml-1 underline decoration-dotted"
-                    >
-                      Change
-                    </Link>
-                  )}
-                </div>
-              </div>
-
-                {/* Center: Operational Filters */}
-                <OperationalFilterBar />
-
-              {/* Right: Actions (Theme Toggle, Fullscreen, User Indicator) */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={toggleTheme}
-                  aria-label="Toggle Theme"
-                  title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                  className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
+        <header className="sticky top-0 z-30 min-h-14 py-2 bg-sidebar-softer/30 px-4 md:px-6 flex items-center justify-between gap-4">
+          {/* Left: Active Party Pill */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-sidebar-softer">
+              {party?.logo ? (
+                <img
+                  src={party.logo}
+                  alt={party.short_name}
+                  className="size-5 rounded-full object-cover"
+                />
+              ) : (
+                <span className="size-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center uppercase">
+                  {partyShortName.slice(0, 2)}
+                </span>
+              )}
+              <span className="text-xs font-bold text-foreground uppercase tracking-wider">
+                {partyShortName}
+              </span>
+              {isAdminOrSuperAdmin && (
+                <Link
+                  to={APP_URL.parties}
+                  className="text-[10px] text-muted-foreground hover:text-primary transition-colors ml-1 underline decoration-dotted"
                 >
-                  {theme === "dark" ? (
-                    <Sun className="size-4 text-amber-400" />
-                  ) : (
-                    <Moon className="size-4 text-neutral-600" />
-                  )}
-                </button>
+                  Change
+                </Link>
+              )}
+            </div>
+          </div>
 
-                <button
-                  onClick={toggleFullscreen}
-                  aria-label="Toggle Fullscreen"
-                  className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
-                >
-                  {isFullscreen ? (
-                    <Minimize className="size-4" />
-                  ) : (
-                    <Maximize className="size-4" />
-                  )}
-                </button>
-              </div>
-          </header>
+          {/* Center: Operational Filters */}
+          <OperationalFilterBar />
 
-          {/* Main Content Area */}
-          <main className="flex-1 w-full p-4 md:p-6 max-w-7xl mx-auto">
-            <Outlet />
-          </main>
+          {/* Right: Actions (Theme Toggle, Fullscreen, User Indicator) */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle Theme"
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
+            >
+              {theme === "dark" ? (
+                <Sun className="size-4 text-amber-400" />
+              ) : (
+                <Moon className="size-4 text-neutral-600" />
+              )}
+            </button>
 
-          {/* Persistent Bottom Footer */}
-          <footer className="p-4 border-t border-border text-center text-xs text-muted-foreground font-medium">
-            Free9ja Control Center &bull; Operational Command &bull; {partyShortName.toUpperCase()}
-          </footer>
+            <button
+              onClick={toggleFullscreen}
+              aria-label="Toggle Fullscreen"
+              className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
+            >
+              {isFullscreen ? (
+                <Minimize className="size-4" />
+              ) : (
+                <Maximize className="size-4" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* Main Content Area */}
+        <main className="flex-1 w-full p-4 md:p-6 max-w-7xl mx-auto">
+          <Outlet />
+        </main>
+
+        {/* Persistent Bottom Footer */}
+        <footer className="p-4 border-t border-border text-center text-xs text-muted-foreground font-medium">
+          Free9ja Control Center &bull; Operational Command &bull; {partyShortName.toUpperCase()}
+        </footer>
       </div>
     </motion.div>
   );
