@@ -41,6 +41,7 @@ export const APP_URL = {
     resultsUploaded: (party: string) => `/${party}/results-uploaded`,
     liveFieldUpdates: (party: string) => `/${party}/live-field-updates`,
     figuresFromField: (party: string) => `/${party}/figures-from-field`,
+    fieldHealthCheck: (party: string) => `/${party}/field-health-check`,
   },
 
   partyRoutes: {

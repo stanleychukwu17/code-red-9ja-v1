@@ -37,6 +37,7 @@ export const SelectStateConstituency = ({
   align = "start",
   fetchStateConstituencies,
   showAll,
+  size = "select",
 }: SelectProps<StateConstituency, number> & {
   stateId?: number;
   lgaId?: number;
@@ -180,6 +181,8 @@ export const SelectStateConstituency = ({
     );
   }
 
+  const isSmall = size === "sm" || size === "xs";
+
   return (
     <SelectResponsiveWrapper
       open={open}
@@ -190,9 +193,11 @@ export const SelectStateConstituency = ({
       trigger={
         <Button
           variant="select"
-          size="select"
+          size={isSmall ? "default" : size}
           className={cn(
             "justify-between w-full gap-2",
+            isSmall &&
+              "h-9 md:h-9 px-3 md:px-3 text-[13px] md:text-[13px] font-normal rounded-lg md:rounded-lg ring-0 md:ring-0 border border-border bg-sidebar-softer text-c-90 shadow-none hover:shadow-none hover:border-c-60",
             hasError && "border-0.8 border-red",
             className,
           )}
@@ -202,7 +207,9 @@ export const SelectStateConstituency = ({
           <p className="whitespace-normal text-left line-clamp-1">
             {displayText}
           </p>
-          <ArrowDownIcon className="ml-auto text-c-80" />
+          <ArrowDownIcon
+            className={cn("ml-auto text-c-80", isSmall ? "size-3.5" : "size-4")}
+          />
         </Button>
       }
       desktopContent={

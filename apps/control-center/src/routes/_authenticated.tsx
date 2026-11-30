@@ -14,8 +14,11 @@ import UserIcon from "@repo/ui/icons/navbar/user-icon";
 import UserSolidIcon from "@repo/ui/icons/navbar/user-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Layers, AlertTriangle, Activity, Tv, Maximize, Minimize, Sun, Moon, FileCheck, Radio, BarChart3 } from "lucide-react";
+import { Layers, AlertTriangle, Activity, Tv, FileCheck, Radio, BarChart3, HeartPulse } from "lucide-react";
 import { OperationalFilterBar } from "#/components/OperationalFilterBar";
+import { HeaderRouteFilters } from "#/components/HeaderRouteFilters";
+import { HeaderRightRouteFilters } from "#/components/HeaderRightRouteFilters";
+import { ActivePartyPill } from "#/components/ActivePartyPill";
 
 import { APP_URL } from "#/lib/config";
 import { logoutUser, checkIfRefreshTokenInCookie, getUserDetailsCookie } from "#/lib/server/auth/auth";
@@ -24,7 +27,6 @@ import { useUser } from "#/hooks/useUser";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { updateAuthState } from "@/redux/slice/authSlice";
 import { updateSiteState } from "@/redux/slice/siteSlice";
-import { useTheme } from "@repo/ui/hooks/use-theme";
 
 export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ location }) => {
@@ -66,7 +68,6 @@ export const Route = createFileRoute("/_authenticated")({
 
 function ControlCenterShell() {
   const [mounted, setMounted] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const { userDetails, sitePreference: initialSitePreference } = Route.useRouteContext() as any;
 
   const dispatch = useAppDispatch();
@@ -80,8 +81,6 @@ function ControlCenterShell() {
   const { party } = useUserParty();
   const partyShortName = party?.short_name || user?.party?.short_name || "party";
 
-  const { theme, setTheme } = useTheme();
-
   const isAdminOrSuperAdmin = Boolean(
     user?.roles?.includes("admin") || user?.roles?.includes("super_admin")
   );
@@ -89,21 +88,6 @@ function ControlCenterShell() {
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => { });
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen().catch(() => { });
-      setIsFullscreen(false);
-    }
-  };
-
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-  };
 
   const handleLogout = async () => {
     try {
@@ -153,6 +137,13 @@ function ControlCenterShell() {
       icon: <BarChart3 className="size-5" />,
       selectedIcon: <BarChart3 className="size-5 text-primary" />,
       href: APP_URL.controlCenter.figuresFromField(partyShortName),
+    },
+    {
+      id: "field-health-check",
+      label: "Field Health Check",
+      icon: <HeartPulse className="size-5" />,
+      selectedIcon: <HeartPulse className="size-5 text-primary" />,
+      href: APP_URL.controlCenter.fieldHealthCheck(partyShortName),
     },
     {
       id: "collation",
@@ -214,64 +205,24 @@ function ControlCenterShell() {
 
       <div className="flex flex-col flex-1 w-full min-w-0 min-h-screen">
         {/* Top Situation Room Operational Command Bar */}
-        <header className="sticky top-0 z-30 min-h-14 py-2 bg-sidebar-softer/30 px-4 md:px-6 flex items-center justify-between gap-4">
-          {/* Left: Active Party Pill */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-sidebar-softer">
-              {party?.logo ? (
-                <img
-                  src={party.logo}
-                  alt={party.short_name}
-                  className="size-5 rounded-full object-cover"
-                />
-              ) : (
-                <span className="size-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center uppercase">
-                  {partyShortName.slice(0, 2)}
-                </span>
-              )}
-              <span className="text-xs font-bold text-foreground uppercase tracking-wider">
-                {partyShortName}
-              </span>
-              {isAdminOrSuperAdmin && (
-                <Link
-                  to={APP_URL.parties}
-                  className="text-[10px] text-muted-foreground hover:text-primary transition-colors ml-1 underline decoration-dotted"
-                >
-                  Change
-                </Link>
-              )}
-            </div>
+        <header className="sticky top-0 z-30 min-h-14 py-2 bg-sidebar-softer/30 px-6 flex items-center justify-between gap-4">
+          {/* Left: Active Party Pill & Route-specific Filter */}
+          <div className="flex items-end gap-3 shrink-0">
+            <ActivePartyPill
+              party={party}
+              partyShortName={partyShortName}
+              isAdminOrSuperAdmin={isAdminOrSuperAdmin}
+            />
+
+            <HeaderRouteFilters />
           </div>
 
           {/* Center: Operational Filters */}
           <OperationalFilterBar />
 
-          {/* Right: Actions (Theme Toggle, Fullscreen, User Indicator) */}
+          {/* Right: Route-specific Filters */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle Theme"
-              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
-            >
-              {theme === "dark" ? (
-                <Sun className="size-4 text-amber-400" />
-              ) : (
-                <Moon className="size-4 text-neutral-600" />
-              )}
-            </button>
-
-            <button
-              onClick={toggleFullscreen}
-              aria-label="Toggle Fullscreen"
-              className="p-2 rounded-lg bg-sidebar-softer hover:bg-muted text-foreground transition-colors cursor-pointer"
-            >
-              {isFullscreen ? (
-                <Minimize className="size-4" />
-              ) : (
-                <Maximize className="size-4" />
-              )}
-            </button>
+            <HeaderRightRouteFilters />
           </div>
         </header>
 

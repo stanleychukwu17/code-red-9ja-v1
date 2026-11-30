@@ -1,27 +1,36 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
+import { SelectSenatorialDistrict } from "@repo/ui/components/selects/senatorial-district-select";
+import { SelectFederalConstituency } from "@repo/ui/components/selects/federal-constituency-select";
+import { SelectStateConstituency } from "@repo/ui/components/selects/state-constituency-select";
 import { SelectLga } from "@repo/ui/components/selects/lga-select";
 import { SelectWard } from "@repo/ui/components/selects/ward-select";
 import { SelectPollingUnit } from "@repo/ui/components/selects/polling-unit-select";
-import { getStates } from "#/lib/server/countries";
+import {
+  getFederalConstituencies,
+  getSenatorialDistricts,
+  getStateConstituencies,
+  getStates,
+} from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
 import { getElectionGroupElections } from "#/lib/server/election_groups";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useElection } from "#/hooks/useElection";
 
 const PILL_TRIGGER_CLASS =
-  "h-8.5 w-full min-w-35 rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal pl-3 pr-8 shadow-none appearance-none outline-none cursor-pointer disabled:opacity-50";
+  "h-8.5 w-full min-w-35 max-w-48 truncate rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal pl-3 pr-8 shadow-none appearance-none outline-none cursor-pointer disabled:opacity-50";
 
-const LABEL_CLASS = "text-[11px] ml-1.5 sm:text-xs font-semibold text-foreground/80 block";
+const LABEL_CLASS =
+  "text-[11px] ml-1.5 sm:text-xs font-semibold text-foreground/80 block";
 
-type FilterSelectOption = {
+export type FilterSelectOption = {
   value: string;
   label: string;
 };
 
-type FilterSelectProps = {
+export type FilterSelectProps = {
   label: string;
   value: string;
   onValueChange: (val: string) => void;
@@ -30,7 +39,7 @@ type FilterSelectProps = {
 };
 
 // Compact native <select> dropdown styled to match the packages/ui select triggers
-function FilterSelect({ label, value, onValueChange, placeholder, options }: FilterSelectProps) {
+export function FilterSelect({ label, value, onValueChange, placeholder, options }: FilterSelectProps) {
   return (
     <div className="space-y-1">
       <span className={LABEL_CLASS}>{label}</span>
@@ -57,90 +66,6 @@ function FilterSelect({ label, value, onValueChange, placeholder, options }: Fil
   );
 }
 
-// Searchable popover dropdown styled to match the compact packages/ui select triggers
-function SearchableFilterSelect({ label, value, onValueChange, placeholder, options }: FilterSelectProps) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [open]);
-
-  const selectedLabel = options.find((opt) => opt.value === value)?.label || placeholder;
-  const filteredOptions = search.trim()
-    ? options.filter((opt) => opt.label.toLowerCase().includes(search.toLowerCase()))
-    : options;
-
-  return (
-    <div ref={containerRef} className="relative space-y-1">
-      <span className={LABEL_CLASS}>{label}</span>
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="h-8.5 w-full min-w-35 max-w-52 rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal px-3 shadow-none flex items-center justify-between gap-2 cursor-pointer"
-      >
-        <span className="truncate text-left">{selectedLabel}</span>
-        <ChevronDown className="size-3.5 text-c-80 shrink-0" />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-popover border border-border shadow-lg p-1.5 z-50">
-          <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/60 mb-1">
-            <Search className="size-3.5 text-muted-foreground shrink-0" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search elections..."
-              autoFocus
-              className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
-            />
-          </div>
-
-          <div className="max-h-60 overflow-y-auto space-y-0.5">
-            {filteredOptions.length === 0 ? (
-              <p className="px-2.5 py-3 text-center text-xs text-muted-foreground">
-                No elections found
-              </p>
-            ) : (
-              filteredOptions.map((opt) => {
-                const isSelected = opt.value === value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      onValueChange(opt.value);
-                      setOpen(false);
-                      setSearch("");
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer transition-colors ${
-                      isSelected
-                        ? "bg-primary/10 text-primary font-semibold"
-                        : "text-popover-foreground hover:bg-muted/70"
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    {isSelected && <Check className="size-3.5 shrink-0" />}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * Header operational filter bar for selecting the active election group,
  * election instance, and cascading geographic scope (State -> LGA -> Ward -> Polling Unit).
@@ -150,9 +75,7 @@ export function OperationalFilterBar() {
   const { selectedElection, setElection } = useElection();
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
-    : electionGroups[0]?.id
-      ? String(electionGroups[0].id)
-      : "";
+    : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
 
   // Fetch all elections belonging to the active election group (Redis-cached on backend)
   const { data: electionsData } = useQuery({
@@ -163,21 +86,40 @@ export function OperationalFilterBar() {
   });
 
   const elections: any[] = (electionsData as any)?.data?.elections || [];
-  const selectedElectionId =
-    selectedElection?.id && elections.some((e) => e.id === selectedElection.id)
-      ? String(selectedElection.id)
-      : elections[0]?.id
-        ? String(elections[0].id)
-        : "";
+
+  // Deduplicate distinct offices present in the active election group
+  const offices = useMemo(() => {
+    const map = new Map<string, { id: string; name: string }>();
+    for (const e of elections) {
+      if (e.office_id == null) continue;
+      const key = String(e.office_id);
+      if (!map.has(key)) {
+        map.set(key, {
+          id: key,
+          name: e.office_name || e.title || e.name || `Office #${key}`,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [elections]);
+
+  const selectedOfficeId =
+    selectedElection?.office_id &&
+      offices.some((o) => o.id === String(selectedElection.office_id))
+      ? String(selectedElection.office_id)
+      : offices[0]?.id ?? "";
 
   const [stateId, setStateId] = useState<number | undefined>();
-  const [selectorType, setSelectorType] = useState("state");
+  const [selectorType, setSelectorType] = useState<string | undefined>();
+  const [senatorialDistrictId, setSenatorialDistrictId] = useState<number | undefined>();
+  const [federalConstituencyId, setFederalConstituencyId] = useState<number | undefined>();
+  const [stateConstituencyId, setStateConstituencyId] = useState<number | undefined>();
   const [lgaId, setLgaId] = useState<number | undefined>();
   const [wardId, setWardId] = useState<number | undefined>();
   const [pollingUnitId, setPollingUnitId] = useState<number | undefined>();
 
   return (
-    <div className="flex flex-wrap items-end gap-4">
+    <div className="flex flex-wrap items-end gap-3">
       {/* Election Group */}
       <FilterSelect
         label="Select election group"
@@ -194,32 +136,19 @@ export function OperationalFilterBar() {
         }))}
       />
 
-      {/* Election Type */}
-      <SearchableFilterSelect
-        label="Select election type"
-        value={selectedElectionId}
+      {/* Office */}
+      <FilterSelect
+        label="Select office"
+        value={selectedOfficeId}
         onValueChange={(val) => {
-          const found = elections.find((e) => String(e.id) === val) ?? null;
+          const found = elections.find((e) => String(e.office_id) === val) ?? null;
           setElection(found);
         }}
-        placeholder="Select election type"
-        options={elections.map((e) => ({
-          value: String(e.id),
-          label: e.title || e.name || e.office_name || `Election #${e.id}`,
+        placeholder="Select office"
+        options={offices.map((o) => ({
+          value: o.id,
+          label: o.name,
         }))}
-      />
-
-      {/* Geographic Selector Type */}
-      <FilterSelect
-        label="Selector type"
-        value={selectorType}
-        onValueChange={setSelectorType}
-        placeholder="Selector type"
-        options={[
-          { value: "state", label: "State selector" },
-          { value: "senatorial", label: "Senatorial district" },
-          { value: "federal", label: "Federal constituency" },
-        ]}
       />
 
       {/* State Filter (resets LGA, Ward, and Polling Unit) */}
@@ -232,6 +161,10 @@ export function OperationalFilterBar() {
           showAll="All States"
           update={(state) => {
             setStateId(state?.id ? Number(state.id) : undefined);
+            setSelectorType(undefined);
+            setSenatorialDistrictId(undefined);
+            setFederalConstituencyId(undefined);
+            setStateConstituencyId(undefined);
             setLgaId(undefined);
             setWardId(undefined);
             setPollingUnitId(undefined);
@@ -240,6 +173,80 @@ export function OperationalFilterBar() {
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
       </div>
+
+      {/* Geographic Selector Type */}
+      <FilterSelect
+        label="Selector type"
+        value={selectorType ?? "all"}
+        onValueChange={(val) => {
+          setSelectorType(val === "all" ? undefined : val);
+          setSenatorialDistrictId(undefined);
+          setFederalConstituencyId(undefined);
+          setStateConstituencyId(undefined);
+        }}
+        placeholder="Selector type"
+        options={[
+          { value: "all", label: "All geography" },
+          { value: "senatorial", label: "Senatorial district" },
+          { value: "federal", label: "Federal constituency" },
+          { value: "state_constituency", label: "State constituency" },
+        ]}
+      />
+
+      {/* Conditional Geography Filter based on Selector Type */}
+      {selectorType === "senatorial" && (
+        <div className="space-y-1">
+          <span className={LABEL_CLASS}>Senatorial district:</span>
+          <SelectSenatorialDistrict
+            selectedId={senatorialDistrictId}
+            stateId={stateId}
+            disabled={!stateId}
+            fetchSenatorialDistricts={getSenatorialDistricts}
+            showAll="All Districts"
+            update={(district) => {
+              setSenatorialDistrictId(district?.id ? Number(district.id) : undefined);
+            }}
+            size="sm"
+            className="h-8.5 text-xs rounded-lg w-40 border-none"
+          />
+        </div>
+      )}
+
+      {selectorType === "federal" && (
+        <div className="space-y-1">
+          <span className={LABEL_CLASS}>Federal constituency:</span>
+          <SelectFederalConstituency
+            selectedId={federalConstituencyId}
+            stateId={stateId}
+            disabled={!stateId}
+            fetchFederalConstituencies={getFederalConstituencies}
+            showAll="All Constituencies"
+            update={(constituency) => {
+              setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined);
+            }}
+            size="sm"
+            className="h-8.5 text-xs rounded-lg w-40 border-none"
+          />
+        </div>
+      )}
+
+      {selectorType === "state_constituency" && (
+        <div className="space-y-1">
+          <span className={LABEL_CLASS}>State constituency:</span>
+          <SelectStateConstituency
+            selectedId={stateConstituencyId}
+            stateId={stateId}
+            disabled={!stateId}
+            fetchStateConstituencies={getStateConstituencies}
+            showAll="All Constituencies"
+            update={(constituency) => {
+              setStateConstituencyId(constituency?.id ? Number(constituency.id) : undefined);
+            }}
+            size="sm"
+            className="h-8.5 text-xs rounded-lg w-40 border-none"
+          />
+        </div>
+      )}
 
       {/* LGA Filter (scoped by State; resets Ward and Polling Unit) */}
       <div className="space-y-1">
