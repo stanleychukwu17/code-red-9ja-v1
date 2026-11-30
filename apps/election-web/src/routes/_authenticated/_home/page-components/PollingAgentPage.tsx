@@ -1,4 +1,3 @@
-import { useElection } from "#/hooks/useElection";
 import { useAssignments } from "#/hooks/useAssignments";
 import { APP_URL } from "#/lib/config";
 import { useNavigate } from "@tanstack/react-router";
@@ -17,7 +16,6 @@ const BYPASS_TIME_CONSTRAINTS = process.env.NODE_ENV === "development";
 export function PollingAgentPage() {
   const navigate = useNavigate();
 
-  const { selectedElectionGroup, daysLeft, diffDays } = useElection();
   const { pollingUnitAssignment: currentPollingUnitAssignment } = useAssignments();
 
   // Check if agent has successfully submitted election results

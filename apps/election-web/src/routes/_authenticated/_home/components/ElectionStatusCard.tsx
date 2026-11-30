@@ -1,7 +1,5 @@
 import { Button } from "@repo/ui/components/button";
-import { GreyCardTitle, GreyCardTopRow, GreyCardWrapper } from "./Shared";
-import FancyMoneyBagIcon from "@repo/ui/icons/fancy-money-bag-icon";
-import { useAgentAllocations } from "#/hooks/useAgentAllocations";
+import { GreyCardTitle, GreyCardWrapper } from "./Shared";
 
 /**
  * Configuration options for `ElectionStatusCard`.
@@ -18,36 +16,14 @@ interface ElectionStatusCardProps {
 /**
  * Dashboard card prompting polling unit agents to report the commencement or conclusion
  * of voting at their assigned polling unit.
- *
- * Displays the potential payout reward for completing the milestone report.
  */
 export function ElectionStatusCard({
   hasStarted = false,
   onStartClick,
   onEndClick,
 }: ElectionStatusCardProps) {
-  // Switch task milestone between election kickoff and election conclusion
-  const taskType = hasStarted ? "election_end" : "election_start";
-
-  // Query potential payout reward from the shared allocations cache
-  const { getPayoutNaira } = useAgentAllocations();
-  const potentialPayout = getPayoutNaira(taskType);
-
-  // Format payout as currency (defaulting to ₦1,200 placeholder if un-configured)
-  const formattedPayout =
-    potentialPayout !== undefined
-      ? `₦${potentialPayout.toLocaleString()}`
-      : "₦1,200";
-
   return (
     <GreyCardWrapper>
-      {/* Incentive header showing potential payout */}
-      <GreyCardTopRow
-        title={"Potential payout"}
-        subtitle={formattedPayout}
-        icon={<FancyMoneyBagIcon className="size-5" />}
-      />
-
       {/* Dynamic question prompting agent based on voting progress */}
       <GreyCardTitle
         label={

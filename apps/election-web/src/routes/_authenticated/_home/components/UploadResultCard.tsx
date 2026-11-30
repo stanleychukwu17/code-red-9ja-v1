@@ -1,8 +1,6 @@
 import { Button } from "@repo/ui/components/button";
-import FancyMoneyBagIcon from "@repo/ui/icons/fancy-money-bag-icon";
 import { AlertTriangleIcon } from "lucide-react";
-import { GreyCardTitle, GreyCardTopRow, GreyCardWrapper } from "./Shared";
-import { useAgentAllocations } from "#/hooks/useAgentAllocations";
+import { GreyCardTitle, GreyCardWrapper } from "./Shared";
 
 /**
  * Props for `UploadResultCard`.
@@ -16,29 +14,11 @@ interface UploadResultCardProps {
  * Dashboard card prompting polling unit agents to photograph, record, and upload
  * the official polling unit result sheet (Form EC8A) once counting has completed.
  *
- * Displays the potential payout reward and a strict warning that uploading the
- * official result sheet is mandatory for agent payout.
+ * Displays a strict warning that uploading the official result sheet is mandatory for agent payout.
  */
 export function UploadResultCard({ onClick }: UploadResultCardProps) {
-  // Query potential payout reward from the shared allocations cache
-  const { getPayoutNaira } = useAgentAllocations();
-  const potentialPayout = getPayoutNaira("results");
-
-  // Format payout as currency (defaulting to ₦1,200 placeholder if un-configured)
-  const formattedPayout =
-    potentialPayout !== undefined
-      ? `₦${potentialPayout.toLocaleString()}`
-      : "₦1,200";
-
   return (
     <GreyCardWrapper>
-      {/* Incentive header showing potential payout */}
-      <GreyCardTopRow
-        title={"Potential payout"}
-        subtitle={formattedPayout}
-        icon={<FancyMoneyBagIcon className="size-5" />}
-      />
-
       {/* Instructions for photographing and recording the result sheet */}
       <GreyCardTitle label="When election is over. Take a picture & video of the final vote result paper and upload." />
 

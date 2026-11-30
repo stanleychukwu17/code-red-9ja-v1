@@ -37,8 +37,6 @@ export function useApplications(options: UseApplicationsOptions = {}) {
 	// Fetch applications from server
 	const { data: applications = [], isLoading, isFetching, refetch, error } = useQuery({
 		queryKey,
-		enabled: enabled && !!userId,
-		staleTime,
 		queryFn: async () => {
 			const res = await getApplications({
 				data: {
@@ -52,6 +50,8 @@ export function useApplications(options: UseApplicationsOptions = {}) {
 			}
 			return res.data.applications;
 		},
+		enabled: enabled && !!userId,
+		staleTime,
 	});
 
 	// Filter active status applications

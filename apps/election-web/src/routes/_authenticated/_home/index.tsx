@@ -12,7 +12,6 @@ import { PracticeTestComingSoonCard } from "./components/PracticeTestCard";
 import { ReferralCard } from "./components/ReferralCard";
 import { UnderYourWatchCard } from "./components/UnderYourWatchCard";
 import { UpdateReminderCard } from "./components/UpdateReminderCard";
-import { GeneralPage } from "./page-components/GeneralPage";
 import { PollingAgentPage } from "./page-components/PollingAgentPage";
 import { getPageHeader } from "#/lib/shared/meta";
 import { Separator } from "#/components/separator/Separator";
@@ -85,12 +84,11 @@ function RouteComponent() {
   };
 
 
-  let content: React.ReactNode = <GeneralPage />;
+  let content: React.ReactNode = null;
   let roleLabel: string | null = null;
 
   // Branch 1: Regional Supervisors (State, LGA, or Ward)
   if (supervisorAssignment) {
-    content = null;
     if (supervisorAssignment.type === "state") {
       roleLabel = "State Supervisor";
     } else if (supervisorAssignment.type === "lga") {

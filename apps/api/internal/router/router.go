@@ -298,20 +298,20 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mainRouter.Post(utils.ApiUrls.Auth.SuperAdmin, usersHandler.MakeUserSuperAdmin)                              // Make superAdmin endpoint
 
 	// for seeds
-	mainRouter.Post("/api/v1/seed/users", seedHandler.SeedUsers)                                         // Seed users endpoint
-	mainRouter.Post("/api/v1/seed/admins", seedHandler.SeedAdmins)                                       // Seed admins endpoint
-	mainRouter.Post("/api/v1/seed/election-groups", seedHandler.SeedElectionGroups)                      // Seed election groups endpoint
-	mainRouter.Post("/api/v1/seed/election-groups/set-today", seedHandler.SetElectionGroupDateToToday)   // Set election group date to today endpoint
-	mainRouter.Post("/api/v1/seed/election-instances", seedHandler.SeedElectionInstances)                // Seed election instances endpoint
-	mainRouter.Post("/api/v1/seed/candidates/presidential", seedHandler.SeedPresidentialCandidates)      // Seed presidential candidate tickets
-	mainRouter.Post("/api/v1/seed/candidates/governorship", seedHandler.SeedGovernorshipCandidates)      // Seed governorship candidate tickets
-	mainRouter.Post("/api/v1/seed/candidates/senate", seedHandler.SeedSenateCandidates)                  // Seed senatorial candidates
-	mainRouter.Post("/api/v1/seed/candidates/house-of-reps", seedHandler.SeedHouseOfRepsCandidates)      // Seed house of reps candidates
-	mainRouter.Post("/api/v1/seed/candidates/state-assembly", seedHandler.SeedStateAssemblyCandidates)   // Seed state assembly candidates
-	mainRouter.Post("/api/v1/seed/parties/leadership", seedHandler.SeedPartyLeadership)                  // Seed party leadership endpoint
-	mainRouter.Post("/api/v1/seed/campaign-groups/sync", seedHandler.SyncCampaignGroups)                 // Sync campaign groups endpoint
-	mainRouter.Post("/api/v1/seed/party-agent-applications", seedHandler.SeedPartyAgentApplications)     // Seed party agent applications endpoint
-	mainRouter.Post("/api/v1/seed/flush-redis", seedHandler.FlushRedis)                                  // Flush Redis cache endpoint
+	mainRouter.Post("/api/v1/seed/users", seedHandler.SeedUsers)                                       // Seed users endpoint
+	mainRouter.Post("/api/v1/seed/admins", seedHandler.SeedAdmins)                                     // Seed admins endpoint
+	mainRouter.Post("/api/v1/seed/election-groups", seedHandler.SeedElectionGroups)                    // Seed election groups endpoint
+	mainRouter.Post("/api/v1/seed/election-groups/set-today", seedHandler.SetElectionGroupDateToToday) // Set election group date to today endpoint
+	mainRouter.Post("/api/v1/seed/election-instances", seedHandler.SeedElectionInstances)              // Seed election instances endpoint
+	mainRouter.Post("/api/v1/seed/candidates/presidential", seedHandler.SeedPresidentialCandidates)    // Seed presidential candidate tickets
+	mainRouter.Post("/api/v1/seed/candidates/governorship", seedHandler.SeedGovernorshipCandidates)    // Seed governorship candidate tickets
+	mainRouter.Post("/api/v1/seed/candidates/senate", seedHandler.SeedSenateCandidates)                // Seed senatorial candidates
+	mainRouter.Post("/api/v1/seed/candidates/house-of-reps", seedHandler.SeedHouseOfRepsCandidates)    // Seed house of reps candidates
+	mainRouter.Post("/api/v1/seed/candidates/state-assembly", seedHandler.SeedStateAssemblyCandidates) // Seed state assembly candidates
+	mainRouter.Post("/api/v1/seed/parties/leadership", seedHandler.SeedPartyLeadership)                // Seed party leadership endpoint
+	mainRouter.Post("/api/v1/seed/campaign-groups/sync", seedHandler.SyncCampaignGroups)               // Sync campaign groups endpoint
+	mainRouter.Post("/api/v1/seed/party-agent-applications", seedHandler.SeedPartyAgentApplications)   // Seed party agent applications endpoint
+	mainRouter.Post("/api/v1/seed/flush-redis", seedHandler.FlushRedis)                                // Flush Redis cache endpoint
 
 	// Banks
 	mainRouter.Get("/api/v1/banks", usersHandler.GetBanks)
@@ -729,7 +729,6 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/agent-earnings/assignments/{id}/request-payout", agentEarningsHandler.RequestPayout)
 		r.Get("/api/v1/agent-earnings/potential-payout", agentEarningsHandler.GetPotentialPayout)
 		r.Get("/api/v1/agent-earnings/estimate-payout", agentEarningsHandler.EstimatePotentialPayout)
-		r.Get("/api/v1/agent-earnings/allocations", agentEarningsHandler.GetAllocations)
 		r.Get("/api/v1/agent-earnings", agentEarningsHandler.ListEarnings)
 		r.Get("/api/v1/agent-earnings/{id}", agentEarningsHandler.GetEarnings)
 		r.Get("/api/v1/agent-earnings/assignment/{assignment_id}", agentEarningsHandler.GetEarningsByAssignment)

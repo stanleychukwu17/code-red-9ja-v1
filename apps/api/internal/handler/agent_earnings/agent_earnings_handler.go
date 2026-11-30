@@ -20,7 +20,6 @@ type EarningsService interface {
 	Calculate(ctx context.Context, assignmentID int64) (queries.AgentEarning, error)
 	CalculatePotentialPayout(ctx context.Context, assignmentID int64, taskType string) (earningsservice.PotentialPayoutResult, error)
 	EstimatePotentialPayout(ctx context.Context, taskType, role string, electionGroupID int32, partyID int16) (earningsservice.EstimatePayoutResult, error)
-	GetAgentAllocations(ctx context.Context, userID int64, electionGroupID int32, roleType string, assignmentID int64) (earningsservice.AgentAllocationsResponse, error)
 	RequestPayout(ctx context.Context, userID int64, electionGroupID int32, roleType string) (queries.AgentEarning, error)
 }
 
@@ -358,43 +357,6 @@ func (h *Handler) EstimatePotentialPayout(w http.ResponseWriter, r *http.Request
 
 	h.u.RespondSuccess(w, http.StatusOK, "Potential payout estimated", map[string]interface{}{
 		"payout": result,
-	})
-}
-
-// ─── GET /api/v1/agent-earnings/allocations ───────────────────────────────────
-
-// GetAllocations godoc
-// @Summary      Get agent task percentage allocations and potential payouts in Kobo
-// @Tags         AgentEarnings
-// @Produce      json
-// @Param        election_group_id query int    false "Election Group ID"
-// @Param        role_type         query string false "Role Type (polling_agent|ward_election_supervisor|lga_election_supervisor|state_election_supervisor)"
-// @Param        assignment_id     query int    false "Assignment ID"
-// @Success      200 {object} utils.SuccessResponse
-// @Failure      401 {object} utils.ErrorResponse
-// @Failure      500 {object} utils.ErrorResponse
-// @Security     BearerAuth
-// @Router       /agent-earnings/allocations [get]
-func (h *Handler) GetAllocations(w http.ResponseWriter, r *http.Request) {
-	claims, ok := r.Context().Value(apimiddleware.ClaimsKey).(*utils.JWTClaims)
-	if !ok {
-		h.u.RespondError(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-
-	q := r.URL.Query()
-	electionGroupID := utils.ParseQueryInt[int32](q, "election_group_id")
-	assignmentID := utils.ParseQueryInt[int64](q, "assignment_id")
-	roleType := q.Get("role_type")
-
-	result, err := h.service.GetAgentAllocations(r.Context(), claims.UserID, electionGroupID, roleType, assignmentID)
-	if err != nil {
-		h.u.RespondError(w, http.StatusInternalServerError, "Failed to get agent allocations: "+err.Error())
-		return
-	}
-
-	h.u.RespondSuccess(w, http.StatusOK, "Agent allocations retrieved", map[string]interface{}{
-		"allocations": result,
 	})
 }
 
