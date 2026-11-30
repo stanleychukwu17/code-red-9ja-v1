@@ -2,23 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { apiFetch } from "./fetch";
 import { API_URL } from "../config";
 
-
-export const getElections = createServerFn({ method: "GET" })
-  .inputValidator(
-    (data: { limit?: number; cursor?: string | number } | undefined) => data,
-  )
-  .handler(async ({ data }) => {
-    try {
-      const limit = data?.limit || 20;
-      const cursor = data?.cursor || "";
-      const response = await apiFetch(`${API_URL.elections}?limit=${limit}&cursor=${cursor}`);
-      const resData = await response.json();
-      return resData;
-    } catch (error) {
-      return { success: false, message: "Failed to fetch elections from API" };
-    }
-  });
-
 export const getElectionById = createServerFn({ method: "GET" })
   .inputValidator((id: string | number) => id)
   .handler(async ({ data: id }) => {

@@ -33,3 +33,15 @@ export const getElectionGroups = createServerFn({ method: "GET" })
       return { success: false, message: "Failed to fetch election groups from API" };
     }
   });
+
+export const getElectionGroupElections = createServerFn({ method: "GET" })
+  .inputValidator((groupId: number | string) => groupId)
+  .handler(async ({ data: groupId }) => {
+    try {
+      const response = await apiFetch(API_URL.electionGroupElections(groupId));
+      const resData = await response.json();
+      return resData;
+    } catch (error) {
+      return { success: false, message: "Failed to fetch group elections from API" };
+    }
+  });
