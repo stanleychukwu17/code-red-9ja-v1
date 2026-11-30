@@ -219,6 +219,8 @@ func (s *PartiesService) GetAcceptingPartyIDs(ctx context.Context) (map[int16]bo
 		for _, id := range ids {
 			acceptingMap[id] = true
 		}
+
+		fmt.Printf("IsPartyAcceptingApplications acceptingMap=%+v\n", acceptingMap)
 		return acceptingMap, nil
 	}
 

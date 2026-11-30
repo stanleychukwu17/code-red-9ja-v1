@@ -15,7 +15,7 @@ import UserIcon from "@repo/ui/icons/navbar/user-icon";
 import UserSolidIcon from "@repo/ui/icons/navbar/user-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Layers, AlertTriangle, RefreshCw, Activity, Tv, Clock, Maximize, Minimize, Sun, Moon } from "lucide-react";
+import { Layers, AlertTriangle, RefreshCw, Activity, Tv, Clock, Maximize, Minimize, Sun, Moon, FileCheck, Radio, BarChart3 } from "lucide-react";
 
 import { APP_URL } from "#/lib/config";
 import { logoutUser, checkIfRefreshTokenInCookie, getUserDetailsCookie } from "#/lib/server/auth/auth";
@@ -182,6 +182,27 @@ function ControlCenterShell() {
       icon: <Tv className="size-5" />,
       selectedIcon: <Tv className="size-5 text-primary" />,
       href: APP_URL.controlCenter.warRoom(partyShortName),
+    },
+    {
+      id: "results-uploaded",
+      label: "Results Uploaded",
+      icon: <FileCheck className="size-5" />,
+      selectedIcon: <FileCheck className="size-5 text-primary" />,
+      href: APP_URL.controlCenter.resultsUploaded(partyShortName),
+    },
+    {
+      id: "live-field-updates",
+      label: "Live Field Updates",
+      icon: <Radio className="size-5" />,
+      selectedIcon: <Radio className="size-5 text-primary" />,
+      href: APP_URL.controlCenter.liveFieldUpdates(partyShortName),
+    },
+    {
+      id: "figures-from-field",
+      label: "Figures from Field",
+      icon: <BarChart3 className="size-5" />,
+      selectedIcon: <BarChart3 className="size-5 text-primary" />,
+      href: APP_URL.controlCenter.figuresFromField(partyShortName),
     },
     ...(isAdminOrSuperAdmin
       ? [

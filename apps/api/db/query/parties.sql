@@ -42,10 +42,6 @@ SELECT id FROM parties
 WHERE status = 'active'
   AND slots > 0
   AND agent_payment_balance_kobo > 0
-  AND agent_acquisition_targets IS NOT NULL 
-  AND agent_acquisition_targets != '{}'::jsonb
-  AND agent_payment_allocation_kobo IS NOT NULL 
-  AND agent_payment_allocation_kobo != '{}'::jsonb
   AND agent_payment_balance_kobo >= COALESCE(
     (
       SELECT MAX((value->>'default')::bigint)
@@ -61,10 +57,6 @@ SELECT EXISTS (
     AND status = 'active'
     AND slots > 0
     AND agent_payment_balance_kobo > 0
-    AND agent_acquisition_targets IS NOT NULL 
-    AND agent_acquisition_targets != '{}'::jsonb
-    AND agent_payment_allocation_kobo IS NOT NULL 
-    AND agent_payment_allocation_kobo != '{}'::jsonb
     AND agent_payment_balance_kobo >= COALESCE(
       (
         SELECT MAX((value->>'default')::bigint)

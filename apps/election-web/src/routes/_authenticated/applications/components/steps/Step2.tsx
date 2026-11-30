@@ -29,13 +29,11 @@ export const Step2 = () => {
   const PartyCard = ({ party, isSelected, isDisabled, onClick }: PartyCardProps) => (
     <div
       onClick={onClick}
-      className={`flex items-center justify-between p-4.5 rounded-2xl border transition ${
-        isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
-      } ${
-        isSelected
+      className={`flex items-center justify-between p-4.5 rounded-2xl border transition ${isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+        } ${isSelected
           ? "bg-secondary/20 border-secondary/40 shadow-xs"
           : "bg-hover-5 hover:bg-hover-7 border-border"
-      }`}
+        }`}
     >
       <div className="flex items-center gap-3">
         <img

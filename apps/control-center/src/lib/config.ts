@@ -39,6 +39,9 @@ export const APP_URL = {
     agentTelemetry: (party: string) => `/${party}/agent-telemetry`,
     incidents: (party: string) => `/${party}/incidents`,
     warRoom: (party: string) => `/${party}/war-room`,
+    resultsUploaded: (party: string) => `/${party}/results-uploaded`,
+    liveFieldUpdates: (party: string) => `/${party}/live-field-updates`,
+    figuresFromField: (party: string) => `/${party}/figures-from-field`,
   },
 
   partyRoutes: {

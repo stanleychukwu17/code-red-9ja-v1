@@ -142,7 +142,6 @@ export function ElectionUpdatesProgressCard({
       {/* Action CTA Button */}
       <Button
         type="button"
-        size="large"
         onClick={onPostUpdateClick}
         className={cn(
           "w-full rounded-12 mt-1 text-sm font-semibold transition-all",

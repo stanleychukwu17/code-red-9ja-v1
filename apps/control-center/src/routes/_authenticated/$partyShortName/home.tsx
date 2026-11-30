@@ -32,7 +32,7 @@ function SituationRoomHome() {
       const res = await getINECResultGrabbers({ data: { limit: 5 } });
       return res;
     },
-    refetchInterval: 15000,
+    staleTime: Infinity,
   });
 
   const grabbers = (grabberData as any)?.data?.inec_result_grabbers || [];

@@ -2,7 +2,7 @@ import { StickyFooter } from "#/components/Footers";
 import { PageHeader } from "#/components/Headers";
 import { useUser } from "#/hooks/useUser";
 import { useUserParty } from "#/hooks/useUserParty";
-import { useElection, getAutoSelectedSession } from "#/hooks/useElection";
+import { useElection } from "#/hooks/useElection";
 import { useElectionGroups } from "#/hooks/useElectionGroups";
 import { APP_URL } from "#/lib/config";
 import { AppAvatar } from "@repo/ui/components/avatar";
@@ -41,9 +41,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { useLocalStorage } from "usehooks-ts";
-import { ArrivalDrawer } from "../../_home/components/ArrivalDrawer";
 import { EarningsTab } from "../../_home/components/EarningsTab";
-import { ElectionStatusCard } from "../../_home/components/ElectionStatusCard";
 import { GiveUpdateFloatingButton } from "../../_home/components/GiveUpdateFloatingButton";
 import { HomeHeader, HomeHeader2 } from "../../_home/components/HomeHeader";
 import { ReferralCard } from "../../_home/components/ReferralCard";
@@ -62,7 +60,6 @@ import {
   getElectionGroups,
   getElectionGroupById,
 } from "#/lib/server/election_groups";
-import { getElectionsByGroup } from "#/lib/server/elections";
 import { getPollingUnitAssignments } from "#/lib/server/polling_unit_assignments";
 
 /**
@@ -88,12 +85,7 @@ export function PollingAgentPracticePage() {
   const { party } = useUserParty();
 
   // Redux election session state
-  const {
-    selectedElectionGroup,
-    selectedElection,
-    setSelectedElectionGroup,
-    setSelectedElection,
-  } = useElection();
+  const { selectedElectionGroup, setSelectedElectionGroup } = useElection();
 
   // Active task ID in the practice test syllabus (defaults to task 1)
   const [taskId, setTaskId] = useQueryState(
@@ -122,9 +114,7 @@ export function PollingAgentPracticePage() {
   // Enforce `isPractice=true` in query parameters
   const [, setIsPractice] = useQueryState(
     "isPractice",
-    parseAsStringLiteral(["true"] as const)
-      .withDefault("true")
-      .withOptions({ clearOnDefault: false }),
+    parseAsStringLiteral(["true"] as const).withDefault("true").withOptions({ clearOnDefault: false }),
   );
 
   useEffect(() => {
@@ -166,28 +156,15 @@ export function PollingAgentPracticePage() {
     },
   });
 
-  // Automatically select an active election session when election group is loaded
+  // Sync selected election group to Redux when restored from localStorage
   useEffect(() => {
     if (syncGroupData && selectedElectionGroup?.id !== syncGroupData.id) {
       setSelectedElectionGroup(syncGroupData);
-      getElectionsByGroup({ data: syncGroupData.id })
-        .then((res) => {
-          const elections = res?.data?.elections || res?.elections || [];
-          if (elections.length > 0) {
-            const { selectedElection: autoElection } = getAutoSelectedSession(
-              [syncGroupData],
-              elections,
-            );
-            setSelectedElection(autoElection || elections[0] || null);
-          }
-        })
-        .catch((e) => console.error("Failed to sync elections:", e));
     }
   }, [
     syncGroupData,
     selectedElectionGroup?.id,
     setSelectedElectionGroup,
-    setSelectedElection,
   ]);
 
   // Aggregated performance statistics across all test tasks
@@ -379,13 +356,10 @@ export function PollingAgentPracticePage() {
       {currentPage === "select-election" && (
         <SelectElectionPage
           selectedElectionGroupId={selectedElectionGroupId}
-          onSelect={(group: any, election?: any) => {
+          onSelect={(group: any) => {
             setSelectedElectionGroupId(group.id);
             setSelectedElectionDate(group.election_date ?? null);
             setSelectedElectionGroup(group);
-            if (election) {
-              setSelectedElection(election);
-            }
           }}
           onNextClick={() => {
             // Test submission is batched at the very end
@@ -604,32 +578,21 @@ export function SelectElectionPage({
   onNextClick,
 }: {
   selectedElectionGroupId: number | null;
-  onSelect: (group: any, election?: any) => void;
+  onSelect: (group: any) => void;
   onNextClick: () => void;
 }) {
   const { data: electionGroups = [], isLoading } = useElectionGroups();
 
-  const handleSelectGroup = async (group: any) => {
-    try {
-      const res = await getElectionsByGroup({ data: group.id });
-      const elections = res?.data?.elections || res?.elections || [];
-      const { selectedElection: autoElection } = getAutoSelectedSession(
-        [group],
-        elections,
-      );
-      onSelect(group, autoElection || elections[0] || null);
-    } catch (err) {
-      console.error("Failed to fetch elections for group:", err);
-      onSelect(group, null);
-    }
+  const handleSelectGroup = (group: any) => {
+    onSelect(group);
   };
 
-  const handleContinue = async () => {
+  const handleContinue = () => {
     const currentSelectedGroup = electionGroups.find(
       (g: any) => g.id === selectedElectionGroupId,
     );
     if (currentSelectedGroup) {
-      await handleSelectGroup(currentSelectedGroup);
+      handleSelectGroup(currentSelectedGroup);
     }
     onNextClick();
   };
@@ -1345,8 +1308,6 @@ export function DashboardPage({
   const navigate = useNavigate();
   const { selectedElectionGroup, daysLeft, diffDays } = useElection();
 
-  const [isArrivalDrawerOpen, setIsArrivalDrawerOpen] = useState(false);
-  const [showNoInfo, setShowNoInfo] = useState(false);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
 
@@ -1413,8 +1374,6 @@ export function DashboardPage({
 
   // Active task condition flags
   const hasNotArrived = taskType === "arriveAtPollingUnit";
-  const hasNotStartedElection = taskType === "startElection";
-  const hasNotEndedElection = taskType === "endElection";
   const hasNotUploadedResult = taskType === "uploadResult";
   const hasNotRequestedPayout = taskType === "requestPayout";
   const noVotersReffered = taskType === "referVoters";
@@ -1487,48 +1446,6 @@ export function DashboardPage({
       </CarouselDotContent>
 
       <div className="flex flex-col gap-6 px-4 mt-5">
-        {/* Task Drill: Record Election Start */}
-        {hasNotStartedElection && (
-          <ElectionStatusCard
-            hasStarted={false}
-            onStartClick={() => {
-              const isCorrect = isThisCorrect("startElection");
-              if (!isCorrect) {
-                showFeedbackToast(false, failedAttemptCount + 1);
-                onWrong?.();
-              } else {
-                showFeedbackToast(true, failedAttemptCount);
-                const params = new URLSearchParams(window.location.search);
-                params.set("failedAttemptCount", String(failedAttemptCount));
-                navigate({
-                  to: `${APP_URL.giveUpdate}?${params.toString()}`,
-                });
-              }
-            }}
-          />
-        )}
-
-        {/* Task Drill: Record Election End */}
-        {hasNotEndedElection && (
-          <ElectionStatusCard
-            hasStarted={true}
-            onEndClick={() => {
-              const isCorrect = isThisCorrect("endElection");
-              if (!isCorrect) {
-                showFeedbackToast(false, failedAttemptCount + 1);
-                onWrong?.();
-              } else {
-                showFeedbackToast(true, failedAttemptCount);
-                const params = new URLSearchParams(window.location.search);
-                params.set("failedAttemptCount", String(failedAttemptCount));
-                navigate({
-                  to: `${APP_URL.giveUpdate}?${params.toString()}`,
-                });
-              }
-            }}
-          />
-        )}
-
         {/* Task Drill: Upload EC8A Result Sheet */}
         {hasNotUploadedResult && (
           <UploadResultCard
@@ -1583,24 +1500,6 @@ export function DashboardPage({
         {/* Duty earnings summary */}
         <EarningsTab />
       </div>
-
-      {/* Arrival confirmation drawer */}
-      <ArrivalDrawer
-        isOpen={isArrivalDrawerOpen}
-        onOpenChange={setIsArrivalDrawerOpen}
-        showNoInfo={showNoInfo}
-        onNoClick={() => setShowNoInfo(true)}
-        onYesClick={() => {
-          const isCorrect = isThisCorrect("arriveAtPollingUnit");
-          if (isCorrect) {
-            onCorrect?.();
-          } else {
-            onWrong?.();
-          }
-        }}
-        onDismiss={() => setIsArrivalDrawerOpen(false)}
-        electionDate={selectedElectionGroup?.election_date}
-      />
 
       {/* Floating Action Button: Incident/Progress Update Drill */}
       <GiveUpdateFloatingButton
