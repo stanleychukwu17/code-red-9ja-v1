@@ -39,14 +39,9 @@ export function INECGrabberTableHeader() {
   );
 }
 
-export function INECGrabberTableTile({
-  data,
-}: {
-  data: INECResultGrabberType;
-}) {
+export function INECGrabberTableTile({ data }: { data: INECResultGrabberType }) {
   const lastRunText = data.updated_at ? `${timeAgo(data.updated_at)} ago` : "—";
-  const electionName =
-    data.election_name || data.name || "Presidential Election";
+  const electionName = data.election_name || data.name || "";
 
   return (
     <TileRow>

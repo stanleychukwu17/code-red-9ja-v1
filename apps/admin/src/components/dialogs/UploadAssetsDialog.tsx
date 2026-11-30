@@ -315,7 +315,7 @@ export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Roo
 
             {/* Queued Files List */}
             {queue.length > 0 && (
-              <div className="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1">
+              <div className="flex flex-col gap-2 max-h-55 overflow-y-auto pr-1">
                 <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
                   <span>Selected Files ({queue.length})</span>
                   {!isUploading && (

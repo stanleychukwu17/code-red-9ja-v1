@@ -439,11 +439,13 @@ func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) 
 				mimeType = "application/octet-stream"
 			}
 
+			// Convert optional folder ID to nullable pgtype.Int4 (NULL for root-level files)
 			var fID pgtype.Int4
 			if currentFolderID != nil {
 				fID = pgtype.Int4{Int32: *currentFolderID, Valid: true}
 			}
 
+			// Upsert asset record in PostgreSQL (inserts new or updates metadata on r2_key conflict)
 			_, err = s.queries.CreateMediaAsset(ctx, queries.CreateMediaAssetParams{
 				FolderID:      fID,
 				Name:          filename,

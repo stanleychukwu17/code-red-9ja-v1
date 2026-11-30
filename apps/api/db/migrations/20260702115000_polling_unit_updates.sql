@@ -161,7 +161,7 @@ INSERT INTO polling_unit_status_options (id, status_category_id, name, sort_orde
   (2, 2, 'Awaiting arrival of INEC officials', 2),
   (3, 2, 'Awaiting distribution of materials from RAC', 3),
   (4, 2, 'Voter queue formation in progress', 4),
-  (5, 2, 'Security personnel present at post', 5),
+  (5, 2, 'Security officials present at post', 5),
   (6, 2, 'Other preparation activity', 6),
 
   (7, 3, 'Smooth & peaceful voting', 1),
@@ -174,7 +174,7 @@ INSERT INTO polling_unit_status_options (id, status_category_id, name, sort_orde
   (13, 4, 'Awaiting BVAS technician or replacement device', 1),
   (14, 4, 'Awaiting ballot paper or material resupply', 2),
   (15, 4, 'Suspended due to rain or adverse weather', 3),
-  (16, 4, 'Temporary pause to restore crowd order on queue', 4),
+  (16, 4, 'Temporary pause to restore order in the queue', 4),
   (17, 4, 'Other suspension reason', 5),
 
   (18, 5, 'Voting halted due to violence or security threat', 1),
@@ -184,13 +184,13 @@ INSERT INTO polling_unit_status_options (id, status_category_id, name, sort_orde
   (22, 5, 'Other disruption incident', 5),
 
   (23, 6, 'Queue closed peacefully at cutoff time', 1),
-  (24, 6, 'Last voter in queue cast ballot', 2),
+  (24, 6, 'Last voter in queue has cast ballot', 2),
   (25, 6, 'Unused ballots cancelled and stamped', 3),
   (26, 6, 'Other conclusion note', 4),
 
   (27, 7, 'Public sorting of ballots by party underway', 1),
   (28, 7, 'Public counting and ballot tallying', 2),
-  (29, 7, 'Contested or rejected ballots dispute', 3),
+  (29, 7, 'Dispute over contested or rejected ballots', 3),
   (30, 7, 'Counting in darkness (no floodlights or lamps)', 4),
   (31, 7, 'Other counting observation', 5),
 
@@ -200,27 +200,27 @@ INSERT INTO polling_unit_status_options (id, status_category_id, name, sort_orde
   (35, 8, 'INEC officials issued duplicate EC8A copies to all party agents', 4),
   (36, 8, 'Other declaration detail', 5),
 
-  (37, 9, 'Arrived at Collation Centre', 1),
-  (38, 9, 'Receiving Results (EC8A/B/C/D)', 2),
-  (39, 9, 'Collation In Progress', 3),
-  (40, 9, 'Result Disputed / Objections', 4),
-  (41, 9, 'Collation Concluded (EC8B/C/E Signed)', 5),
+  (37, 9, 'Arrived at collation centre', 1),
+  (38, 9, 'Receiving results (EC8A/B/C/D)', 2),
+  (39, 9, 'Collation in progress', 3),
+  (40, 9, 'Result disputed / objections', 4),
+  (41, 9, 'Collation concluded (EC8B/C/E signed)', 5),
   (42, 9, 'Other collation update', 6),
 
-  (43, 10, 'Routine PU Inspection', 1),
-  (44, 10, 'Low Voter Turnout / Quiet', 2),
-  (45, 10, 'Smooth Voting Process', 3),
-  (46, 10, 'Agent Support / Replacement', 4),
+  (43, 10, 'Routine PU inspection', 1),
+  (44, 10, 'Low voter turnout / quiet', 2),
+  (45, 10, 'Smooth voting process', 3),
+  (46, 10, 'Agent support / replacement', 4),
   (47, 10, 'Other field observation', 5),
 
-  (48, 11, 'Material Shortage (Ballots, EC8A)', 1),
-  (49, 11, 'Widespread BVAS Device Failure', 2),
-  (50, 11, 'Late Arrival of INEC Officials', 3),
+  (48, 11, 'Material shortage (ballots, EC8A)', 1),
+  (49, 11, 'Widespread BVAS device failure', 2),
+  (50, 11, 'Late arrival of INEC officials', 3),
   (51, 11, 'Other logistics issue', 4),
 
-  (52, 12, 'Violence / Thuggery', 1),
-  (53, 12, 'Ballot / BVAS Snatching', 2),
-  (54, 12, 'Voter / Agent Intimidation', 3),
+  (52, 12, 'Violence / thuggery', 1),
+  (53, 12, 'Ballot / BVAS snatching', 2),
+  (54, 12, 'Voter / agent intimidation', 3),
   (55, 12, 'Other security incident', 4)
 ON CONFLICT (id) DO NOTHING;
 
@@ -239,13 +239,13 @@ INSERT INTO polling_unit_issue_options (id, for_who, issue_category_id, name, se
   (2, 'agent', 1, 'Ballot box snatching or destruction', 'critical', 2),
   (3, 'agent', 1, 'Thugs disrupting voting', 'critical', 3),
   (4, 'agent', 1, 'Voter intimidation or harassment', 'high', 4),
-  (5, 'agent', 1, 'Men in police or military uniform interfering', 'critical', 5),
-  (6, 'agent', 1, 'Security personnel absent or compromised', 'high', 6),
+  (5, 'agent', 1, 'Security officials interfering/compromised', 'critical', 5),
+  (6, 'agent', 1, 'Security officials absent', 'high', 6),
   (7, 'agent', 1, 'Other security incident', 'medium', 7),
 
-  (8, 'agent', 2, 'BVAS machine malfunction or battery dead', 'high', 1),
+  (8, 'agent', 2, 'BVAS malfunction or dead battery', 'high', 1),
   (9, 'agent', 2, 'BVAS network / server transmission failure', 'high', 2),
-  (10, 'agent', 2, 'BVAS failing fingerprint and facial recognition', 'high', 3),
+  (10, 'agent', 2, 'BVAS failing fingerprint or facial recognition', 'high', 3),
   (11, 'agent', 2, 'Other technical equipment failure', 'medium', 4),
 
   (12, 'agent', 3, 'Late arrival of electoral materials', 'medium', 1),
@@ -260,14 +260,14 @@ INSERT INTO polling_unit_issue_options (id, for_who, issue_category_id, name, se
   (20, 'agent', 4, 'Multiple voting or ballot stuffing', 'critical', 4),
   (21, 'agent', 4, 'Result falsification attempt', 'critical', 5),
   (22, 'agent', 4, 'Party agents denied access or forced away', 'high', 6),
-  (23, 'agent', 4, 'INEC presiding officer refused agent copy of EC8A', 'critical', 7),
+  (23, 'agent', 4, 'INEC presiding officer withheld agent copy of EC8A', 'critical', 7),
   (24, 'agent', 4, 'Other electoral malpractice', 'medium', 8),
 
   -- Supervisor issues
   (25, 'supervisor', 1, 'Violence or thuggery at collation centre', 'critical', 10),
   (26, 'supervisor', 1, 'Security interference or intimidation during collation', 'critical', 11),
-  (27, 'supervisor', 1, 'Security personnel absent at collation centre', 'high', 12),
-  (28, 'supervisor', 1, 'Other supervisor security incident', 'medium', 13),
+  (27, 'supervisor', 1, 'Security officials absent at collation centre', 'high', 12),
+  (28, 'supervisor', 1, 'Other security incident at collation', 'medium', 13),
 
   (29, 'supervisor', 2, 'Widespread BVAS failure across multiple polling units', 'critical', 10),
   (30, 'supervisor', 2, 'IReV / result transmission failure at collation', 'high', 11),
@@ -276,12 +276,12 @@ INSERT INTO polling_unit_issue_options (id, for_who, issue_category_id, name, se
   (32, 'supervisor', 3, 'Delayed distribution of sensitive materials from RAC', 'high', 10),
   (33, 'supervisor', 3, 'Collation delayed or suspended without reason', 'high', 11),
   (34, 'supervisor', 3, 'Polling agent absent / unreachable at polling unit', 'high', 12),
-  (35, 'supervisor', 3, 'Other supervisor logistics issue', 'medium', 13),
+  (35, 'supervisor', 3, 'Other collation logistics issue', 'medium', 13),
 
   (36, 'supervisor', 4, 'Missing or altered EC8B / EC8C / EC8E collation sheet', 'critical', 10),
   (37, 'supervisor', 4, 'Result falsification or figure alteration at collation', 'critical', 11),
   (38, 'supervisor', 4, 'Party supervisors / agents denied access to collation centre', 'high', 12),
-  (39, 'supervisor', 4, 'INEC collation officer refused duplicate EC8B / EC8C / EC8E copy', 'critical', 13),
+  (39, 'supervisor', 4, 'INEC collation officer withheld duplicate EC8B / EC8C / EC8E copy', 'critical', 13),
   (40, 'supervisor', 4, 'Other collation malpractice', 'medium', 14)
 ON CONFLICT (id) DO NOTHING;
 
