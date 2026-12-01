@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
 import { SelectSenatorialDistrict } from "@repo/ui/components/selects/senatorial-district-select";
@@ -8,15 +6,10 @@ import { SelectStateConstituency } from "@repo/ui/components/selects/state-const
 import { SelectLga } from "@repo/ui/components/selects/lga-select";
 import { SelectWard } from "@repo/ui/components/selects/ward-select";
 import { SelectPollingUnit } from "@repo/ui/components/selects/polling-unit-select";
-import {
-  getFederalConstituencies,
-  getSenatorialDistricts,
-  getStateConstituencies,
-  getStates,
-} from "#/lib/server/countries";
+import { getFederalConstituencies, getSenatorialDistricts, getStateConstituencies, getStates } from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
-import { getContestedOffices } from "#/lib/server/offices";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
+import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 
 export const FILTER_TRIGGER_CLASS =
   "h-8.5 w-full min-w-35 max-w-48 truncate rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal pl-3 pr-8 shadow-none appearance-none outline-none cursor-pointer disabled:opacity-50";
@@ -69,34 +62,32 @@ export function FilterSelect({ label, value, onValueChange, placeholder, options
 }
 
 /**
- * Header operational filter bar for selecting the active election group,
- * election instance, and cascading geographic scope (State -> LGA -> Ward -> Polling Unit).
+ * Header operational filter bar for selecting the active election group
+ * and cascading geographic scope (State -> Selector type -> LGA -> Ward -> Polling Unit).
  */
 export function OperationalFilterBar() {
   const { electionGroups, selectedGroup, setElectionGroup } = useElectionGroup();
+  const {
+    stateId,
+    selectorType,
+    senatorialDistrictId,
+    federalConstituencyId,
+    stateConstituencyId,
+    lgaId,
+    wardId,
+    pollingUnitId,
+    setStateId,
+    setSelectorType,
+    setSenatorialDistrictId,
+    setFederalConstituencyId,
+    setStateConstituencyId,
+    setLgaId,
+    setWardId,
+    setPollingUnitId,
+  } = useOperationalFilters();
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
     : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
-
-  // Fetch contested offices directly from backend
-  const { data: officesData } = useQuery({
-    queryKey: ["operational-filter-offices"],
-    queryFn: () => getContestedOffices({ data: { limit: 50 } }),
-    staleTime: Infinity,
-  });
-
-  const offices: { id: number; name: string }[] = (officesData as any)?.data?.offices || [];
-  const [officeId, setOfficeId] = useState<string>("");
-  const selectedOfficeId = officeId || (offices[0]?.id ? String(offices[0].id) : "");
-
-  const [stateId, setStateId] = useState<number | undefined>();
-  const [selectorType, setSelectorType] = useState<string | undefined>();
-  const [senatorialDistrictId, setSenatorialDistrictId] = useState<number | undefined>();
-  const [federalConstituencyId, setFederalConstituencyId] = useState<number | undefined>();
-  const [stateConstituencyId, setStateConstituencyId] = useState<number | undefined>();
-  const [lgaId, setLgaId] = useState<number | undefined>();
-  const [wardId, setWardId] = useState<number | undefined>();
-  const [pollingUnitId, setPollingUnitId] = useState<number | undefined>();
 
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -115,19 +106,7 @@ export function OperationalFilterBar() {
         }))}
       />
 
-      {/* Office */}
-      <FilterSelect
-        label="Select office"
-        value={selectedOfficeId}
-        onValueChange={setOfficeId}
-        placeholder="Select office"
-        options={offices.map((o) => ({
-          value: String(o.id),
-          label: o.name,
-        }))}
-      />
-
-      {/* State Filter (resets LGA, Ward, and Polling Unit) */}
+      {/* State Filter (cascading reset handled in operationalFilterSlice) */}
       <div className="space-y-1">
         <span className={LABEL_CLASS}>State:</span>
         <SelectState
@@ -135,16 +114,7 @@ export function OperationalFilterBar() {
           countryOriginalId={161}
           fetchStates={getStates}
           showAll="All States"
-          update={(state) => {
-            setStateId(state?.id ? Number(state.id) : undefined);
-            setSelectorType(undefined);
-            setSenatorialDistrictId(undefined);
-            setFederalConstituencyId(undefined);
-            setStateConstituencyId(undefined);
-            setLgaId(undefined);
-            setWardId(undefined);
-            setPollingUnitId(undefined);
-          }}
+          update={(state) => setStateId(state?.id ? Number(state.id) : undefined)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
@@ -154,12 +124,7 @@ export function OperationalFilterBar() {
       <FilterSelect
         label="Selector type"
         value={selectorType ?? "all"}
-        onValueChange={(val) => {
-          setSelectorType(val === "all" ? undefined : val);
-          setSenatorialDistrictId(undefined);
-          setFederalConstituencyId(undefined);
-          setStateConstituencyId(undefined);
-        }}
+        onValueChange={(val) => setSelectorType(val === "all" ? undefined : val)}
         placeholder="Selector type"
         options={[
           { value: "all", label: "All geography" },
@@ -179,9 +144,7 @@ export function OperationalFilterBar() {
             disabled={!stateId}
             fetchSenatorialDistricts={getSenatorialDistricts}
             showAll="All Districts"
-            update={(district) => {
-              setSenatorialDistrictId(district?.id ? Number(district.id) : undefined);
-            }}
+            update={(district) => setSenatorialDistrictId(district?.id ? Number(district.id) : undefined)}
             size="sm"
             className="h-8.5 text-xs rounded-lg w-40 border-none"
           />
@@ -197,9 +160,7 @@ export function OperationalFilterBar() {
             disabled={!stateId}
             fetchFederalConstituencies={getFederalConstituencies}
             showAll="All Constituencies"
-            update={(constituency) => {
-              setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined);
-            }}
+            update={(constituency) => setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined)}
             size="sm"
             className="h-8.5 text-xs rounded-lg w-40 border-none"
           />
@@ -215,35 +176,32 @@ export function OperationalFilterBar() {
             disabled={!stateId}
             fetchStateConstituencies={getStateConstituencies}
             showAll="All Constituencies"
-            update={(constituency) => {
-              setStateConstituencyId(constituency?.id ? Number(constituency.id) : undefined);
-            }}
+            update={(constituency) => setStateConstituencyId(constituency?.id ? Number(constituency.id) : undefined)}
             size="sm"
             className="h-8.5 text-xs rounded-lg w-40 border-none"
           />
         </div>
       )}
 
-      {/* LGA Filter (scoped by State; resets Ward and Polling Unit) */}
+      {/* LGA Filter (scoped by State + optional district/constituency) */}
       <div className="space-y-1">
         <span className={LABEL_CLASS}>Lga:</span>
         <SelectLga
           selectedId={lgaId}
           stateId={stateId}
+          senatorialDistrictId={senatorialDistrictId}
+          federalConstituencyId={federalConstituencyId}
+          stateConstituencyId={stateConstituencyId}
           disabled={!stateId}
           fetchLGAs={getLGAs}
           showAll="All LGAs"
-          update={(lga) => {
-            setLgaId(lga?.id ? Number(lga.id) : undefined);
-            setWardId(undefined);
-            setPollingUnitId(undefined);
-          }}
+          update={(lga) => setLgaId(lga?.id ? Number(lga.id) : undefined)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
       </div>
 
-      {/* Ward Filter (scoped by LGA; resets Polling Unit) */}
+      {/* Ward Filter (scoped by LGA) */}
       <div className="space-y-1">
         <span className={LABEL_CLASS}>Ward:</span>
         <SelectWard
@@ -253,10 +211,7 @@ export function OperationalFilterBar() {
           disabled={!lgaId}
           fetchWards={getWards}
           showAll="All Wards"
-          update={(ward) => {
-            setWardId(ward?.id ? Number(ward.id) : undefined);
-            setPollingUnitId(undefined);
-          }}
+          update={(ward) => setWardId(ward?.id ? Number(ward.id) : undefined)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
@@ -273,9 +228,7 @@ export function OperationalFilterBar() {
             getPollingUnits({ data: { wardID: data.ward_id, lgaID: data.lga_id } })
           }
           showAll="All Polling Units"
-          update={(pu) => {
-            setPollingUnitId(pu?.id ? Number(pu.id) : undefined);
-          }}
+          update={(pu) => setPollingUnitId(pu?.id ? Number(pu.id) : undefined)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />

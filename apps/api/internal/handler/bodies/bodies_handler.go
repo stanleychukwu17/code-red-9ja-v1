@@ -50,7 +50,6 @@ func NewHandler(bodiesService BodiesService, q *queries.Queries, utils *utils.Ut
 	}
 }
 
-
 func parseOptionalQueryInt(r *http.Request, param string) int32 {
 	valStr := r.URL.Query().Get(param)
 	if valStr == "" {
@@ -183,12 +182,44 @@ func (h *Handler) GetCities(w http.ResponseWriter, r *http.Request) {
 // @Router       /lgas [get]
 func (h *Handler) GetLGAs(w http.ResponseWriter, r *http.Request) {
 	stateID := parseOptionalQueryInt(r, "state_id")
+	senatorialDistrictID := parseOptionalQueryInt(r, "senatorial_district_id")
+	federalConstituencyID := parseOptionalQueryInt(r, "federal_constituency_id")
+	stateConstituencyID := parseOptionalQueryInt(r, "state_constituency_id")
 
 	// Fetch cached or database LGAs matching state filter (or nationwide)
 	lgas, err := h.bodiesService.GetLGAs(r.Context(), stateID)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch LGAs: "+err.Error())
 		return
+	}
+
+	// Narrow LGAs by senatorial district, federal constituency, or state constituency when provided
+	if senatorialDistrictID > 0 {
+		var scoped []queries.Lga
+		for _, lga := range lgas {
+			if lga.SenatorialDistrictID.Valid && lga.SenatorialDistrictID.Int32 == senatorialDistrictID {
+				scoped = append(scoped, lga)
+			}
+		}
+		lgas = scoped
+	} else if federalConstituencyID > 0 {
+		var scoped []queries.Lga
+		for _, lga := range lgas {
+			if lga.FederalConstituencyID.Valid && lga.FederalConstituencyID.Int32 == federalConstituencyID {
+				scoped = append(scoped, lga)
+			}
+		}
+		lgas = scoped
+	} else if stateConstituencyID > 0 {
+		var scoped []queries.Lga
+		if sc, scErr := h.queries.GetStateConstituencyByID(r.Context(), stateConstituencyID); scErr == nil {
+			for _, lga := range lgas {
+				if lga.ID == sc.LgaID {
+					scoped = append(scoped, lga)
+				}
+			}
+		}
+		lgas = scoped
 	}
 
 	// Apply case-insensitive text search across name, code, state, senatorial district, and federal constituency

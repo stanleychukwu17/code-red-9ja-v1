@@ -28,6 +28,9 @@ export const SelectLga = ({
   selectedId,
   disabled,
   stateId,
+  senatorialDistrictId,
+  federalConstituencyId,
+  stateConstituencyId,
   className,
   align = "start",
   fetchLGAs,
@@ -35,8 +38,18 @@ export const SelectLga = ({
   size = "select",
 }: SelectProps<Lga, number | string> & {
   stateId?: number;
+  senatorialDistrictId?: number;
+  federalConstituencyId?: number;
+  stateConstituencyId?: number;
   fetchLGAs: (args: {
-    data: { stateId?: number; limit?: number; cursor?: string };
+    data: {
+      stateId?: number;
+      senatorialDistrictId?: number;
+      federalConstituencyId?: number;
+      stateConstituencyId?: number;
+      limit?: number;
+      cursor?: string;
+    };
   }) => Promise<any>;
 }) => {
   const [open, setOpen] = useState(false);
@@ -45,10 +58,10 @@ export const SelectLga = ({
   const [selectedItem, setSelectedItem] = useState<Lga | undefined>(undefined);
 
   const { data, isLoading } = useQuery<LgasResponse>({
-    queryKey: ["lgas", stateId],
+    queryKey: ["lgas", stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId],
     queryFn: async () => {
       const res = await fetchLGAs({
-        data: { stateId },
+        data: { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId },
       });
       if (res && res.success && res.data) return res;
       throw new Error(res?.message || "Failed to fetch LGAs");

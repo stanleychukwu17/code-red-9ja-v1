@@ -34,14 +34,43 @@ export const getElectionGroups = createServerFn({ method: "GET" })
     }
   });
 
+export type ElectionGroupElection = {
+  id: number;
+  fake_id: number;
+  election_group_id: number;
+  state_id: number | null;
+  senatorial_district_id: number | null;
+  federal_constituency_id: number | null;
+  state_constituency_id: number | null;
+  lga_id: number | null;
+  ward_id: number | null;
+  office_id: number;
+  name: string;
+  election_date: string;
+  scope: string;
+  created_at: string;
+  updated_at: string;
+  office_election: string;
+  office_name: string;
+  status: string;
+};
+
+export type ElectionGroupElectionsResponse = {
+  success: boolean;
+  message?: string;
+  data?: {
+    elections: ElectionGroupElection[];
+  };
+};
+
 export const getElectionGroupElections = createServerFn({ method: "GET" })
   .inputValidator((groupId: number | string) => groupId)
-  .handler(async ({ data: groupId }) => {
+  .handler(async ({ data: groupId }): Promise<ElectionGroupElectionsResponse> => {
     try {
       const response = await apiFetch(API_URL.electionGroupElections(groupId));
-      const resData = await response.json();
+      const resData = (await response.json()) as ElectionGroupElectionsResponse;
       return resData;
-    } catch (error) {
+    } catch {
       return { success: false, message: "Failed to fetch group elections from API" };
     }
   });

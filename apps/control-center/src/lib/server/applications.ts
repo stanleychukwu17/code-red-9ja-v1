@@ -192,7 +192,9 @@ export const getLGAs = createServerFn({ method: "GET" })
       data:
         | {
           stateId?: number;
+          senatorialDistrictId?: number;
           federalConstituencyId?: number;
+          stateConstituencyId?: number;
           limit?: number;
           cursor?: string;
         }
@@ -203,11 +205,9 @@ export const getLGAs = createServerFn({ method: "GET" })
     try {
       const params = new URLSearchParams();
       if (data?.stateId) params.append("state_id", String(data.stateId));
-      if (data?.federalConstituencyId)
-        params.append(
-          "federal_constituency_id",
-          String(data.federalConstituencyId),
-        );
+      if (data?.senatorialDistrictId) params.append("senatorial_district_id", String(data.senatorialDistrictId));
+      if (data?.federalConstituencyId) params.append("federal_constituency_id", String(data.federalConstituencyId));
+      if (data?.stateConstituencyId) params.append("state_constituency_id", String(data.stateConstituencyId));
       if (data?.limit) params.append("limit", String(data.limit));
       else params.append("limit", "200");
       if (data?.cursor) params.append("cursor", String(data.cursor));
