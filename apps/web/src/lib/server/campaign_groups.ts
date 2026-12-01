@@ -29,7 +29,7 @@ export function getCampaignGroupTitle(
   partyShortName?: string | null,
 ): string {
   const party = (partyShortName || "Party").toUpperCase();
-  if (!group) return `${party} Campaign Group`;
+  if (!group) return `${party} Team Group`;
 
   switch (group.scope) {
     case "national":
@@ -56,7 +56,7 @@ export const getCampaignGroup = createServerFn()
         API_URL.campaignGroups.getGroup(data.groupId),
       );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to fetch campaign group";
+      const message = err instanceof Error ? err.message : "Failed to fetch team group";
       return { success: false, message, data: undefined };
     }
   });
@@ -115,7 +115,7 @@ export const switchCampaignGroup = createServerFn({ method: "POST" })
       );
       return res;
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to find campaign group";
+      const message = err instanceof Error ? err.message : "Failed to find team group";
       return { success: false, message, data: undefined };
     }
   });

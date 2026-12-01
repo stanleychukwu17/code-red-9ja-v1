@@ -23,6 +23,7 @@ import (
 
 	"free9ja/api/internal/config"
 	"free9ja/api/internal/constants"
+	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
 	r2service "free9ja/api/internal/service/r2"
 	"free9ja/api/internal/utils"
@@ -313,6 +314,17 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 // DONE: reviewed
 // fetchINECElections grabs the list of elections from INEC for an election type (and state, if provided).
 func (s *INECGrabberService) fetchINECElections(ctx context.Context, baseURL string, inecTypeID string, stateID pgtype.Int2) ([]INECElection, error) {
+	stateKey := int16(0)
+	if stateID.Valid && stateID.Int16 > 0 {
+		stateKey = stateID.Int16
+	}
+	cacheKey := fmt.Sprintf("%s%s:%d", db.RedisINECGrabberElectionsList, inecTypeID, stateKey)
+
+	// Return cached INEC elections list if available to avoid re-querying INEC for every constituency in the same state
+	if cached, ok := utils.GetCachedJSON[[]INECElection](ctx, s.rdb, cacheKey); ok {
+		return cached, nil
+	}
+
 	// Build IReV elections URL with optional state_id filter for non-nationwide elections
 	electionsURL := fmt.Sprintf("%s/elections?election_type=%s", baseURL, url.QueryEscape(inecTypeID))
 	if stateID.Valid && stateID.Int16 > 0 {
@@ -344,11 +356,21 @@ func (s *INECGrabberService) fetchINECElections(ctx context.Context, baseURL str
 		return nil, fmt.Errorf("failed to parse inec elections JSON: %w", err)
 	}
 
+	// Cache an empty list when IReV reports unsuccessful to avoid hammering the endpoint
 	if !electionsResp.Success {
+		_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, []INECElection{}, db.RedisFifteenMinutesTTL)
 		return nil, nil
 	}
 
-	return electionsResp.Data, nil
+	// Normalize nil slice to empty slice so JSON marshals as [] instead of null
+	data := electionsResp.Data
+	if data == nil {
+		data = []INECElection{}
+	}
+	// Cache elections list in Redis for 15 minutes
+	_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, data, db.RedisFifteenMinutesTTL)
+
+	return data, nil
 }
 
 // DONE: reviewed

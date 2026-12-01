@@ -912,24 +912,24 @@ func (s *CampaignGroupsService) GetCampaignGroupStats(ctx context.Context, group
 func formatCampaignGroupTitle(scope string, stateName, lgaName, wardName string) string {
 	switch scope {
 	case "national":
-		return "National campaign group"
+		return "National team group"
 	case "state":
 		if stateName != "" {
-			return fmt.Sprintf("%s state campaign group", stateName)
+			return fmt.Sprintf("%s state team group", stateName)
 		}
-		return "State campaign group"
+		return "State team group"
 	case "lga":
 		if lgaName != "" {
-			return fmt.Sprintf("%s LGA campaign group", lgaName)
+			return fmt.Sprintf("%s LGA team group", lgaName)
 		}
-		return "LGA campaign group"
+		return "LGA team group"
 	case "ward":
 		if wardName != "" {
-			return fmt.Sprintf("%s ward campaign group", wardName)
+			return fmt.Sprintf("%s ward team group", wardName)
 		}
-		return "Ward campaign group"
+		return "Ward team group"
 	default:
-		return "Campaign group"
+		return "Team group"
 	}
 }
 
@@ -937,15 +937,15 @@ func formatCampaignGroupTitle(scope string, stateName, lgaName, wardName string)
 func formatCampaignGroupDescription(scope string) string {
 	switch scope {
 	case "national":
-		return "Find National officials and candidates you are representing in the national campaign group"
+		return "Find National officials and candidates you are representing in the national team group"
 	case "state":
-		return "Find State officials and candidates you are representing in the state campaign group"
+		return "Find State officials and candidates you are representing in the state team group"
 	case "lga":
-		return "Find Local Government officials and candidates you are representing in the LGA campaign group"
+		return "Find Local Government officials and candidates you are representing in the LGA team group"
 	case "ward":
-		return "Find Ward officials and candidates you are representing in the ward campaign group"
+		return "Find Ward officials and candidates you are representing in the ward team group"
 	default:
-		return "Find officials and candidates you are representing in this campaign group"
+		return "Find officials and candidates you are representing in this team group"
 	}
 }
 

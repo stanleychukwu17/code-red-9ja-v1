@@ -57,14 +57,14 @@ func (h *Handler) SyncGroupOfficials(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	groupID, err := strconv.ParseInt(idParam, 10, 64)
 	if err != nil || groupID <= 0 {
-		h.utils.RespondError(w, http.StatusBadRequest, "Invalid campaign group ID")
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid team group ID")
 		return
 	}
 
 	result, err := h.service.SyncPartyOfficialsToGroup(r.Context(), groupID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			h.utils.RespondError(w, http.StatusNotFound, "Campaign group not found")
+			h.utils.RespondError(w, http.StatusNotFound, "Team group not found")
 			return
 		}
 		if strings.Contains(err.Error(), "recently synced") {
@@ -94,7 +94,7 @@ func (h *Handler) GetGroupMembers(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	groupID, err := strconv.ParseInt(idParam, 10, 64)
 	if err != nil || groupID <= 0 {
-		h.utils.RespondError(w, http.StatusBadRequest, "Invalid campaign group ID")
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid team group ID")
 		return
 	}
 
@@ -104,7 +104,7 @@ func (h *Handler) GetGroupMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.utils.RespondSuccess(w, http.StatusOK, "Campaign group members retrieved successfully", map[string]interface{}{
+	h.utils.RespondSuccess(w, http.StatusOK, "Team group members retrieved successfully", map[string]interface{}{
 		"members": members,
 	})
 }
@@ -123,7 +123,7 @@ func (h *Handler) GetGroupMembers(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetCampaignGroup(w http.ResponseWriter, r *http.Request) {
 	group, ok := apimiddleware.GetCampaignGroupFromContext(r.Context())
 	if !ok {
-		h.utils.RespondError(w, http.StatusInternalServerError, "Campaign group not found in context")
+		h.utils.RespondError(w, http.StatusInternalServerError, "Team group not found in context")
 		return
 	}
 
@@ -132,7 +132,7 @@ func (h *Handler) GetCampaignGroup(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("failed to fetch campaign group stats", "groupID", group.ID, "error", err)
 	}
 
-	h.utils.RespondSuccess(w, http.StatusOK, "Campaign group retrieved successfully", map[string]interface{}{
+	h.utils.RespondSuccess(w, http.StatusOK, "Team group retrieved successfully", map[string]interface{}{
 		"group": group,
 		"stats": stats,
 	})
@@ -183,12 +183,12 @@ func (h *Handler) FindCampaignGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to find campaign group: %v", err))
+		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to find team group: %v", err))
 		return
 	}
 
 	// Return resolved group ID
-	h.utils.RespondSuccess(w, http.StatusOK, "Campaign group found successfully", map[string]interface{}{
+	h.utils.RespondSuccess(w, http.StatusOK, "Team group found successfully", map[string]interface{}{
 		"group_id": groupID,
 	})
 }
@@ -223,11 +223,11 @@ func (h *Handler) GetMyCampaignGroups(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := h.service.GetUserCampaignGroups(r.Context(), claims.UserID, int16(pid))
 	if err != nil {
-		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to fetch user campaign groups: %v", err))
+		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to fetch user team groups: %v", err))
 		return
 	}
 
-	h.utils.RespondSuccess(w, http.StatusOK, "Campaign groups retrieved successfully", map[string]interface{}{
+	h.utils.RespondSuccess(w, http.StatusOK, "Team groups retrieved successfully", map[string]interface{}{
 		"role":   resp.Role,
 		"groups": resp.Groups,
 	})

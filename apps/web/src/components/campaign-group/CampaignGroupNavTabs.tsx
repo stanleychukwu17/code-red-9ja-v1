@@ -58,7 +58,7 @@ export function CampaignGroupNavTabs({
 
   return (
     <div className={className}>
-      <ScrollableNavTabs ariaLabel="Campaign group navigation tabs" tabs={tabs} />
+      <ScrollableNavTabs ariaLabel="Team group navigation tabs" tabs={tabs} />
     </div>
   );
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createPollingUnitIssue = `-- name: CreatePollingUnitIssue :exec
-INSERT INTO polling_unit_with_issues (
+const createPollingUnitIssue = `-- name: CreatePollingUnitIssue :one
+INSERT INTO polling_unit_with_issues_main (
   update_id,
   role_type,
   election_group_id,
@@ -33,11 +33,13 @@ INSERT INTO polling_unit_with_issues (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, true,
   COALESCE($15, NOW())
 )
-ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true DO NOTHING
+ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true
+DO UPDATE SET update_id = polling_unit_with_issues_main.update_id
+RETURNING id
 `
 
 type CreatePollingUnitIssueParams struct {
-	UpdateID                    pgtype.Int8 `json:"update_id"`
+	UpdateID                    int64       `json:"update_id"`
 	RoleType                    string      `json:"role_type"`
 	ElectionGroupID             int32       `json:"election_group_id"`
 	PartyID                     pgtype.Int2 `json:"party_id"`
@@ -54,8 +56,8 @@ type CreatePollingUnitIssueParams struct {
 	TimeIssueStarted            interface{} `json:"time_issue_started"`
 }
 
-func (q *Queries) CreatePollingUnitIssue(ctx context.Context, arg CreatePollingUnitIssueParams) error {
-	_, err := q.db.Exec(ctx, createPollingUnitIssue,
+func (q *Queries) CreatePollingUnitIssue(ctx context.Context, arg CreatePollingUnitIssueParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createPollingUnitIssue,
 		arg.UpdateID,
 		arg.RoleType,
 		arg.ElectionGroupID,
@@ -71,6 +73,37 @@ func (q *Queries) CreatePollingUnitIssue(ctx context.Context, arg CreatePollingU
 		arg.IssueCategoryID,
 		arg.IssueOptionID,
 		arg.TimeIssueStarted,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createPollingUnitIssueEach = `-- name: CreatePollingUnitIssueEach :exec
+INSERT INTO polling_unit_with_issues_each (
+  update_id,
+  main_issue_id,
+  issue_category_id,
+  issue_option_id
+) VALUES (
+  $1, $2, $3, $4
+)
+ON CONFLICT (update_id, issue_option_id) DO NOTHING
+`
+
+type CreatePollingUnitIssueEachParams struct {
+	UpdateID        int64 `json:"update_id"`
+	MainIssueID     int64 `json:"main_issue_id"`
+	IssueCategoryID int16 `json:"issue_category_id"`
+	IssueOptionID   int16 `json:"issue_option_id"`
+}
+
+func (q *Queries) CreatePollingUnitIssueEach(ctx context.Context, arg CreatePollingUnitIssueEachParams) error {
+	_, err := q.db.Exec(ctx, createPollingUnitIssueEach,
+		arg.UpdateID,
+		arg.MainIssueID,
+		arg.IssueCategoryID,
+		arg.IssueOptionID,
 	)
 	return err
 }
@@ -302,7 +335,7 @@ SELECT
   pui.time_issue_started,
   pic.name as category_name,
   pio.name as issue_name
-FROM polling_unit_with_issues pui
+FROM polling_unit_with_issues_main pui
 JOIN polling_unit_issue_categories pic ON pui.issue_category_id = pic.id
 JOIN polling_unit_issue_options pio ON pui.issue_option_id = pio.id
 WHERE pui.polling_unit_id = $1 AND pui.is_active = true
@@ -311,7 +344,7 @@ ORDER BY pui.id DESC
 
 type ListActivePollingUnitIssuesRow struct {
 	ID               int64              `json:"id"`
-	UpdateID         pgtype.Int8        `json:"update_id"`
+	UpdateID         int64              `json:"update_id"`
 	PollingUnitID    pgtype.Int4        `json:"polling_unit_id"`
 	IssueCategoryID  int16              `json:"issue_category_id"`
 	IssueOptionID    int16              `json:"issue_option_id"`
@@ -605,7 +638,7 @@ func (q *Queries) ListPollingUnitUpdates(ctx context.Context, arg ListPollingUni
 }
 
 const resolvePollingUnitIssues = `-- name: ResolvePollingUnitIssues :exec
-UPDATE polling_unit_with_issues
+UPDATE polling_unit_with_issues_main
 SET 
   is_active = false,
   time_issue_ended = COALESCE($1, NOW()),

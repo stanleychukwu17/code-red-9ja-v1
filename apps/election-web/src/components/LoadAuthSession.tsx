@@ -5,7 +5,7 @@ import { updateAuthState } from "#/redux/slice/authSlice";
 import { hydrateSiteState, normalizeSitePreference } from "#/redux/slice/siteSlice";
 import { fetchRemoteUserPreferences } from "#/lib/server/sitePreference";
 import { applyThemeMode } from "@repo/ui/hooks/use-theme";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/lib/config";
 
 // This component is used to restore the auth session on page refresh,
@@ -13,6 +13,7 @@ import { QUERY_KEYS } from "@/lib/config";
 // and clear the auth data if the refreshToken is invalid or missing
 export default function LoadAuthSession() {
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const siteState = useAppSelector((state) => state.site);
   const siteStateRef = useRef(siteState);
   siteStateRef.current = siteState;
@@ -80,10 +81,11 @@ export default function LoadAuthSession() {
         }
       }
     } else if (error || (response && !response.success)) {
-      // Clear authenticated state on invalid session or token refresh error
+      // Clear authenticated state and cached user queries on invalid session or token refresh error
       dispatch(updateAuthState({ user: null }));
+      queryClient.clear();
     }
-  }, [response, error, dispatch]);
+  }, [response, error, dispatch, queryClient]);
 
   return null;
 }

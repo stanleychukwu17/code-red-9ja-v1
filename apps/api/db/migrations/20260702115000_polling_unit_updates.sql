@@ -94,9 +94,9 @@ CREATE INDEX idx_pu_updates_eg_user_id ON polling_unit_updates(election_group_id
 
 
 -- Stateful issues (tracks active issues, start/end downtime, resolution)
-CREATE TABLE IF NOT EXISTS polling_unit_with_issues (
+CREATE TABLE IF NOT EXISTS polling_unit_with_issues_main (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  update_id BIGINT REFERENCES polling_unit_updates(id) ON DELETE SET NULL,
+  update_id BIGINT NOT NULL REFERENCES polling_unit_updates(id) ON DELETE RESTRICT,
   role_type VARCHAR(50) NOT NULL DEFAULT 'polling_agent' CHECK (role_type IN ('polling_agent', 'ward_election_supervisor', 'lga_election_supervisor', 'state_election_supervisor')),
   election_group_id INT REFERENCES election_groups(id) ON DELETE CASCADE NOT NULL,
   party_id SMALLINT REFERENCES parties(id) ON DELETE SET NULL,
@@ -119,9 +119,22 @@ CREATE TABLE IF NOT EXISTS polling_unit_with_issues (
   resolution_notes TEXT
 );
 
-CREATE UNIQUE INDEX idx_active_user_issue
-ON polling_unit_with_issues (user_id, election_group_id, issue_option_id)
+CREATE UNIQUE INDEX idx_active_user_issue ON polling_unit_with_issues_main (user_id, election_group_id, issue_option_id)
 WHERE is_active = true;
+
+-- Per-update issue occurrences (links every follow-up update post to its main active issue)
+CREATE TABLE IF NOT EXISTS polling_unit_with_issues_each (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  update_id BIGINT NOT NULL REFERENCES polling_unit_updates(id) ON DELETE CASCADE,
+  main_issue_id BIGINT NOT NULL REFERENCES polling_unit_with_issues_main(id) ON DELETE CASCADE,
+  issue_category_id SMALLINT NOT NULL REFERENCES polling_unit_issue_categories(id) ON DELETE RESTRICT,
+  issue_option_id SMALLINT NOT NULL REFERENCES polling_unit_issue_options(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_pu_issue_each_update_option
+ON polling_unit_with_issues_each (update_id, issue_option_id);
+CREATE INDEX idx_pu_issue_each_main_issue ON polling_unit_with_issues_each(main_issue_id);
 
 -- Child table for media attachments (photos, videos, audio/voice notes)
 CREATE TABLE IF NOT EXISTS polling_unit_update_media (
@@ -286,9 +299,10 @@ INSERT INTO polling_unit_issue_options (id, for_who, issue_category_id, name, se
 ON CONFLICT (id) DO NOTHING;
 
 -- +goose Down
+DROP TABLE IF EXISTS polling_unit_with_issues_each;
+DROP TABLE IF EXISTS polling_unit_with_issues_main;
 DROP TABLE IF EXISTS polling_unit_update_media;
 DROP TABLE IF EXISTS polling_unit_updates;
-DROP TABLE IF EXISTS polling_unit_with_issues;
 DROP TABLE IF EXISTS polling_unit_issue_options;
 DROP TABLE IF EXISTS polling_unit_issue_categories;
 DROP TABLE IF EXISTS polling_unit_status_options;

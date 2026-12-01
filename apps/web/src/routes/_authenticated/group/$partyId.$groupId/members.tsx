@@ -203,7 +203,7 @@ function CampaignGroupMembersTabComponent() {
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
             {searchQuery || roleFilter !== "all"
               ? "Try adjusting your search criteria or clearing your filters."
-              : "No members have been enrolled into this campaign group yet. Click 'Sync Chapter Officials' above to populate chapter leaders."}
+              : "No members have been enrolled into this team group yet. Click 'Sync Chapter Officials' above to populate chapter leaders."}
           </p>
           {(searchQuery || roleFilter !== "all") && (
             <Button

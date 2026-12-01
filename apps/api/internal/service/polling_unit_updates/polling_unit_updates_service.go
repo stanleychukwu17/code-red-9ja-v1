@@ -211,10 +211,10 @@ func (s *Service) CreateUpdate(ctx context.Context, input CreateUpdateInput) (qu
 		}
 	}
 
-	// Create new active issues if reported
+	// Upsert active main issue and record each tagged issue occurrence on this update
 	for _, issue := range validIssues {
-		err = qtx.CreatePollingUnitIssue(ctx, queries.CreatePollingUnitIssueParams{
-			UpdateID:                    utils.PgInt8FromInt64(update.ID),
+		mainIssueID, err := qtx.CreatePollingUnitIssue(ctx, queries.CreatePollingUnitIssueParams{
+			UpdateID:                    update.ID,
 			RoleType:                    roleType,
 			ElectionGroupID:             input.ElectionGroupID,
 			PartyID:                     partyID,
@@ -232,6 +232,15 @@ func (s *Service) CreateUpdate(ctx context.Context, input CreateUpdateInput) (qu
 		})
 		if err != nil {
 			return queries.PollingUnitUpdate{}, fmt.Errorf("failed to save issue: %w", err)
+		}
+
+		if err := qtx.CreatePollingUnitIssueEach(ctx, queries.CreatePollingUnitIssueEachParams{
+			UpdateID:        update.ID,
+			MainIssueID:     mainIssueID,
+			IssueCategoryID: issue.categoryID,
+			IssueOptionID:   issue.optionID,
+		}); err != nil {
+			return queries.PollingUnitUpdate{}, fmt.Errorf("failed to link issue to update: %w", err)
 		}
 	}
 

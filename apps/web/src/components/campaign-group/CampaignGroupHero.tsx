@@ -110,7 +110,7 @@ export function CampaignGroupHero({
       }))
       : [];
 
-  const displayTitle = groupTitle || "Campaign Group";
+  const displayTitle = groupTitle || "Team Group";
   const leadershipHref = partyId ? `/party/${partyShortName.toLowerCase()}/${partyId}/leadership` : "#";
 
   return (

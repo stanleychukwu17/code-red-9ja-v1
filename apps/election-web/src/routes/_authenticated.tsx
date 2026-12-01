@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { AppSidebarShell, type AppSidebarItem } from "@repo/ui/components/custom/AppSidebar";
 import HomeIcon from "@repo/ui/icons/navbar/home-icon";
@@ -113,7 +114,7 @@ const APP_SIDEBAR_ITEMS: AppSidebarItem[] = [
   },
   {
     id: "campaign-groups",
-    label: "Campaign Groups",
+    label: "Team Groups",
     icon: <PartyIcon />,
     selectedIcon: <PartySolidIcon className="text-c-90" />,
     href: APP_URL.campaignGroups,
@@ -131,6 +132,7 @@ function AuthenticatedRoutes() {
   const [mounted, setMounted] = useState(false);
   const { userDetails, sitePreference: initialSitePreference } = Route.useRouteContext();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const reduxSitePreference = useAppSelector((state) => state.site);
 
   // Use Redux state if populated, fallback to route context sitePreference (server loaded)
@@ -151,6 +153,7 @@ function AuthenticatedRoutes() {
       console.error(e);
     }
     dispatch(updateAuthState({ user: null }));
+    queryClient.clear();
   };
 
   // This logic persists the sidebar's expanded/collapsed state to Redux (and subsequently cookies)

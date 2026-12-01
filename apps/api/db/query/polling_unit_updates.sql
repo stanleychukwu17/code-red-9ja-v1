@@ -52,8 +52,8 @@ SELECT id, issue_category_id, name, severity, sort_order
 FROM polling_unit_issue_options
 WHERE id = $1;
 
--- name: CreatePollingUnitIssue :exec
-INSERT INTO polling_unit_with_issues (
+-- name: CreatePollingUnitIssue :one
+INSERT INTO polling_unit_with_issues_main (
   update_id,
   role_type,
   election_group_id,
@@ -74,10 +74,23 @@ INSERT INTO polling_unit_with_issues (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, true,
   COALESCE(sqlc.narg(time_issue_started), NOW())
 )
-ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true DO NOTHING;
+ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true
+DO UPDATE SET update_id = polling_unit_with_issues_main.update_id
+RETURNING id;
+
+-- name: CreatePollingUnitIssueEach :exec
+INSERT INTO polling_unit_with_issues_each (
+  update_id,
+  main_issue_id,
+  issue_category_id,
+  issue_option_id
+) VALUES (
+  $1, $2, $3, $4
+)
+ON CONFLICT (update_id, issue_option_id) DO NOTHING;
 
 -- name: ResolvePollingUnitIssues :exec
-UPDATE polling_unit_with_issues
+UPDATE polling_unit_with_issues_main
 SET 
   is_active = false,
   time_issue_ended = COALESCE(sqlc.narg(time_issue_ended), NOW()),
@@ -95,7 +108,7 @@ SELECT
   pui.time_issue_started,
   pic.name as category_name,
   pio.name as issue_name
-FROM polling_unit_with_issues pui
+FROM polling_unit_with_issues_main pui
 JOIN polling_unit_issue_categories pic ON pui.issue_category_id = pic.id
 JOIN polling_unit_issue_options pio ON pui.issue_option_id = pio.id
 WHERE pui.polling_unit_id = $1 AND pui.is_active = true

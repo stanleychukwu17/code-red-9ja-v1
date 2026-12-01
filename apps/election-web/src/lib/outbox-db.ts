@@ -91,7 +91,16 @@ function openDB(): Promise<IDBDatabase> {
     };
 
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      // If browser already has a higher version than DB_VERSION, open at the existing version
+      if (request.error?.name === "VersionError") {
+        const fallbackRequest = indexedDB.open(DB_NAME);
+        fallbackRequest.onsuccess = () => resolve(fallbackRequest.result);
+        fallbackRequest.onerror = () => reject(fallbackRequest.error);
+        return;
+      }
+      reject(request.error);
+    };
   });
 }
 

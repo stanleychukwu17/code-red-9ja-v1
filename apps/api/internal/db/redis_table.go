@@ -160,6 +160,7 @@ const (
 
 	//--START-- for background worker & cron distributed locks
 	RedisCronLockINECGrabberSync           = "cron:lock:inec_grabber_sync"        // STRING: distributed lock to prevent duplicate concurrent INEC IReV result syncing
+	RedisINECGrabberElectionsList          = "inec_grabber:elections:"            // STRING: "inec_grabber:elections:<inecTypeID>:<stateID>" cached INEC elections list for 15 minutes
 	RedisCronLockMarketingDeductionsPrefix = "cron:lock:marketing_deductions:"    // STRING: "cron:lock:marketing_deductions:<YYYY-MM-DD>" daily marketing deductions lock
 	RedisLockElectoralUnitsSync            = "bodies:lock:electoral_units_sync"   // STRING: distributed lock to prevent duplicate electoral units sync (24h in prod, 30m in dev)
 	RedisElectoralUnitsSyncStatus          = "bodies:status:electoral_units_sync" // STRING: holds current/last sync status JSON
@@ -287,6 +288,7 @@ var AllRedisPrefixes = []string{
 	RedisWardSupervisorAssignment,
 	RedisPUResultSubmitted,
 	RedisCronLockINECGrabberSync,
+	RedisINECGrabberElectionsList,
 	RedisCronLockMarketingDeductionsPrefix,
 	RedisLockElectoralUnitsSync,
 	RedisElectoralUnitsSyncStatus,

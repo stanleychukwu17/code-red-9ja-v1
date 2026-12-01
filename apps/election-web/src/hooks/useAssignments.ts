@@ -19,7 +19,7 @@ export const useAssignments = (electionGroupId?: number | string) => {
 	// 1. Fetch authenticated user's election duty assignments (polling unit & supervisor) in a single request
 	const fetchMyAssignment = useServerFn(getMyPollingUnitAssignment);
 	const { data: assignmentsData, isLoading } = useQuery({
-		queryKey: ["myPollingUnitAssignment", targetElectionGroupId ?? "auto"],
+		queryKey: ["myPollingUnitAssignment", user?.id ?? "guest", targetElectionGroupId ?? "auto"],
 		queryFn: async () => {
 			const res = await fetchMyAssignment({
 				data: targetElectionGroupId
@@ -31,6 +31,7 @@ export const useAssignments = (electionGroupId?: number | string) => {
 			if (!res?.success || !res.data) return null;
 			return res.data;
 		},
+		enabled: Boolean(user?.id),
 		staleTime: Infinity,
 	});
 

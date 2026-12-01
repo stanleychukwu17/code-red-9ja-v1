@@ -9,7 +9,7 @@ import { useAssignments } from "#/hooks/useAssignments";
 import { getMyCampaignGroups } from "#/lib/server/campaign_groups";
 
 export const Route = createFileRoute("/_authenticated/campaign-groups/")({
-  head: () => getPageHeader({ title: "Campaign Groups" }),
+  head: () => getPageHeader({ title: "Team Groups" }),
   component: CampaignGroupsPage,
 });
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/campaign-groups/")({
 function CampaignGroupsLoadingState() {
   return (
     <div className="flex flex-col flex-1 pb-24 px-4 max-w-md w-full">
-      <PageHeader title="Campaign Groups" hideBackButton />
+      <PageHeader title="Team Groups" hideBackButton />
       <div className="flex flex-1 items-center justify-center py-24 text-sm text-c-50">
         Loading assignments...
       </div>
@@ -29,7 +29,7 @@ function CampaignGroupsLoadingState() {
 function NoActiveAssignmentState() {
   return (
     <div className="flex flex-col flex-1 pb-24 px-4 max-w-md w-full">
-      <PageHeader title="Campaign Groups" hideBackButton />
+      <PageHeader title="Team Groups" hideBackButton />
       <div className="flex flex-col flex-1 items-center justify-center py-14 text-center">
         <p className="text-base font-medium text-c-80">
           You do not have an active assignment
@@ -81,16 +81,16 @@ function CampaignGroupsPage() {
 
   return (
     <div className="flex flex-col flex-1 pb-24 px-4 max-w-md">
-      <PageHeader title="Campaign Groups" hideBackButton />
+      <PageHeader title="Team Groups" hideBackButton />
 
       {/* Campaign groups list */}
       {campaignGroups.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-14 text-center">
           <p className="text-base font-medium text-c-80">
-            No campaign groups found
+            No team groups found
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            No campaign groups are associated with your active assignment yet.
+            No team groups are associated with your active assignment yet.
           </p>
         </div>
       ) : (

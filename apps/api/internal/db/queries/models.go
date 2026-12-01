@@ -1052,9 +1052,18 @@ type PollingUnitUpdateMedium struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
-type PollingUnitWithIssue struct {
+type PollingUnitWithIssuesEach struct {
+	ID              int64              `json:"id"`
+	UpdateID        int64              `json:"update_id"`
+	MainIssueID     int64              `json:"main_issue_id"`
+	IssueCategoryID int16              `json:"issue_category_id"`
+	IssueOptionID   int16              `json:"issue_option_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+type PollingUnitWithIssuesMain struct {
 	ID                          int64              `json:"id"`
-	UpdateID                    pgtype.Int8        `json:"update_id"`
+	UpdateID                    int64              `json:"update_id"`
 	RoleType                    string             `json:"role_type"`
 	ElectionGroupID             int32              `json:"election_group_id"`
 	PartyID                     pgtype.Int2        `json:"party_id"`

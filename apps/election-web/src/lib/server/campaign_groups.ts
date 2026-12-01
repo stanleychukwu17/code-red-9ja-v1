@@ -45,7 +45,7 @@ export const getMyCampaignGroups = createServerFn({ method: "GET" })
       return {
         success: false,
         message:
-          "Failed to fetch campaign groups: " + (error as Error).message,
+          "Failed to fetch team groups: " + (error as Error).message,
       };
     }
   });

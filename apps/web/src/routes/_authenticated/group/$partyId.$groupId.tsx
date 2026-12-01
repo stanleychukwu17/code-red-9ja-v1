@@ -15,7 +15,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/group/$partyId/$groupId")({
   head: () => getPageHeader({
-    title: "Campaign Group",
+    title: "Team Group",
   }),
   component: CampaignGroupLayoutComponent,
 });
@@ -61,8 +61,8 @@ function CampaignGroupLayoutComponent() {
   if (!group) {
     return (
       <ErrorComponent
-        title="Campaign Group Not Found"
-        message="The requested campaign group could not be found or does not exist."
+        title="Team Group Not Found"
+        message="The requested team group could not be found or does not exist."
         partyId={partyId}
         partyName={activeParty?.short_name}
       />
@@ -74,7 +74,7 @@ function CampaignGroupLayoutComponent() {
     return (
       <ErrorComponent
         title="Party Mismatch Error"
-        message="This campaign group does not belong to the selected political party."
+        message="This team group does not belong to the selected political party."
         partyId={partyId}
         partyName={activeParty?.short_name}
       />
@@ -116,7 +116,7 @@ type ErrorComponentProps = {
 
 const ErrorComponent = ({
   title = "Party Mismatch Error",
-  message = "This campaign group does not belong to the selected political party.",
+  message = "This team group does not belong to the selected political party.",
   partyId,
   partyName,
 }: ErrorComponentProps) => {

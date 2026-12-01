@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { Button } from "@repo/ui/components/button";
 import { FormInput, PasswordInput } from "@repo/ui/components/input";
@@ -79,6 +79,7 @@ function LoginComponent() {
   const navigate = useNavigate();
   const { redirect: returnTo } = Route.useSearch();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Geo-location context from visitor session
@@ -99,7 +100,8 @@ function LoginComponent() {
     mutationFn: loginUser,
     onSuccess: async (response) => {
       if (response.success) {
-        // Cache user info in Redux and restore the intended destination.
+        // Clear any prior guest/account cache, store user info in Redux, and restore the intended destination.
+        queryClient.clear();
         dispatch(updateAuthState({ user: response.data?.user }));
         await navigate({ href: returnTo || APP_URL.home, replace: true });
       } else {

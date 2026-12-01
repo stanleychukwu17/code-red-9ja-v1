@@ -170,12 +170,12 @@ export function CampaignGroupHierarchyFilter({ activeParty, group }: CampaignGro
           to: APP_URL.group(activeParty.id, res.data.group_id, "home"),
         });
       } else {
-        toast.error(res?.message || "Campaign group not found for this territory");
+        toast.error(res?.message || "Team group not found for this territory");
       }
     },
 
     onError: (err: any) => {
-      toast.error(err?.message || "Failed to switch campaign group");
+      toast.error(err?.message || "Failed to switch team group");
     },
   });
 

@@ -116,7 +116,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	redisTaskProcessor.cron.AddFunc("5 0 * * *", redisTaskProcessor.ProcessDailyMarketingCampaignDeductions)
 
 	// INEC Result Grabber sync cron job (runs every 15 minutes)
-	redisTaskProcessor.cron.AddFunc("*/15 * * * *", redisTaskProcessor.ProcessINECResultGrabberSync)
+	// redisTaskProcessor.cron.AddFunc("*/15 * * * *", redisTaskProcessor.ProcessINECResultGrabberSync)
 
 	// Start the cron scheduler in its own background Goroutine to evaluate scheduled triggers
 	redisTaskProcessor.cron.Start()
