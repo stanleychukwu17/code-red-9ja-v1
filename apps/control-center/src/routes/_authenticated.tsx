@@ -132,11 +132,11 @@ function ControlCenterShell() {
       href: APP_URL.controlCenter.resultsUploaded(partyShortName),
     },
     {
-      id: "figures-from-field",
-      label: "Figures from Field",
+      id: "result-figures",
+      label: "Result Figures",
       icon: <BarChart3 className="size-5" />,
       selectedIcon: <BarChart3 className="size-5 text-primary" />,
-      href: APP_URL.controlCenter.figuresFromField(partyShortName),
+      href: APP_URL.controlCenter.resultFigures(partyShortName),
     },
     {
       id: "field-health-check",
@@ -205,7 +205,7 @@ function ControlCenterShell() {
 
       <div className="flex flex-col flex-1 w-full min-w-0 min-h-screen">
         {/* Top Situation Room Operational Command Bar */}
-        <header className="sticky top-0 z-30 min-h-14 py-2 bg-sidebar-softer/30 px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-21 py-2 bg-sidebar-softer/30 px-6 flex items-center justify-between gap-4">
           {/* Left: Active Party Pill & Route-specific Filter */}
           <div className="flex items-end gap-3 shrink-0">
             <ActivePartyPill

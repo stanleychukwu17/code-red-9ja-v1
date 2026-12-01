@@ -125,7 +125,7 @@ export function GeneralCommand<T>({
                 onSelect={() => onSelectAll?.()}
                 className="flex items-center gap-2 py-2 px-3 cursor-pointer"
               >
-                <div className="leading-5 font-[450] font-normal flex-1 min-w-0">
+                <div className="text-xs leading-5 font-[450] font-normal flex-1 min-w-0">
                   {typeof showAll === "string" ? showAll : "All"}
                 </div>
                 <Check

@@ -40,7 +40,7 @@ export const APP_URL = {
     warRoom: (party: string) => `/${party}/war-room`,
     resultsUploaded: (party: string) => `/${party}/results-uploaded`,
     liveFieldUpdates: (party: string) => `/${party}/live-field-updates`,
-    figuresFromField: (party: string) => `/${party}/figures-from-field`,
+    resultFigures: (party: string) => `/${party}/result-figures`,
     fieldHealthCheck: (party: string) => `/${party}/field-health-check`,
   },
 

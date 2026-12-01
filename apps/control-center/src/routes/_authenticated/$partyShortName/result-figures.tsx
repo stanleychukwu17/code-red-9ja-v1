@@ -1,5 +1,5 @@
 /**
- * @file Figures from Field View
+ * @file Result Figures View
  * @description Aggregated vote counts and field tallies submitted by party agents.
  */
 
@@ -8,17 +8,17 @@ import { getPageHeader } from "#/lib/shared/meta";
 import { useUserParty } from "#/hooks/useUserParty";
 import { BarChart3 } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/$partyShortName/figures-from-field")({
+export const Route = createFileRoute("/_authenticated/$partyShortName/result-figures")({
   head: () =>
     getPageHeader({
-      title: "Figures from Field | Free9ja Control Center",
+      title: "Result Figures | Free9ja Control Center",
     }),
-  component: FiguresFromFieldPage,
+  component: ResultFiguresPage,
 });
 
-function FiguresFromFieldPage() {
+function ResultFiguresPage() {
   const { partyShortName } = useParams({
-    from: "/_authenticated/$partyShortName/figures-from-field",
+    from: "/_authenticated/$partyShortName/result-figures",
   });
   const { party } = useUserParty();
   const displayParty = party?.short_name || partyShortName.toUpperCase();
@@ -31,7 +31,7 @@ function FiguresFromFieldPage() {
             <BarChart3 className="size-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-foreground">Figures from Field</h1>
+            <h1 className="text-xl font-bold text-foreground">Result Figures</h1>
             <p className="text-sm text-muted-foreground">
               {displayParty} &bull; Vote tallies and collation figures reported from the field.
             </p>
