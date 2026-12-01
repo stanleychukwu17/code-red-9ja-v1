@@ -9,10 +9,10 @@ import { LoadingSelect } from "./loading-select";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import ArrowDownIcon from "../../icons/arrow-down-icon";
 
-export interface SenatorialDistrict {
+export type SenatorialDistrict = {
   id: number;
   name: string;
-}
+};
 
 interface SenatorialDistrictsResponse {
   success: boolean;

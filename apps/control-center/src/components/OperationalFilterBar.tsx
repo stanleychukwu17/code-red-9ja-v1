@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
@@ -15,15 +15,17 @@ import {
   getStates,
 } from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
-import { getElectionGroupElections } from "#/lib/server/election_groups";
+import { getContestedOffices } from "#/lib/server/offices";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
-import { useElection } from "#/hooks/useElection";
 
-const PILL_TRIGGER_CLASS =
+export const FILTER_TRIGGER_CLASS =
   "h-8.5 w-full min-w-35 max-w-48 truncate rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal pl-3 pr-8 shadow-none appearance-none outline-none cursor-pointer disabled:opacity-50";
 
-const LABEL_CLASS =
+export const FILTER_LABEL_CLASS =
   "text-[11px] ml-1.5 sm:text-xs font-semibold text-foreground/80 block";
+
+const PILL_TRIGGER_CLASS = FILTER_TRIGGER_CLASS;
+const LABEL_CLASS = FILTER_LABEL_CLASS;
 
 export type FilterSelectOption = {
   value: string;
@@ -72,42 +74,20 @@ export function FilterSelect({ label, value, onValueChange, placeholder, options
  */
 export function OperationalFilterBar() {
   const { electionGroups, selectedGroup, setElectionGroup } = useElectionGroup();
-  const { selectedElection, setElection } = useElection();
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
     : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
 
-  // Fetch all elections belonging to the active election group (Redis-cached on backend)
-  const { data: electionsData } = useQuery({
-    queryKey: ["operational-filter-elections", selectedGroupId],
-    queryFn: () => getElectionGroupElections({ data: selectedGroupId }),
-    enabled: Boolean(selectedGroupId),
+  // Fetch contested offices directly from backend
+  const { data: officesData } = useQuery({
+    queryKey: ["operational-filter-offices"],
+    queryFn: () => getContestedOffices({ data: { limit: 50 } }),
     staleTime: Infinity,
   });
 
-  const elections: any[] = (electionsData as any)?.data?.elections || [];
-
-  // Deduplicate distinct offices present in the active election group
-  const offices = useMemo(() => {
-    const map = new Map<string, { id: string; name: string }>();
-    for (const e of elections) {
-      if (e.office_id == null) continue;
-      const key = String(e.office_id);
-      if (!map.has(key)) {
-        map.set(key, {
-          id: key,
-          name: e.office_name || e.title || e.name || `Office #${key}`,
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [elections]);
-
-  const selectedOfficeId =
-    selectedElection?.office_id &&
-      offices.some((o) => o.id === String(selectedElection.office_id))
-      ? String(selectedElection.office_id)
-      : offices[0]?.id ?? "";
+  const offices: { id: number; name: string }[] = (officesData as any)?.data?.offices || [];
+  const [officeId, setOfficeId] = useState<string>("");
+  const selectedOfficeId = officeId || (offices[0]?.id ? String(offices[0].id) : "");
 
   const [stateId, setStateId] = useState<number | undefined>();
   const [selectorType, setSelectorType] = useState<string | undefined>();
@@ -127,7 +107,6 @@ export function OperationalFilterBar() {
         onValueChange={(val) => {
           const found = electionGroups.find((g) => String(g.id) === val) ?? null;
           setElectionGroup(found);
-          setElection(null);
         }}
         placeholder="Select election group"
         options={electionGroups.map((g) => ({
@@ -140,13 +119,10 @@ export function OperationalFilterBar() {
       <FilterSelect
         label="Select office"
         value={selectedOfficeId}
-        onValueChange={(val) => {
-          const found = elections.find((e) => String(e.office_id) === val) ?? null;
-          setElection(found);
-        }}
+        onValueChange={setOfficeId}
         placeholder="Select office"
         options={offices.map((o) => ({
-          value: o.id,
+          value: String(o.id),
           label: o.name,
         }))}
       />

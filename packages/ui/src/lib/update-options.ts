@@ -38,6 +38,7 @@ export type IssueCategory = {
 export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   {
     id: 1,
+    forWho: "agent",
     name: "Just Arrived",
     slug: "just_arrived",
     description: "Agent has physically reached the polling unit location",
@@ -47,6 +48,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 2,
+    forWho: "agent",
     name: "Not Started",
     slug: "not_started",
     description: "Polling unit setup in progress or awaiting materials",
@@ -63,6 +65,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 3,
+    forWho: "agent",
     name: "Active",
     slug: "active",
     description: "Accreditation and voting actively taking place",
@@ -79,6 +82,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 4,
+    forWho: "agent",
     name: "Suspended",
     slug: "suspended",
     description: "Voting paused temporarily due to weather, device, or crowd issues",
@@ -94,6 +98,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 5,
+    forWho: "agent",
     name: "Disrupted",
     slug: "disrupted",
     description: "Critical incident, violence, or security interruption",
@@ -109,6 +114,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 6,
+    forWho: "agent",
     name: "Concluded",
     slug: "concluded",
     description: "Queue officially closed; voting finished for all voters",
@@ -123,6 +129,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 7,
+    forWho: "agent",
     name: "Counting & Sorting",
     slug: "counting_sorting",
     description: "Ballot boxes opened; sorting and public counting underway",
@@ -138,6 +145,7 @@ export const STATIC_STATUS_CATEGORIES: StatusCategory[] = [
   },
   {
     id: 8,
+    forWho: "agent",
     name: "Results Declared",
     slug: "results_declared",
     description: "Official EC8A result announced, signed, and pasted",

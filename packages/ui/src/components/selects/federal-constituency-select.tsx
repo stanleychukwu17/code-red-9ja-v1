@@ -9,10 +9,10 @@ import { LoadingSelect } from "./loading-select";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import ArrowDownIcon from "../../icons/arrow-down-icon";
 
-export interface FederalConstituency {
+export type FederalConstituency = {
   id: number;
   name: string;
-}
+};
 
 interface FederalConstituenciesResponse {
   success: boolean;

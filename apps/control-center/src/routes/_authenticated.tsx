@@ -17,7 +17,6 @@ import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
 import { Layers, AlertTriangle, Activity, Tv, FileCheck, Radio, BarChart3, HeartPulse } from "lucide-react";
 import { OperationalFilterBar } from "#/components/OperationalFilterBar";
 import { HeaderRouteFilters } from "#/components/HeaderRouteFilters";
-import { HeaderRightRouteFilters } from "#/components/HeaderRightRouteFilters";
 import { ActivePartyPill } from "#/components/ActivePartyPill";
 
 import { APP_URL } from "#/lib/config";
@@ -205,26 +204,25 @@ function ControlCenterShell() {
 
       <div className="flex flex-col flex-1 w-full min-w-0 min-h-screen">
         {/* Top Situation Room Operational Command Bar */}
-        <header className="sticky top-0 z-30 h-21 py-2 bg-sidebar-softer/30 px-6 flex items-center justify-between gap-4">
-          {/* Left: Active Party Pill & Route-specific Filter */}
-          <div className="flex items-end gap-3 shrink-0">
-            <ActivePartyPill
-              party={party}
-              partyShortName={partyShortName}
-              isAdminOrSuperAdmin={isAdminOrSuperAdmin}
-            />
+        <div className="sticky top-0 z-30 w-full overflow-x-auto bg-sidebar-softer/30">
+          <header className="h-21 py-2 min-w-570 px-6 flex items-center justify-between gap-4">
+            {/* Left: Active Party Pill & Global Operational Filters */}
+            <div className="flex items-end gap-3 shrink-0">
+              <ActivePartyPill
+                party={party}
+                partyShortName={partyShortName}
+                isAdminOrSuperAdmin={isAdminOrSuperAdmin}
+              />
 
-            <HeaderRouteFilters />
-          </div>
+              <OperationalFilterBar />
+            </div>
 
-          {/* Center: Operational Filters */}
-          <OperationalFilterBar />
-
-          {/* Right: Route-specific Filters */}
-          <div className="flex items-center gap-2">
-            <HeaderRightRouteFilters />
-          </div>
-        </header>
+            {/* Right: Route-specific Filters */}
+            <div className="flex items-end gap-3 shrink-0">
+              <HeaderRouteFilters />
+            </div>
+          </header>
+        </div>
 
         {/* Main Content Area */}
         <main className="flex-1 w-full p-4 md:p-6 max-w-7xl mx-auto">

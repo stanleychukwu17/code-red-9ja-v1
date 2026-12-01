@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { STATIC_STATUS_CATEGORIES, type StatusCategory } from "#/lib/constants/update-options";
+import { STATIC_STATUS_CATEGORIES, type StatusCategory } from "@repo/ui/lib/update-options";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { Check, ChevronDown } from "lucide-react";
 
