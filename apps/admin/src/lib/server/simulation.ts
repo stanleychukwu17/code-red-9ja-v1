@@ -2,40 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { API_URL } from "../config";
 import { apiFetchJson } from "./fetch";
 
-export type StateAssignmentCount = {
-  state_id: number;
-  state_name: string;
-  zone_slug: string;
-  polling_agents: number;
-  capped_polling_agents: number;
-  ward_supervisors: number;
-  lga_supervisors: number;
-  state_supervisors: number;
-};
-
-export type ResolvedMediaFolderSummary = {
-  folder_id: number;
-  r2_prefix: string;
-  scenario_slug: string;
-  zone_slug: string;
-  media_type: string;
-  asset_count: number;
-};
-
-export type UpdatesPreviewResponse = {
-  election_group_id: number;
-  assigned_polling_agents: number;
-  capped_polling_agents: number;
-  ward_supervisors: number;
-  lga_supervisors: number;
-  state_supervisors: number;
-  existing_updates_count: number;
-  existing_issues_count: number;
-  total_media_assets: number;
-  by_state: StateAssignmentCount[];
-  media_folders: ResolvedMediaFolderSummary[];
-};
-
 export type RunUpdatesWaveResponse = {
   wave: string;
   target_agents: number;
@@ -52,31 +18,6 @@ export type ResetUpdatesResponse = {
   deleted_updates: number;
   duration_ms: number;
 };
-
-export const previewUpdatesSimulation = createServerFn({ method: "POST" })
-  .inputValidator(
-    (data: {
-      election_group_id: number;
-      party_id: number;
-      state_ids?: number[];
-      max_per_state?: number;
-      media_root_prefix?: string;
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    try {
-      return await apiFetchJson<{ success: boolean; data?: UpdatesPreviewResponse; message?: string }>(API_URL.simulation.previewUpdates, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-    } catch (error: any) {
-      return {
-        success: false,
-        message: error?.message || "Failed to preview simulation scope",
-      };
-    }
-  });
 
 export const runUpdatesSimulation = createServerFn({ method: "POST" })
   .inputValidator(

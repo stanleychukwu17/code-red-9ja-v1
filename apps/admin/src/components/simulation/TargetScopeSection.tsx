@@ -1,23 +1,12 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   useElectionGroups,
   useNigeriaStates,
   useParties,
 } from "#/hooks";
-import {
-  seedApprovedPartyAgents,
-  type UpdatesPreviewResponse,
-} from "#/lib/server/simulation";
-import {
-  Activity,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  FolderOpen,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { seedApprovedPartyAgents } from "#/lib/server/simulation";
+import { UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 // 2 states from each of Nigeria's 6 geopolitical zones (12 states total)
@@ -39,20 +28,14 @@ type TargetScopeSectionProps = {
   setSelectedStateIds: Dispatch<SetStateAction<number[]>>;
   maxPerState: number;
   setMaxPerState: (val: number) => void;
-  mediaRootPrefix: string;
-  setMediaRootPrefix: (val: string) => void;
   includeAgents: boolean;
   setIncludeAgents: (val: boolean) => void;
   includeSupervisors: boolean;
   setIncludeSupervisors: (val: boolean) => void;
-  preview: UpdatesPreviewResponse | undefined;
-  totalSupervisors: number;
-  hasNoTargets: boolean;
 };
 
 /**
- * Simulation target scope configuration (election group, party, states, roles,
- * media prefix) and live DB coverage preview strip.
+ * Simulation target scope configuration (election group, party, states, roles).
  */
 export function TargetScopeSection({
   electionGroupId,
@@ -63,20 +46,11 @@ export function TargetScopeSection({
   setSelectedStateIds,
   maxPerState,
   setMaxPerState,
-  mediaRootPrefix,
-  setMediaRootPrefix,
   includeAgents,
   setIncludeAgents,
   includeSupervisors,
   setIncludeSupervisors,
-  preview,
-  totalSupervisors,
-  hasNoTargets,
 }: TargetScopeSectionProps) {
-  const queryClient = useQueryClient();
-
-  // Toggle visibility of the resolved R2 media folders list
-  const [showFolders, setShowFolders] = useState<boolean>(false);
   // When true, skip PUs (and wards/LGAs) that already have agents/supervisors for the selected party
   const [onlyUnassignedPUs, setOnlyUnassignedPUs] = useState<boolean>(false);
 
@@ -101,7 +75,6 @@ export function TargetScopeSection({
       toast.success(
         `Seeded ${data.agents_assigned.toLocaleString()} PU agents & ${data.supervisors_assigned.toLocaleString()} supervisors across ${data.state_ids.length} state(s)`,
       );
-      queryClient.invalidateQueries({ queryKey: ["simulation", "preview"] });
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to seed approved agents");
@@ -151,7 +124,8 @@ export function TargetScopeSection({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Scope Controls: Election Group, Party, Max PUs/State */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Election Group selector (0 = none selected) */}
         <div>
           <label className="block text-[13px] font-medium text-c-80 mb-1.5">
@@ -190,6 +164,7 @@ export function TargetScopeSection({
           </select>
         </div>
 
+        {/* Max PUs per State cap (0 = uncapped) */}
         <div>
           <label className="block text-[13px] font-medium text-c-80 mb-1.5">
             Max PUs per State (0 = All)
@@ -201,19 +176,6 @@ export function TargetScopeSection({
             onChange={(e) =>
               setMaxPerState(Math.max(0, Number(e.target.value) || 0))
             }
-            className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-            Media Root Folder Prefix
-          </label>
-          <input
-            type="text"
-            value={mediaRootPrefix}
-            onChange={(e) => setMediaRootPrefix(e.target.value)}
-            placeholder="demo"
             className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
           />
         </div>
@@ -247,11 +209,7 @@ export function TargetScopeSection({
           <span className="text-[13px] font-medium text-c-80">
             States Filter{" "}
             <span className="text-c-50 font-normal">
-              (
-              {selectedStateIds.length === 0
-                ? "All 36 States + FCT"
-                : `${selectedStateIds.length} selected`}
-              )
+              ({selectedStateIds.length === 0 ? "All 36 States + FCT" : `${selectedStateIds.length} selected`})
             </span>
           </span>
           <div className="flex flex-wrap gap-2">
@@ -339,126 +297,6 @@ export function TargetScopeSection({
           </button>
         </div>
       </div>
-
-      {/* Live DB Stats Strip */}
-      {preview && (
-        <div className="space-y-3 pt-2">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-              <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                <Users className="size-3.5" />
-                <span>Assigned PU Agents</span>
-              </div>
-              <div className="text-[18px] font-bold text-c-100 mt-1">
-                {preview.capped_polling_agents.toLocaleString()}
-                {preview.capped_polling_agents !==
-                  preview.assigned_polling_agents && (
-                    <span className="text-[12px] font-normal text-c-50 ml-1">
-                      / {preview.assigned_polling_agents.toLocaleString()}
-                    </span>
-                  )}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-              <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                <Users className="size-3.5" />
-                <span>Assigned Supervisors</span>
-              </div>
-              <div className="text-[18px] font-bold text-c-100 mt-1">
-                {totalSupervisors.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-c-50">
-                W:{preview.ward_supervisors} · L:{preview.lga_supervisors} ·
-                S:{preview.state_supervisors}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-              <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                <Activity className="size-3.5" />
-                <span>Existing Updates / Issues</span>
-              </div>
-              <div className="text-[18px] font-bold text-c-100 mt-1">
-                {preview.existing_updates_count.toLocaleString()}
-                <span className="text-[12px] font-normal text-c-50 ml-1">
-                  / {preview.existing_issues_count.toLocaleString()} issues
-                </span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-              <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                <FolderOpen className="size-3.5" />
-                <span>Synced Media Assets</span>
-              </div>
-              <div className="text-[18px] font-bold text-c-100 mt-1">
-                {preview.total_media_assets.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-c-50">
-                {preview.media_folders?.length ?? 0} folders resolved
-              </div>
-            </div>
-          </div>
-
-          {hasNoTargets && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
-              <AlertTriangle className="size-4 shrink-0" />
-              <span>
-                No assigned polling unit agents or supervisors found in the
-                database for this election group / party / state filter.
-              </span>
-            </div>
-          )}
-
-          {(preview.media_folders?.length ?? 0) > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowFolders((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-c-70 hover:text-c-100 cursor-pointer"
-              >
-                {showFolders ? (
-                  <ChevronUp className="size-3.5" />
-                ) : (
-                  <ChevronDown className="size-3.5" />
-                )}
-                <span>
-                  {showFolders ? "Hide" : "Show"} resolved folder IDs (
-                  {preview.media_folders.length})
-                </span>
-              </button>
-              {showFolders && (
-                <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-c-15 divide-y divide-c-15 text-[12px]">
-                  {preview.media_folders.map((f) => (
-                    <div
-                      key={f.folder_id}
-                      className="flex items-center justify-between px-3 py-1.5 bg-white"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <span className="font-mono text-c-50">
-                          #{f.folder_id}
-                        </span>
-                        <span className="font-medium text-c-90 truncate">
-                          {f.r2_prefix}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="rounded bg-c-10 px-1.5 py-0.5 text-[11px] text-c-80">
-                          {f.scenario_slug} / {f.zone_slug} / {f.media_type}
-                        </span>
-                        <span className="font-semibold text-c-90">
-                          {f.asset_count}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

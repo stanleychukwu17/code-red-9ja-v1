@@ -53,8 +53,6 @@ type Querier interface {
 	CountMediaAssetsByFolder(ctx context.Context, arg CountMediaAssetsByFolderParams) (int64, error)
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountPollingUnitAssignments(ctx context.Context, arg CountPollingUnitAssignmentsParams) (int32, error)
-	CountSimulationExistingIssues(ctx context.Context, arg CountSimulationExistingIssuesParams) (int32, error)
-	CountSimulationExistingUpdates(ctx context.Context, arg CountSimulationExistingUpdatesParams) (int32, error)
 	CountSimulationLgaSupervisorsByState(ctx context.Context, arg CountSimulationLgaSupervisorsByStateParams) ([]CountSimulationLgaSupervisorsByStateRow, error)
 	CountSimulationPollingUnitAssignmentsByState(ctx context.Context, arg CountSimulationPollingUnitAssignmentsByStateParams) ([]CountSimulationPollingUnitAssignmentsByStateRow, error)
 	CountSimulationStateSupervisorsByState(ctx context.Context, arg CountSimulationStateSupervisorsByStateParams) ([]CountSimulationStateSupervisorsByStateRow, error)

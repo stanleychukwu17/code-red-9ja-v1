@@ -433,7 +433,6 @@ export const API_URL = {
     syncR2: `${api}/admin/assets/sync`,
   },
   simulation: {
-    previewUpdates: `${api}/admin/simulation/updates/preview`,
     runUpdates: `${api}/admin/simulation/updates/run`,
     resetUpdates: `${api}/admin/simulation/updates/reset`,
   },

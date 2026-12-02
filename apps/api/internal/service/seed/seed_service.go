@@ -2636,7 +2636,118 @@ func (s *SeedService) seedApprovedAssignments(
 	}
 	_ = s.rdb.Del(ctx, keysToDelete...).Err()
 
+	// Enqueue background tasks to enroll each agent/supervisor in their territorial campaign/team group
+	for i, userID := range userIDs {
+		geo := geoTargets[i%len(geoTargets)]
+		var lgaID, wardID, puID int32
+		if geo.lgaID != nil {
+			lgaID = *geo.lgaID
+		}
+		if geo.wardID != nil {
+			wardID = *geo.wardID
+		}
+		if geo.pollingUnitID != nil {
+			puID = *geo.pollingUnitID
+		}
+
+		_ = s.taskDistributor.DistributeTaskEnrollAgentInCampaignGroup(ctx, &worker.EnrollAgentInCampaignGroupPayload{
+			PartyID:         partyID,
+			ElectionGroupID: electionGroupID,
+			UserID:          userID,
+			Role:            role,
+			StateID:         geo.stateID,
+			LgaID:           lgaID,
+			WardID:          wardID,
+			PollingUnitID:   puID,
+		})
+	}
+
 	return assigned, nil
+}
+
+type supervisorSeedBatch struct {
+	role    string
+	targets []seedGeoTarget
+	count   int
+}
+
+// buildCappedSupervisorBatches derives distinct ward/LGA targets from the seeded PUs
+// and caps supervisors at 1 per ward, 1 per LGA, and `stateLimit` per state.
+func (s *SeedService) buildCappedSupervisorBatches(
+	ctx context.Context,
+	electionGroupID int32,
+	partyID int16,
+	stateID int16,
+	puTargets []seedGeoTarget,
+	stateLimit int,
+) []supervisorSeedBatch {
+	seenWards := make(map[int32]struct{})
+	seenLGAs := make(map[int32]struct{})
+	var wardTargets []seedGeoTarget
+	var lgaTargets []seedGeoTarget
+
+	// Mark wards that already have a supervisor so we don't add duplicates
+	if wRows, wErr := s.pool.Query(ctx, `SELECT ward_id FROM ward_election_supervisors WHERE election_group_id = $1 AND party_id = $2 AND state_id = $3`, electionGroupID, partyID, stateID); wErr == nil {
+		for wRows.Next() {
+			var wid int32
+			if wRows.Scan(&wid) == nil {
+				seenWards[wid] = struct{}{}
+			}
+		}
+		wRows.Close()
+	}
+
+	// Mark LGAs that already have a supervisor so we don't add duplicates
+	if lRows, lErr := s.pool.Query(ctx, `SELECT lga_id FROM lga_election_supervisors WHERE election_group_id = $1 AND party_id = $2 AND state_id = $3`, electionGroupID, partyID, stateID); lErr == nil {
+		for lRows.Next() {
+			var lid int32
+			if lRows.Scan(&lid) == nil {
+				seenLGAs[lid] = struct{}{}
+			}
+		}
+		lRows.Close()
+	}
+
+	// Only add enough state supervisors to reach `stateLimit` (e.g. 2 per state)
+	stateSupNeeded := stateLimit
+	var existingStateSups int
+	if s.pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM state_election_supervisors WHERE election_group_id = $1 AND party_id = $2 AND state_id = $3`, electionGroupID, partyID, stateID).Scan(&existingStateSups) == nil {
+		if existingStateSups >= stateLimit {
+			stateSupNeeded = 0
+		} else {
+			stateSupNeeded = stateLimit - existingStateSups
+		}
+	}
+
+	// Pick up each new ward and LGA from the seeded polling units (skipping ones we already marked above)
+	for _, pu := range puTargets {
+		if pu.wardID != nil {
+			if _, ok := seenWards[*pu.wardID]; !ok {
+				seenWards[*pu.wardID] = struct{}{}
+				wardTargets = append(wardTargets, seedGeoTarget{
+					stateID: stateID,
+					lgaID:   pu.lgaID,
+					wardID:  pu.wardID,
+				})
+			}
+		}
+
+		if pu.lgaID != nil {
+			if _, ok := seenLGAs[*pu.lgaID]; !ok {
+				seenLGAs[*pu.lgaID] = struct{}{}
+				lgaTargets = append(lgaTargets, seedGeoTarget{
+					stateID: stateID,
+					lgaID:   pu.lgaID,
+				})
+			}
+		}
+	}
+
+	return []supervisorSeedBatch{
+		{constants.RoleWardElectionSupervisor, wardTargets, len(wardTargets)},
+		{constants.RoleLgaElectionSupervisor, lgaTargets, len(lgaTargets)},
+		{constants.RoleStateElectionSupervisor, []seedGeoTarget{{stateID: stateID}}, stateSupNeeded},
+	}
 }
 
 // SeedApprovedPartyAgents directly seeds approved polling unit agents plus matching ward & LGA supervisors
@@ -2658,7 +2769,7 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 
 	// Seed polling unit agents and matching supervisors state-by-state
 	for _, stateID := range req.StateIDs {
-		puCtx, err := s.preparePartyAgentSeedContext(ctx, req.PartyID, stateID, req.Count, req.ElectionGroupID)
+		puCtx, err := s.preparePartyAgentSeedContext(ctx, req.PartyID, stateID, req.Count, req.ElectionGroupID, req.OnlyUnassignedPUs)
 		if err != nil {
 			return SeedApprovedPartyAgentsResponse{}, err
 		}
@@ -2669,46 +2780,8 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 		totalTarget += puCtx.count
 		totalAgents += assigned
 
-		// Derive distinct wards and LGAs from the seeded polling units
-		seenWards := make(map[int32]struct{})
-		seenLGAs := make(map[int32]struct{})
-		var wardTargets []seedGeoTarget
-		var lgaTargets []seedGeoTarget
-
-		for _, pu := range puCtx.geoTargets {
-			if pu.wardID != nil {
-				if _, ok := seenWards[*pu.wardID]; !ok {
-					seenWards[*pu.wardID] = struct{}{}
-					wardTargets = append(wardTargets, seedGeoTarget{
-						stateID: stateID,
-						lgaID:   pu.lgaID,
-						wardID:  pu.wardID,
-					})
-				}
-			}
-			if pu.lgaID != nil {
-				if _, ok := seenLGAs[*pu.lgaID]; !ok {
-					seenLGAs[*pu.lgaID] = struct{}{}
-					lgaTargets = append(lgaTargets, seedGeoTarget{
-						stateID: stateID,
-						lgaID:   pu.lgaID,
-					})
-				}
-			}
-		}
-
-		// Seed 1 supervisor per ward, 1 per LGA, and 2 for the state
-		supervisorBatches := []struct {
-			role    string
-			targets []seedGeoTarget
-			count   int
-		}{
-			{constants.RoleWardElectionSupervisor, wardTargets, len(wardTargets)},
-			{constants.RoleLgaElectionSupervisor, lgaTargets, len(lgaTargets)},
-			{constants.RoleStateElectionSupervisor, []seedGeoTarget{{stateID: stateID}}, stateSupervisorsPerState},
-		}
-
-		for _, sb := range supervisorBatches {
+		// Build supervisor batches capped at 1 per ward, 1 per LGA, and 2 per state
+		for _, sb := range s.buildCappedSupervisorBatches(ctx, req.ElectionGroupID, req.PartyID, stateID, puCtx.geoTargets, stateSupervisorsPerState) {
 			if sb.count == 0 || len(sb.targets) == 0 {
 				continue
 			}

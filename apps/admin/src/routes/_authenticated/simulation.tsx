@@ -1,13 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { TargetScopeSection, TWO_PER_ZONE_STATE_IDS } from "#/components/simulation/TargetScopeSection";
-import { previewUpdatesSimulation, resetUpdatesSimulation, runUpdatesSimulation, type RunUpdatesWaveResponse } from "#/lib/server/simulation";
-import { Play, RefreshCw, Square, Trash2 } from "lucide-react";
+import { resetUpdatesSimulation, runUpdatesSimulation, type RunUpdatesWaveResponse } from "#/lib/server/simulation";
+import { Play, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useDebounceValue } from "usehooks-ts";
 
 export const Route = createFileRoute("/_authenticated/simulation")({
   head: () => getPageHeader({ title: "Election Simulation" }),
@@ -61,7 +60,6 @@ function SimulationPage() {
     TWO_PER_ZONE_STATE_IDS,
   );
   const [maxPerState, setMaxPerState] = useState<number>(250);
-  const [mediaRootPrefix, setMediaRootPrefix] = useState<string>("demo");
   const [includeAgents, setIncludeAgents] = useState<boolean>(true);
   const [includeSupervisors, setIncludeSupervisors] = useState<boolean>(true);
 
@@ -87,30 +85,6 @@ function SimulationPage() {
   // UI helpers
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
-
-  // Debounce prefix edits by 1s so previewQuery doesn't refetch on every keystroke
-  const [debouncedMediaRootPrefix] = useDebounceValue(mediaRootPrefix, 1000);
-
-  // Live Coverage & Folder Preview Query
-  const previewQuery = useQuery({
-    queryKey: ["simulation", "preview", electionGroupId, partyId, selectedStateIds, maxPerState, debouncedMediaRootPrefix],
-    queryFn: async () => {
-      const res = await previewUpdatesSimulation({
-        data: {
-          election_group_id: electionGroupId,
-          party_id: partyId,
-          state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
-          max_per_state: maxPerState,
-          media_root_prefix: debouncedMediaRootPrefix,
-        },
-      });
-      if (!res?.success || !res.data) {
-        throw new Error(res?.message || "Failed to load coverage preview");
-      }
-      return res.data;
-    },
-    enabled: electionGroupId > 0 && partyId > 0,
-  });
 
   const appendActivity = (
     data: RunUpdatesWaveResponse,
@@ -142,7 +116,6 @@ function SimulationPage() {
           issue_rate: issueRate,
           emergency_rate: emergencyRate,
           media_attach_rate: mediaAttachRate,
-          media_root_prefix: mediaRootPrefix,
         },
       });
       if (!res?.success || !res.data) {
@@ -155,7 +128,6 @@ function SimulationPage() {
         `Wave "${data.wave}" added ${data.updates_created} updates (${data.media_attached} media, ${data.issues_created} issues) in ${data.duration_ms}ms`,
       );
       appendActivity(data, "wave");
-      previewQuery.refetch();
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to execute simulation wave");
@@ -182,7 +154,6 @@ function SimulationPage() {
         `Wiped ${data.deleted_updates} updates and ${data.deleted_issues} issues in ${data.duration_ms}ms`,
       );
       setConfirmReset(false);
-      previewQuery.refetch();
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to reset updates");
@@ -202,7 +173,6 @@ function SimulationPage() {
     issueRate,
     emergencyRate,
     mediaAttachRate,
-    mediaRootPrefix,
   });
   latestScopeRef.current = {
     electionGroupId,
@@ -216,7 +186,6 @@ function SimulationPage() {
     issueRate,
     emergencyRate,
     mediaAttachRate,
-    mediaRootPrefix,
   };
 
   useEffect(() => {
@@ -243,7 +212,6 @@ function SimulationPage() {
             issue_rate: cfg.issueRate,
             emergency_rate: cfg.emergencyRate,
             media_attach_rate: cfg.mediaAttachRate,
-            media_root_prefix: cfg.mediaRootPrefix,
           },
         });
         if (res?.success && res.data) {
@@ -282,38 +250,15 @@ function SimulationPage() {
     };
   }, [isDripping, dripIntervalSec, electionGroupId, partyId]);
 
-  const preview = previewQuery.data;
-  const totalSupervisors =
-    (preview?.ward_supervisors ?? 0) +
-    (preview?.lga_supervisors ?? 0) +
-    (preview?.state_supervisors ?? 0);
-  const hasNoTargets =
-    preview !== undefined &&
-    preview.assigned_polling_agents === 0 &&
-    totalSupervisors === 0;
-
   return (
     <Layout>
       <PageHeader
         title="Give-Updates Simulation"
         activeTab=""
-        rightComponent={
-          <button
-            type="button"
-            onClick={() => previewQuery.refetch()}
-            disabled={previewQuery.isFetching || electionGroupId <= 0 || partyId <= 0}
-            className="flex h-10 items-center gap-2 rounded-xl bg-sidebar-softer px-4 text-sm font-medium text-c-80 transition hover:bg-sidebar-softer/80 hover:text-c-100 disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              className={`size-4 ${previewQuery.isFetching ? "animate-spin" : ""}`}
-            />
-            <span>Refresh Coverage</span>
-          </button>
-        }
       />
 
       <div className="max-w-5xl space-y-6 py-6">
-        {/* SECTION 1: Target Scope & Coverage Preview */}
+        {/* SECTION 1: Target Scope */}
         <TargetScopeSection
           electionGroupId={electionGroupId}
           setElectionGroupId={setElectionGroupId}
@@ -323,15 +268,10 @@ function SimulationPage() {
           setSelectedStateIds={setSelectedStateIds}
           maxPerState={maxPerState}
           setMaxPerState={setMaxPerState}
-          mediaRootPrefix={mediaRootPrefix}
-          setMediaRootPrefix={setMediaRootPrefix}
           includeAgents={includeAgents}
           setIncludeAgents={setIncludeAgents}
           includeSupervisors={includeSupervisors}
           setIncludeSupervisors={setIncludeSupervisors}
-          preview={preview}
-          totalSupervisors={totalSupervisors}
-          hasNoTargets={hasNoTargets}
         />
 
         {/* SECTION 2: Instant Phase Waves & Live Drip Mode */}
@@ -404,7 +344,6 @@ function SimulationPage() {
                     waveMutation.isPending ||
                     electionGroupId <= 0 ||
                     partyId <= 0 ||
-                    hasNoTargets ||
                     (!includeAgents && !includeSupervisors)
                   }
                   onClick={() => waveMutation.mutate(btn.wave)}
@@ -506,7 +445,6 @@ function SimulationPage() {
                     disabled={
                       electionGroupId <= 0 ||
                       partyId <= 0 ||
-                      hasNoTargets ||
                       (!includeAgents && !includeSupervisors)
                     }
                     onClick={() => {
@@ -529,7 +467,6 @@ function SimulationPage() {
                     type="button"
                     onClick={() => {
                       setIsDripping(false);
-                      previewQuery.refetch();
                     }}
                     className="w-full flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-red-700 cursor-pointer"
                   >

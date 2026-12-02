@@ -11,48 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countSimulationExistingIssues = `-- name: CountSimulationExistingIssues :one
-SELECT COUNT(*)::int AS count
-FROM polling_unit_with_issues_main
-WHERE election_group_id = $1
-  AND party_id = $2::smallint
-  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-`
-
-type CountSimulationExistingIssuesParams struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIds        []int16 `json:"state_ids"`
-}
-
-func (q *Queries) CountSimulationExistingIssues(ctx context.Context, arg CountSimulationExistingIssuesParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countSimulationExistingIssues, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
-	var count int32
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countSimulationExistingUpdates = `-- name: CountSimulationExistingUpdates :one
-SELECT COUNT(*)::int AS count
-FROM polling_unit_updates
-WHERE election_group_id = $1
-  AND party_id = $2::smallint
-  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-`
-
-type CountSimulationExistingUpdatesParams struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIds        []int16 `json:"state_ids"`
-}
-
-func (q *Queries) CountSimulationExistingUpdates(ctx context.Context, arg CountSimulationExistingUpdatesParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countSimulationExistingUpdates, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
-	var count int32
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countSimulationLgaSupervisorsByState = `-- name: CountSimulationLgaSupervisorsByState :many
 SELECT les.state_id, st.name AS state_name, COUNT(*)::int AS count
 FROM lga_election_supervisors les

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
-	"sort"
 	"strings"
 	"time"
 
@@ -74,167 +73,8 @@ func normalizeMediaRoot(prefix string) string {
 	return trimmed
 }
 
-// Preview aggregates assigned agent/supervisor counts (per state and total),
-// existing updates/issues, and matching R2 media folders for the requested scope.
-func (s *Service) Preview(ctx context.Context, req PreviewRequest) (*PreviewResponse, error) {
-	if req.ElectionGroupID <= 0 {
-		return nil, errors.New("election_group_id is required")
-	}
-	if req.PartyID <= 0 {
-		return nil, errors.New("party_id is required")
-	}
-
-	// Empty state filters are passed as nil so SQL "$x IS NULL" skips filtering
-	stateFilter := req.StateIDs
-	if len(stateFilter) == 0 {
-		stateFilter = nil
-	}
-
-	// PartyID is required above, so partyFilter always scopes queries to a single party
-	partyFilter := req.PartyID
-
-	// Lazy-initialize per-state breakdown entries as each query returns rows
-	byStateMap := make(map[int16]*StateAssignmentCount)
-	ensureState := func(id int16, name string) *StateAssignmentCount {
-		if existing, ok := byStateMap[id]; ok {
-			return existing
-		}
-
-		entry := &StateAssignmentCount{
-			StateID:   id,
-			StateName: name,
-			ZoneSlug:  StateZoneSlug(id),
-		}
-
-		byStateMap[id] = entry
-		return entry
-	}
-
-	// 1. Count polling unit assignments per state
-	puRows, err := s.queries.CountSimulationPollingUnitAssignmentsByState(ctx, queries.CountSimulationPollingUnitAssignmentsByStateParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count polling unit assignments: %w", err)
-	}
-
-	totalPUAgents := 0
-	totalCappedPUAgents := 0
-	for _, row := range puRows {
-		cnt := int(row.Count)
-		entry := ensureState(row.StateID, row.StateName)
-		entry.PollingAgents = cnt
-
-		// DONE: above
-		// Apply optional per-state PU cap (0 means uncapped)
-		capped := cnt
-		if req.MaxPerState > 0 && capped > req.MaxPerState {
-			capped = req.MaxPerState
-		}
-		entry.CappedPollingAgents = capped
-		totalPUAgents += cnt
-		totalCappedPUAgents += capped
-	}
-
-	// 2. Count supervisor assignments per state (ward, lga, state)
-	wardRows, err := s.queries.CountSimulationWardSupervisorsByState(ctx, queries.CountSimulationWardSupervisorsByStateParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count ward supervisors: %w", err)
-	}
-	wardTotal := 0
-	for _, row := range wardRows {
-		cnt := int(row.Count)
-		ensureState(row.StateID, row.StateName).WardSupervisors = cnt
-		wardTotal += cnt
-	}
-
-	lgaRows, err := s.queries.CountSimulationLgaSupervisorsByState(ctx, queries.CountSimulationLgaSupervisorsByStateParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count lga supervisors: %w", err)
-	}
-	lgaTotal := 0
-	for _, row := range lgaRows {
-		cnt := int(row.Count)
-		ensureState(row.StateID, row.StateName).LgaSupervisors = cnt
-		lgaTotal += cnt
-	}
-
-	stateRows, err := s.queries.CountSimulationStateSupervisorsByState(ctx, queries.CountSimulationStateSupervisorsByStateParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count state supervisors: %w", err)
-	}
-	stateSupTotal := 0
-	for _, row := range stateRows {
-		cnt := int(row.Count)
-		ensureState(row.StateID, row.StateName).StateSupervisors = cnt
-		stateSupTotal += cnt
-	}
-
-	// 3. Existing simulated/live updates & issues count for context
-	existingUpdatesCount, err := s.queries.CountSimulationExistingUpdates(ctx, queries.CountSimulationExistingUpdatesParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count existing updates: %w", err)
-	}
-	existingUpdates := int(existingUpdatesCount)
-
-	existingIssuesCount, err := s.queries.CountSimulationExistingIssues(ctx, queries.CountSimulationExistingIssuesParams{
-		ElectionGroupID: req.ElectionGroupID,
-		PartyID:         partyFilter,
-		StateIds:        stateFilter,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to count existing issues: %w", err)
-	}
-	existingIssues := int(existingIssuesCount)
-
-	// 4. Load folder-ID media index
-	mediaIdx, err := LoadFolderIndex(ctx, s.pool, normalizeMediaRoot(req.MediaRootPrefix))
-	if err != nil {
-		return nil, err
-	}
-
-	// Flatten and sort per-state breakdown alphabetically for deterministic UI display
-	byState := make([]StateAssignmentCount, 0, len(byStateMap))
-	for _, entry := range byStateMap {
-		byState = append(byState, *entry)
-	}
-	sort.Slice(byState, func(i, j int) bool {
-		return byState[i].StateName < byState[j].StateName
-	})
-
-	return &PreviewResponse{
-		ElectionGroupID:       req.ElectionGroupID,
-		AssignedPollingAgents: totalPUAgents,
-		CappedPollingAgents:   totalCappedPUAgents,
-		WardSupervisors:       wardTotal,
-		LgaSupervisors:        lgaTotal,
-		StateSupervisors:      stateSupTotal,
-		ExistingUpdatesCount:  existingUpdates,
-		ExistingIssuesCount:   existingIssues,
-		TotalMediaAssets:      mediaIdx.TotalAssets(),
-		ByState:               byState,
-		MediaFolders:          mediaIdx.Summaries(),
-	}, nil
-}
-
+// RunUpdatesWave generates and batch-inserts a simulated wave of field updates, media attachments,
+// and issue reports for assigned polling agents and supervisors matching the request scope.
 func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest) (*RunUpdatesWaveResponse, error) {
 	started := time.Now()
 	if req.ElectionGroupID <= 0 {
@@ -429,6 +269,8 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 	}, nil
 }
 
+// insertUpdateChunk atomically persists a batch of prepared updates along with their media attachments,
+// assignment milestone timestamps, and linked main/detail issue records within a single transaction.
 func (s *Service) insertUpdateChunk(ctx context.Context, chunk []preparedUpdate) (updatesCreated, mediaAttached, issuesCreated, emergenciesCreated int, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -663,6 +505,8 @@ func (s *Service) insertUpdateChunk(ctx context.Context, chunk []preparedUpdate)
 	return updatesCreated, mediaAttached, issuesCreated, emergenciesCreated, nil
 }
 
+// fetchAssignedAgents retrieves randomized polling unit agents for the target election group, party,
+// and optional state filter, applying per-state capping when maxPerState > 0.
 func (s *Service) fetchAssignedAgents(ctx context.Context, electionGroupID int32, partyID int16, stateFilter []int16, maxPerState, limit int) ([]queries.ListSimulationAssignedAgentsRow, error) {
 	rowLimit := pgtype.Int4{Int32: int32(limit), Valid: limit > 0}
 	if maxPerState > 0 {
@@ -695,6 +539,8 @@ func (s *Service) fetchAssignedAgents(ctx context.Context, electionGroupID int32
 	return rows, nil
 }
 
+// fetchAssignedSupervisors retrieves randomized ward, LGA, and state supervisors for the target
+// election group, party, and optional state filter.
 func (s *Service) fetchAssignedSupervisors(ctx context.Context, electionGroupID int32, partyID int16, stateFilter []int16, limit int) ([]queries.ListSimulationAssignedSupervisorsRow, error) {
 	rows, err := s.queries.ListSimulationAssignedSupervisors(ctx, queries.ListSimulationAssignedSupervisorsParams{
 		RowLimit:        pgtype.Int4{Int32: int32(limit), Valid: limit > 0},
@@ -708,6 +554,8 @@ func (s *Service) fetchAssignedSupervisors(ctx context.Context, electionGroupID 
 	return rows, nil
 }
 
+// jitterCoordinates adds slight random GPS jitter around the polling unit coordinates,
+// falling back to the state centroid or Abuja center when coordinates are unavailable.
 func jitterCoordinates(rng *rand.Rand, puLat, puLng pgtype.Float8, stateLat, stateLng float64) (float64, float64) {
 	if puLat.Valid && puLng.Valid && puLat.Float64 != 0 && puLng.Float64 != 0 {
 		// +/- ~40m around actual PU coordinates

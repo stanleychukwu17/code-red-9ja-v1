@@ -33,25 +33,6 @@ var AllNigerianStateIDs = []int16{
 	31, 32, 33, 34, 35, 36, 37,
 }
 
-type PreviewRequest struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIDs        []int16 `json:"state_ids,omitempty"`
-	MaxPerState     int     `json:"max_per_state,omitempty"`
-	MediaRootPrefix string  `json:"media_root_prefix,omitempty"`
-}
-
-type StateAssignmentCount struct {
-	StateID             int16  `json:"state_id"`
-	StateName           string `json:"state_name"`
-	ZoneSlug            string `json:"zone_slug"`
-	PollingAgents       int    `json:"polling_agents"`
-	CappedPollingAgents int    `json:"capped_polling_agents"`
-	WardSupervisors     int    `json:"ward_supervisors"`
-	LgaSupervisors      int    `json:"lga_supervisors"`
-	StateSupervisors    int    `json:"state_supervisors"`
-}
-
 type ResolvedMediaFolderSummary struct {
 	FolderID     int32  `json:"folder_id"`
 	R2Prefix     string `json:"r2_prefix"`
@@ -59,20 +40,6 @@ type ResolvedMediaFolderSummary struct {
 	ZoneSlug     string `json:"zone_slug"`
 	MediaType    string `json:"media_type"`
 	AssetCount   int    `json:"asset_count"`
-}
-
-type PreviewResponse struct {
-	ElectionGroupID       int32                        `json:"election_group_id"`
-	AssignedPollingAgents int                          `json:"assigned_polling_agents"`
-	CappedPollingAgents   int                          `json:"capped_polling_agents"`
-	WardSupervisors       int                          `json:"ward_supervisors"`
-	LgaSupervisors        int                          `json:"lga_supervisors"`
-	StateSupervisors      int                          `json:"state_supervisors"`
-	ExistingUpdatesCount  int                          `json:"existing_updates_count"`
-	ExistingIssuesCount   int                          `json:"existing_issues_count"`
-	TotalMediaAssets      int                          `json:"total_media_assets"`
-	ByState               []StateAssignmentCount       `json:"by_state"`
-	MediaFolders          []ResolvedMediaFolderSummary `json:"media_folders"`
 }
 
 type RunUpdatesWaveRequest struct {
