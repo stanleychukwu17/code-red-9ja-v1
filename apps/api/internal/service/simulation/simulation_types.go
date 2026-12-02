@@ -35,7 +35,7 @@ var AllNigerianStateIDs = []int16{
 
 type PreviewRequest struct {
 	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         *int16  `json:"party_id,omitempty"`
+	PartyID         int16   `json:"party_id"`
 	StateIDs        []int16 `json:"state_ids,omitempty"`
 	MaxPerState     int     `json:"max_per_state,omitempty"`
 	MediaRootPrefix string  `json:"media_root_prefix,omitempty"`
@@ -77,7 +77,7 @@ type PreviewResponse struct {
 
 type RunUpdatesWaveRequest struct {
 	ElectionGroupID    int32      `json:"election_group_id"`
-	PartyID            *int16     `json:"party_id,omitempty"`
+	PartyID            int16      `json:"party_id"`
 	StateIDs           []int16    `json:"state_ids,omitempty"`
 	MaxPerState        int        `json:"max_per_state,omitempty"`
 	Limit              int        `json:"limit,omitempty"`
@@ -104,7 +104,7 @@ type RunUpdatesWaveResponse struct {
 
 type ResetUpdatesRequest struct {
 	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         *int16  `json:"party_id,omitempty"`
+	PartyID         int16   `json:"party_id"`
 	StateIDs        []int16 `json:"state_ids,omitempty"`
 }
 

@@ -437,6 +437,9 @@ export const API_URL = {
     runUpdates: `${api}/admin/simulation/updates/run`,
     resetUpdates: `${api}/admin/simulation/updates/reset`,
   },
+  seed: {
+    approvedPartyAgents: `${api}/admin/seed/approved-party-agents`,
+  },
 };
 
 export const QUERY_KEYS = {

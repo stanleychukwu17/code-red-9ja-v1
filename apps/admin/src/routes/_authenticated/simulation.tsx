@@ -3,50 +3,16 @@ import { getPageHeader } from "#/lib/shared/meta";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
-import { getElectionGroups } from "#/lib/server/election_groups";
-import { getParties } from "#/lib/server/parties";
-import { getStates } from "#/lib/server/states";
-import {
-  previewUpdatesSimulation,
-  resetUpdatesSimulation,
-  runUpdatesSimulation,
-  type RunUpdatesWaveResponse,
-} from "#/lib/server/simulation";
-import {
-  Activity,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  FolderOpen,
-  Play,
-  RefreshCw,
-  Square,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { TargetScopeSection, TWO_PER_ZONE_STATE_IDS } from "#/components/simulation/TargetScopeSection";
+import { previewUpdatesSimulation, resetUpdatesSimulation, runUpdatesSimulation, type RunUpdatesWaveResponse } from "#/lib/server/simulation";
+import { Play, RefreshCw, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useDebounceValue } from "usehooks-ts";
 
 export const Route = createFileRoute("/_authenticated/simulation")({
   head: () => getPageHeader({ title: "Election Simulation" }),
   component: SimulationPage,
 });
-
-type ElectionGroupItem = {
-  id: number;
-  name: string;
-  election_date?: string;
-};
-
-type PartyItem = {
-  id: number;
-  short_name: string;
-  name: string;
-};
-
-type StateItem = {
-  id: number;
-  name: string;
-};
 
 type ActivityEntry = RunUpdatesWaveResponse & {
   id: string;
@@ -54,48 +20,38 @@ type ActivityEntry = RunUpdatesWaveResponse & {
   timestamp: string;
 };
 
-// 2 states from each of Nigeria's 6 geopolitical zones (12 states total)
-const TWO_PER_ZONE_STATE_IDS = [
-  25, 31, // South West: Lagos, Oyo
-  14, 4, // South East: Enugu, Anambra
-  33, 10, // South South: Rivers, Delta
-  20, 19, // North West: Kano, Kaduna
-  8, 2, // North East: Borno, Adamawa
-  15, 7, // North Central: FCT, Benue
-];
-
 const WAVE_BUTTONS: {
   wave: string;
   label: string;
   subtitle: string;
   accent?: string;
 }[] = [
-  { wave: "arrival", label: "1. Arrival", subtitle: "Agent check-ins" },
-  { wave: "setup", label: "2. Setup", subtitle: "INEC & RAC prep" },
-  { wave: "active", label: "3. Active Voting", subtitle: "Queues & BVAS" },
-  {
-    wave: "issues_surge",
-    label: "4. Issues & Emergencies",
-    subtitle: "Boosted incidents",
-    accent: "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900",
-  },
-  {
-    wave: "counting",
-    label: "5. Counting & Sorting",
-    subtitle: "Concluded & tallying",
-  },
-  {
-    wave: "results_declared",
-    label: "6. Results Declared",
-    subtitle: "EC8A pasted & signed",
-  },
-  {
-    wave: "collation",
-    label: "7. Supervisor Collation",
-    subtitle: "EC8B / EC8C / EC8D centres",
-    accent: "border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-900",
-  },
-];
+    { wave: "arrival", label: "1. Arrival", subtitle: "Agent check-ins" },
+    { wave: "setup", label: "2. Setup", subtitle: "INEC & RAC prep" },
+    { wave: "active", label: "3. Active Voting", subtitle: "Queues & BVAS" },
+    {
+      wave: "issues_surge",
+      label: "4. Issues & Emergencies",
+      subtitle: "Boosted incidents",
+      accent: "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900",
+    },
+    {
+      wave: "counting",
+      label: "5. Counting & Sorting",
+      subtitle: "Concluded & tallying",
+    },
+    {
+      wave: "results_declared",
+      label: "6. Results Declared",
+      subtitle: "EC8A pasted & signed",
+    },
+    {
+      wave: "collation",
+      label: "7. Supervisor Collation",
+      subtitle: "EC8B / EC8C / EC8D centres",
+      accent: "border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-900",
+    },
+  ];
 
 function SimulationPage() {
   // Scope state
@@ -129,71 +85,23 @@ function SimulationPage() {
   const dripInFlightRef = useRef(false);
 
   // UI helpers
-  const [showFolders, setShowFolders] = useState<boolean>(false);
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
 
-  // Fetch Election Groups
-  const { data: electionGroups = [] } = useQuery({
-    queryKey: ["simulation", "election-groups"],
-    queryFn: async () => {
-      const res: any = await getElectionGroups({ data: { limit: 50 } });
-      if (!res?.success) return [] as ElectionGroupItem[];
-      return (res.data?.election_groups ??
-        res.data ??
-        []) as ElectionGroupItem[];
-    },
-    staleTime: 60_000,
-  });
-
-  // Auto-select first election group once loaded
-  useEffect(() => {
-    if (electionGroupId === 0 && electionGroups.length > 0) {
-      setElectionGroupId(electionGroups[0]!.id);
-    }
-  }, [electionGroupId, electionGroups]);
-
-  // Fetch Parties
-  const { data: parties = [] } = useQuery({
-    queryKey: ["simulation", "parties"],
-    queryFn: async () => {
-      const res: any = await getParties();
-      if (!res?.success) return [] as PartyItem[];
-      return (res.data?.parties ?? res.data ?? []) as PartyItem[];
-    },
-    staleTime: Infinity,
-  });
-
-  // Fetch Nigerian States (countryId 161)
-  const { data: states = [] } = useQuery({
-    queryKey: ["simulation", "states"],
-    queryFn: async () => {
-      const res: any = await getStates({ data: { countryId: 161, limit: 100 } });
-      if (!res?.success) return [] as StateItem[];
-      return (res.data?.states ?? res.data ?? []) as StateItem[];
-    },
-    staleTime: Infinity,
-  });
+  // Debounce prefix edits by 1s so previewQuery doesn't refetch on every keystroke
+  const [debouncedMediaRootPrefix] = useDebounceValue(mediaRootPrefix, 1000);
 
   // Live Coverage & Folder Preview Query
   const previewQuery = useQuery({
-    queryKey: [
-      "simulation",
-      "preview",
-      electionGroupId,
-      partyId,
-      selectedStateIds,
-      maxPerState,
-      mediaRootPrefix,
-    ],
+    queryKey: ["simulation", "preview", electionGroupId, partyId, selectedStateIds, maxPerState, debouncedMediaRootPrefix],
     queryFn: async () => {
       const res = await previewUpdatesSimulation({
         data: {
           election_group_id: electionGroupId,
-          party_id: partyId > 0 ? partyId : undefined,
+          party_id: partyId,
           state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
           max_per_state: maxPerState,
-          media_root_prefix: mediaRootPrefix,
+          media_root_prefix: debouncedMediaRootPrefix,
         },
       });
       if (!res?.success || !res.data) {
@@ -201,7 +109,7 @@ function SimulationPage() {
       }
       return res.data;
     },
-    enabled: electionGroupId > 0,
+    enabled: electionGroupId > 0 && partyId > 0,
   });
 
   const appendActivity = (
@@ -225,7 +133,7 @@ function SimulationPage() {
       const res = await runUpdatesSimulation({
         data: {
           election_group_id: electionGroupId,
-          party_id: partyId > 0 ? partyId : undefined,
+          party_id: partyId,
           state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
           max_per_state: maxPerState,
           wave,
@@ -260,7 +168,7 @@ function SimulationPage() {
       const res = await resetUpdatesSimulation({
         data: {
           election_group_id: electionGroupId,
-          party_id: partyId > 0 ? partyId : undefined,
+          party_id: partyId,
           state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
         },
       });
@@ -312,7 +220,7 @@ function SimulationPage() {
   };
 
   useEffect(() => {
-    if (!isDripping || electionGroupId <= 0) return;
+    if (!isDripping || electionGroupId <= 0 || partyId <= 0) return;
 
     const runBatch = async () => {
       if (dripInFlightRef.current) return;
@@ -322,7 +230,7 @@ function SimulationPage() {
         const res = await runUpdatesSimulation({
           data: {
             election_group_id: cfg.electionGroupId,
-            party_id: cfg.partyId > 0 ? cfg.partyId : undefined,
+            party_id: cfg.partyId,
             state_ids:
               cfg.selectedStateIds.length > 0
                 ? cfg.selectedStateIds
@@ -372,13 +280,7 @@ function SimulationPage() {
     return () => {
       clearInterval(timer);
     };
-  }, [isDripping, dripIntervalSec, electionGroupId]);
-
-  const toggleState = (id: number) => {
-    setSelectedStateIds((prev) =>
-      prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id],
-    );
-  };
+  }, [isDripping, dripIntervalSec, electionGroupId, partyId]);
 
   const preview = previewQuery.data;
   const totalSupervisors =
@@ -399,7 +301,7 @@ function SimulationPage() {
           <button
             type="button"
             onClick={() => previewQuery.refetch()}
-            disabled={previewQuery.isFetching || electionGroupId <= 0}
+            disabled={previewQuery.isFetching || electionGroupId <= 0 || partyId <= 0}
             className="flex h-10 items-center gap-2 rounded-xl bg-sidebar-softer px-4 text-sm font-medium text-c-80 transition hover:bg-sidebar-softer/80 hover:text-c-100 disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw
@@ -412,289 +314,25 @@ function SimulationPage() {
 
       <div className="max-w-5xl space-y-6 py-6">
         {/* SECTION 1: Target Scope & Coverage Preview */}
-        <div className="rounded-xl border border-c-15 bg-white p-6 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-[16px] font-semibold text-c-100">
-                1. Target Scope & Live DB Coverage
-              </h2>
-              <p className="text-[13px] text-c-50 mt-0.5">
-                Runs strictly against existing assigned Polling Agents &
-                Ward/LGA/State Supervisors, attaching media from synced{" "}
-                <code className="text-c-80">asset_folders</code> IDs.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-                Election Group
-              </label>
-              <select
-                value={electionGroupId}
-                onChange={(e) => setElectionGroupId(Number(e.target.value))}
-                className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
-              >
-                <option value={0}>Select election group...</option>
-                {electionGroups.map((eg) => (
-                  <option key={eg.id} value={eg.id}>
-                    {eg.name} (#{eg.id})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-                Party Scope
-              </label>
-              <select
-                value={partyId}
-                onChange={(e) => setPartyId(Number(e.target.value))}
-                className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
-              >
-                <option value={0}>All Parties</option>
-                {parties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.short_name} — {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-                Max PUs per State (0 = All)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={maxPerState}
-                onChange={(e) =>
-                  setMaxPerState(Math.max(0, Number(e.target.value) || 0))
-                }
-                className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-                Media Root Folder Prefix
-              </label>
-              <input
-                type="text"
-                value={mediaRootPrefix}
-                onChange={(e) => setMediaRootPrefix(e.target.value)}
-                placeholder="demo"
-                className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[14px] text-c-100"
-              />
-            </div>
-          </div>
-
-          {/* Role Toggles */}
-          <div className="flex flex-wrap items-center gap-6 pt-1">
-            <label className="inline-flex items-center gap-2 text-[13px] font-medium text-c-80 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeAgents}
-                onChange={(e) => setIncludeAgents(e.target.checked)}
-                className="size-4 rounded border-c-20"
-              />
-              <span>Include Polling Unit Agents</span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-[13px] font-medium text-c-80 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeSupervisors}
-                onChange={(e) => setIncludeSupervisors(e.target.checked)}
-                className="size-4 rounded border-c-20"
-              />
-              <span>Include Ward / LGA / State Supervisors</span>
-            </label>
-          </div>
-
-          {/* State Multi-select & Presets */}
-          <div className="space-y-2.5 pt-2 border-t border-c-15">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-c-80">
-                States Filter{" "}
-                <span className="text-c-50 font-normal">
-                  (
-                  {selectedStateIds.length === 0
-                    ? "All 36 States + FCT"
-                    : `${selectedStateIds.length} selected`}
-                  )
-                </span>
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStateIds(TWO_PER_ZONE_STATE_IDS)}
-                  className="rounded-lg border border-c-20 bg-c-5 px-3 py-1.5 text-[12px] font-medium text-c-90 hover:bg-c-10 cursor-pointer"
-                >
-                  12-State Showcase (2 per Zone)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStateIds([])}
-                  className="rounded-lg border border-c-20 bg-white px-3 py-1.5 text-[12px] font-medium text-c-80 hover:bg-c-5 cursor-pointer"
-                >
-                  All 36 States + FCT
-                </button>
-                {selectedStateIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStateIds([])}
-                    className="rounded-lg px-2.5 py-1.5 text-[12px] text-c-50 hover:text-c-90 cursor-pointer"
-                  >
-                    Clear Filter
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 rounded-lg border border-c-15 bg-c-5/40">
-              {states.map((st) => {
-                const selected = selectedStateIds.includes(st.id);
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => toggleState(st.id)}
-                    className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition cursor-pointer ${
-                      selected
-                        ? "bg-c-100 text-white"
-                        : "bg-white border border-c-15 text-c-70 hover:bg-c-10"
-                    }`}
-                  >
-                    {st.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Live DB Stats Strip */}
-          {preview && (
-            <div className="space-y-3 pt-2">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-                  <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                    <Users className="size-3.5" />
-                    <span>Assigned PU Agents</span>
-                  </div>
-                  <div className="text-[18px] font-bold text-c-100 mt-1">
-                    {preview.capped_polling_agents.toLocaleString()}
-                    {preview.capped_polling_agents !==
-                      preview.assigned_polling_agents && (
-                      <span className="text-[12px] font-normal text-c-50 ml-1">
-                        / {preview.assigned_polling_agents.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-                  <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                    <Users className="size-3.5" />
-                    <span>Assigned Supervisors</span>
-                  </div>
-                  <div className="text-[18px] font-bold text-c-100 mt-1">
-                    {totalSupervisors.toLocaleString()}
-                  </div>
-                  <div className="text-[11px] text-c-50">
-                    W:{preview.ward_supervisors} · L:{preview.lga_supervisors} ·
-                    S:{preview.state_supervisors}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-                  <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                    <Activity className="size-3.5" />
-                    <span>Existing Updates / Issues</span>
-                  </div>
-                  <div className="text-[18px] font-bold text-c-100 mt-1">
-                    {preview.existing_updates_count.toLocaleString()}
-                    <span className="text-[12px] font-normal text-c-50 ml-1">
-                      / {preview.existing_issues_count.toLocaleString()} issues
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-c-15 bg-c-5/50 p-3">
-                  <div className="flex items-center gap-1.5 text-[12px] text-c-50">
-                    <FolderOpen className="size-3.5" />
-                    <span>Synced Media Assets</span>
-                  </div>
-                  <div className="text-[18px] font-bold text-c-100 mt-1">
-                    {preview.total_media_assets.toLocaleString()}
-                  </div>
-                  <div className="text-[11px] text-c-50">
-                    {preview.media_folders?.length ?? 0} folders resolved
-                  </div>
-                </div>
-              </div>
-
-              {hasNoTargets && (
-                <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
-                  <AlertTriangle className="size-4 shrink-0" />
-                  <span>
-                    No assigned polling unit agents or supervisors found in the
-                    database for this election group / party / state filter.
-                  </span>
-                </div>
-              )}
-
-              {(preview.media_folders?.length ?? 0) > 0 && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowFolders((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-[12px] font-medium text-c-70 hover:text-c-100 cursor-pointer"
-                  >
-                    {showFolders ? (
-                      <ChevronUp className="size-3.5" />
-                    ) : (
-                      <ChevronDown className="size-3.5" />
-                    )}
-                    <span>
-                      {showFolders ? "Hide" : "Show"} resolved folder IDs (
-                      {preview.media_folders.length})
-                    </span>
-                  </button>
-                  {showFolders && (
-                    <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-c-15 divide-y divide-c-15 text-[12px]">
-                      {preview.media_folders.map((f) => (
-                        <div
-                          key={f.folder_id}
-                          className="flex items-center justify-between px-3 py-1.5 bg-white"
-                        >
-                          <div className="flex items-center gap-2 truncate">
-                            <span className="font-mono text-c-50">
-                              #{f.folder_id}
-                            </span>
-                            <span className="font-medium text-c-90 truncate">
-                              {f.r2_prefix}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="rounded bg-c-10 px-1.5 py-0.5 text-[11px] text-c-80">
-                              {f.scenario_slug} / {f.zone_slug} / {f.media_type}
-                            </span>
-                            <span className="font-semibold text-c-90">
-                              {f.asset_count}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <TargetScopeSection
+          electionGroupId={electionGroupId}
+          setElectionGroupId={setElectionGroupId}
+          partyId={partyId}
+          setPartyId={setPartyId}
+          selectedStateIds={selectedStateIds}
+          setSelectedStateIds={setSelectedStateIds}
+          maxPerState={maxPerState}
+          setMaxPerState={setMaxPerState}
+          mediaRootPrefix={mediaRootPrefix}
+          setMediaRootPrefix={setMediaRootPrefix}
+          includeAgents={includeAgents}
+          setIncludeAgents={setIncludeAgents}
+          includeSupervisors={includeSupervisors}
+          setIncludeSupervisors={setIncludeSupervisors}
+          preview={preview}
+          totalSupervisors={totalSupervisors}
+          hasNoTargets={hasNoTargets}
+        />
 
         {/* SECTION 2: Instant Phase Waves & Live Drip Mode */}
         <div className="rounded-xl border border-c-15 bg-white p-6 space-y-6">
@@ -765,14 +403,14 @@ function SimulationPage() {
                   disabled={
                     waveMutation.isPending ||
                     electionGroupId <= 0 ||
+                    partyId <= 0 ||
                     hasNoTargets ||
                     (!includeAgents && !includeSupervisors)
                   }
                   onClick={() => waveMutation.mutate(btn.wave)}
-                  className={`rounded-xl border px-3.5 py-3 text-left transition disabled:opacity-50 cursor-pointer ${
-                    btn.accent ??
+                  className={`rounded-xl border px-3.5 py-3 text-left transition disabled:opacity-50 cursor-pointer ${btn.accent ??
                     "border-c-20 bg-white hover:bg-c-5 text-c-100"
-                  }`}
+                    }`}
                 >
                   <div className="text-[13px] font-semibold">{btn.label}</div>
                   <div className="text-[11px] opacity-75 mt-0.5">
@@ -867,6 +505,7 @@ function SimulationPage() {
                     type="button"
                     disabled={
                       electionGroupId <= 0 ||
+                      partyId <= 0 ||
                       hasNoTargets ||
                       (!includeAgents && !includeSupervisors)
                     }
@@ -975,7 +614,7 @@ function SimulationPage() {
           {!confirmReset ? (
             <button
               type="button"
-              disabled={electionGroupId <= 0 || isDripping}
+              disabled={electionGroupId <= 0 || partyId <= 0 || isDripping}
               onClick={() => setConfirmReset(true)}
               className="flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
             >

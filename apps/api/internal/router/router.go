@@ -551,6 +551,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/admin/simulation/updates/preview", simulationHandler.PreviewUpdates)
 		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunUpdatesWave)
 		r.Post("/api/v1/admin/simulation/updates/reset", simulationHandler.ResetUpdates)
+		r.Post("/api/v1/admin/seed/approved-party-agents", seedHandler.SeedApprovedPartyAgents)
 	})
 
 	// Auth-only routes (any authenticated user, regardless of role)

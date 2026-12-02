@@ -27,6 +27,7 @@ type SeedService interface {
 	SeedPartyLeadership(ctx context.Context, items []seedservice.SeedPartyLeaderItem) (string, error)
 	SyncCampaignGroups(ctx context.Context, req seedservice.SyncCampaignGroupsRequest) (seedservice.SyncCampaignGroupsResponse, error)
 	SeedPartyAgentApplications(ctx context.Context, req seedservice.SeedPartyAgentApplicationsRequest) (seedservice.SeedPartyAgentApplicationsResponse, error)
+	SeedApprovedPartyAgents(ctx context.Context, req seedservice.SeedApprovedPartyAgentsRequest) (seedservice.SeedApprovedPartyAgentsResponse, error)
 	SetElectionGroupDateToToday(ctx context.Context, electionGroupID int32) (*seedservice.SetElectionGroupTodayResponse, error)
 }
 
@@ -556,4 +557,32 @@ func (h *Handler) SeedPartyAgentApplications(w http.ResponseWriter, r *http.Requ
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Party agent applications seeded successfully", res)
+}
+
+// @Summary Seed approved party agents directly
+// @Description Seeds approved and assigned polling agents or supervisors directly for a party without pending review
+// @Tags Seed
+// @Accept json
+// @Produce json
+// @Param request body seedservice.SeedApprovedPartyAgentsRequest true "Seed parameters"
+// @Success 200 {object} map[string]interface{} "Approved party agents seeded successfully"
+// @Failure 400 {object} map[string]interface{} "Invalid request body"
+// @Failure 500 {object} map[string]interface{} "Failed to seed approved party agents"
+// @Router /admin/seed/approved-party-agents [post]
+func (h *Handler) SeedApprovedPartyAgents(w http.ResponseWriter, r *http.Request) {
+	// Parse request payload
+	var req seedservice.SeedApprovedPartyAgentsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+
+	// Seed approved party agents via service
+	res, err := h.seedService.SeedApprovedPartyAgents(r.Context(), req)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to seed approved party agents: "+err.Error())
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Approved party agents seeded successfully", res)
 }

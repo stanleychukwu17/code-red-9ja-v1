@@ -63,40 +63,6 @@ func NewSeedService(
 	}
 }
 
-type SeedUserRequest struct {
-	Num                 int               `json:"num"`
-	Email               string            `json:"email"`
-	Avatar              string            `json:"avatar"`
-	Phone               *string           `json:"phone"`
-	Username            *string           `json:"username"`
-	Password            string            `json:"password"`
-	LastName            string            `json:"last_name"`
-	FirstName           string            `json:"first_name"`
-	MiddleName          *string           `json:"middle_name"`
-	Gender              string            `json:"gender"`
-	DateOfBirth         string            `json:"date_of_birth"`
-	CurrentCountry      int16             `json:"current_country"`
-	CurrentState        int16             `json:"current_state"`
-	CurrentLga          *int32            `json:"current_lga"`
-	CurrentWard         *int32            `json:"current_ward"`
-	CurrentCity         *int32            `json:"current_city"`
-	PollingUnitID       *int32            `json:"polling_unit_id"`
-	StateOfOrigin       *int16            `json:"state_of_origin"`
-	PartyID             *int16            `json:"party_id"`
-	AccountStatus       string            `json:"account_status"`
-	IsVerified          bool              `json:"is_verified"`
-	VerificationTypeID  *int16            `json:"verification_type_id,omitempty"`
-	VerificationTypeIDs []int16           `json:"verification_type_ids,omitempty"`
-	IsPolitician        bool              `json:"is_politician"`
-	Position            *SeedUserPosition `json:"position,omitempty"`
-}
-
-type SeedUserPosition struct {
-	Level        string `json:"level"` // "state", "lga", "national"
-	PositionID   int32  `json:"position_id"`
-	PositionName string `json:"position_name,omitempty"`
-}
-
 // SeedUsers registers a batch of new users from a seed request.
 // It handles password hashing, database insertion, generates fake IDs, caches user details in Redis,
 // and optionally appends user verification badges (e.g., for politicians).
@@ -652,18 +618,6 @@ func (s *SeedService) SeedUsers(ctx context.Context, users []SeedUserRequest) (s
 	return fmt.Sprintf("Users seeded successfully (%d created)", totalInserted), nil
 }
 
-type PartyAdminsData struct {
-	ID              int16   `json:"id"` // partyID
-	PartyAdmin      []int64 `json:"party_admin"`
-	SuperPartyAdmin []int64 `json:"super_party_admin"`
-}
-
-type SeedAdminsRequest struct {
-	SuperAdmins []int64                      `json:"super_admins"`
-	Admins      []int64                      `json:"admins"`
-	Parties     []map[string]PartyAdminsData `json:"parties"`
-}
-
 // SeedAdmins assigns system-wide admin roles, as well as party admin and super party admin roles to existing users.
 // For party roles, it first joins the user to the specified party.
 // All role assignments are processed concurrently.
@@ -861,12 +815,6 @@ func (s *SeedService) FlushRedis(ctx context.Context) (string, error) {
 	return fmt.Sprintf("Redis cache cleared successfully (%d keys deleted)", totalDeleted), nil
 }
 
-type SeedElectionGroupRequest struct {
-	Name         string  `json:"name"`
-	ElectionDate string  `json:"election_date"`
-	Description  *string `json:"description,omitempty"`
-}
-
 // SeedElectionGroups inserts or updates election groups from seed requests.
 // It is idempotent (ON CONFLICT on name), invalidates Redis election group caches,
 // and enqueues background tasks to seed the geographic stats skeleton.
@@ -950,20 +898,6 @@ func (s *SeedService) SeedElectionGroups(ctx context.Context, groups []SeedElect
 	}
 
 	return results, nil
-}
-
-// SetElectionGroupTodayRequest defines the input payload for shifting an election group to today.
-type SetElectionGroupTodayRequest struct {
-	ElectionGroupID int32 `json:"election_group_id"`
-}
-
-// SetElectionGroupTodayResponse defines the result of shifting an election group to today.
-type SetElectionGroupTodayResponse struct {
-	ElectionGroupID       int32  `json:"election_group_id"`
-	ElectionGroupName     string `json:"election_group_name"`
-	PreviousElectionDate  string `json:"previous_election_date"`
-	NewElectionDate       string `json:"new_election_date"`
-	UpdatedElectionsCount int64  `json:"updated_elections_count"`
 }
 
 // SetElectionGroupDateToToday updates the election_date for an election group and all of its
@@ -1067,18 +1001,6 @@ func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionG
 		NewElectionDate:       today.Format("2006-01-02"),
 		UpdatedElectionsCount: tag.RowsAffected(),
 	}, nil
-}
-
-// SeedElectionInstanceRequest represents an election instance to be seeded.
-type SeedElectionInstanceRequest struct {
-	OfficeID               int16   `json:"office_id"`
-	OfficeName             string  `json:"office_name,omitempty"`
-	Scope                  string  `json:"scope"`
-	ElectionDate           string  `json:"election_date"`
-	StateIDs               []int16 `json:"state_ids,omitempty"`
-	SenatorialDistrictIDs  []int32 `json:"senatorial_district_ids,omitempty"`
-	FederalConstituencyIDs []int32 `json:"federal_constituency_ids,omitempty"`
-	StateConstituencyIDs   []int32 `json:"state_constituency_ids,omitempty"`
 }
 
 // SeedElectionInstances creates election instances across offices and scopes idempotently and concurrently using goroutines.
@@ -1276,36 +1198,6 @@ func (s *SeedService) SeedElectionInstances(ctx context.Context, instances []See
 	return fmt.Sprintf("Successfully seeded election instances (%d newly created)", totalCreated.Load()), nil
 }
 
-// CandidateProfile contains personal and demographic user fields common to candidates and running mates.
-type CandidateProfile struct {
-	Num                 int     `json:"num,omitempty"`
-	Role                string  `json:"role,omitempty"`
-	Name                string  `json:"name,omitempty"`
-	FirstName           string  `json:"first_name"`
-	MiddleName          *string `json:"middle_name,omitempty"`
-	LastName            string  `json:"last_name"`
-	Username            *string `json:"username,omitempty"`
-	Email               string  `json:"email"`
-	Phone               *string `json:"phone,omitempty"`
-	Avatar              string  `json:"avatar,omitempty"`
-	IsPolitician        bool    `json:"is_politician,omitempty"`
-	IsVerified          bool    `json:"is_verified,omitempty"`
-	VerificationTypeID  *int16  `json:"verification_type_id,omitempty"`
-	VerificationTypeIDs []int16 `json:"verification_type_ids,omitempty"`
-	PartyID             int16   `json:"party_id"`
-	PartyShortName      string  `json:"party_short_name,omitempty"`
-	CurrentCountry      int16   `json:"current_country"`
-	CurrentState        int16   `json:"current_state"`
-	StateOfOrigin       *int16  `json:"state_of_origin,omitempty"`
-	CurrentLga          *int32  `json:"current_lga,omitempty"`
-	CurrentWard         *int32  `json:"current_ward,omitempty"`
-	CurrentCity         *int32  `json:"current_city,omitempty"`
-	PollingUnitID       *int32  `json:"polling_unit_id,omitempty"`
-	DateOfBirth         string  `json:"date_of_birth"`
-	Gender              string  `json:"gender"`
-	Qualifications      string  `json:"qualifications,omitempty"`
-}
-
 func (p *CandidateProfile) toSeedUserRequest() SeedUserRequest {
 	verFIDs := []int16{4} // default to politician_verified (4)
 	if len(p.VerificationTypeIDs) > 0 {
@@ -1363,52 +1255,6 @@ func (p *CandidateProfile) toSeedUserRequest() SeedUserRequest {
 		VerificationTypeIDs: verFIDs,
 		IsPolitician:        true,
 	}
-}
-
-type PresidentialCandidateRequest struct {
-	TicketNum      int               `json:"ticket_num,omitempty"`
-	PartyShortName string            `json:"party_short_name,omitempty"`
-	PartyID        int16             `json:"party_id"`
-	Candidate      CandidateProfile  `json:"candidate"`
-	RunningMate    *CandidateProfile `json:"running_mate,omitempty"`
-}
-
-type GovernorshipCandidateRequest struct {
-	StateName      string            `json:"state_name,omitempty"`
-	StateID        int16             `json:"state_id"`
-	TicketNum      int               `json:"ticket_num,omitempty"`
-	PartyShortName string            `json:"party_short_name,omitempty"`
-	PartyID        int16             `json:"party_id"`
-	Candidate      CandidateProfile  `json:"candidate"`
-	RunningMate    *CandidateProfile `json:"running_mate,omitempty"`
-}
-
-type SenateCandidateRequest struct {
-	CandidateProfile
-	SenatorialDistrictID int32 `json:"senatorial_district_id"`
-}
-
-type HouseOfRepsCandidateRequest struct {
-	CandidateProfile
-	FederalConstituencyID int32 `json:"federal_constituency_id"`
-}
-
-type StateAssemblyCandidateRequest struct {
-	CandidateProfile
-	StateConstituencyID int32 `json:"state_constituency_id"`
-}
-
-type candidateTicketMeta struct {
-	electionID      int32
-	electionGroupID int32
-	candidateID     int64
-	runningMateID   *int64
-	partyID         int16
-}
-
-type electionTargetMeta struct {
-	electionID      int32
-	electionGroupID int32
 }
 
 // resolveUserIDsByEmails looks up user IDs for all given emails in a single batch query.
@@ -1914,16 +1760,6 @@ func (s *SeedService) SeedStateAssemblyCandidates(ctx context.Context, items []S
 	return fmt.Sprintf("Successfully seeded state house of assembly candidates (%d candidates created/updated)", inserted), nil
 }
 
-type SeedPartyLeaderItem struct {
-	PartyID          int16             `json:"party_id"`
-	Order            int               `json:"order,omitempty"`
-	PositionName     string            `json:"position_name"`
-	PositionID       int32             `json:"position_id"`
-	TypeOfAccount    string            `json:"type_of_account"`             // "new" or "existing"
-	ExistingUsername string            `json:"existing_username,omitempty"` // used if type_of_account is "existing"
-	User             *CandidateProfile `json:"user,omitempty"`              // profile to seed if type_of_account is "new"
-}
-
 // SeedPartyLeadership seeds national party leadership into party_position_assignments,
 // creates user accounts for new leaders, and assigns the national_official_verified badge (12).
 func (s *SeedService) SeedPartyLeadership(ctx context.Context, items []SeedPartyLeaderItem) (string, error) {
@@ -2168,18 +2004,6 @@ func (s *SeedService) SeedPartyLeadership(ctx context.Context, items []SeedParty
 	}
 
 	return fmt.Sprintf("Successfully seeded party leadership (%d assignments inserted, %d officials verified)", len(assignmentsToInsert), len(allLeaderUserIDs)), nil
-}
-
-type SyncCampaignGroupsRequest struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyIDs        []int16 `json:"party_ids"`
-}
-
-type SyncCampaignGroupsResponse struct {
-	GroupsProvisioned  int     `json:"groups_provisioned"`
-	CandidatesEnrolled int     `json:"candidates_enrolled"`
-	OfficialsEnrolled  int     `json:"officials_enrolled"`
-	PartyIDs           []int16 `json:"party_ids"`
 }
 
 // SyncCampaignGroups provisions campaign groups and enrolls fielded candidates and chapter officials for the given parties.
@@ -2464,119 +2288,101 @@ func (s *SeedService) SyncCampaignGroups(ctx context.Context, req SyncCampaignGr
 	}, nil
 }
 
-// SeedPartyAgentApplicationsRequest holds parameters for creating sample pending party agent applications.
-type SeedPartyAgentApplicationsRequest struct {
-	PartyID         int16  `json:"party_id"`
-	StateID         int16  `json:"state_id"`
-	Count           int    `json:"count"`
-	ElectionGroupID int32  `json:"election_group_id,omitempty"`
-	Role            string `json:"role,omitempty"`
+type partyAgentSeedContext struct {
+	partyID         int16
+	stateID         int16
+	count           int
+	electionGroupID int32
+	geoTargets      []seedGeoTarget
+	userIDs         []int64
 }
 
-// SeedPartyAgentApplicationsResponse represents the outcome of the agent application seeding.
-type SeedPartyAgentApplicationsResponse struct {
-	PartyID             int16  `json:"party_id"`
-	ElectionGroupID     int32  `json:"election_group_id"`
-	StateID             int16  `json:"state_id"`
-	ApplicationsCreated int    `json:"applications_created"`
-	TargetCount         int    `json:"target_count"`
-	Role                string `json:"role"`
-}
-
-type seedPollingUnit struct {
-	id      int32
-	stateID int16
-	lgaID   *int32
-	wardID  *int32
-}
-
-// SeedPartyAgentApplications seeds pending agent applications for a party using existing eligible users.
-func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPartyAgentApplicationsRequest) (SeedPartyAgentApplicationsResponse, error) {
-	// Validate target party
-	if req.PartyID <= 0 {
-		return SeedPartyAgentApplicationsResponse{}, errors.New("party_id is required")
+// preparePartyAgentSeedContext validates common inputs, fetches up to `count` polling units
+// for the state, and selects eligible unassigned users.
+func (s *SeedService) preparePartyAgentSeedContext(
+	ctx context.Context,
+	partyID int16,
+	stateID int16,
+	count int,
+	electionGroupID int32,
+	onlyUnassignedPUs bool,
+) (*partyAgentSeedContext, error) {
+	if electionGroupID <= 0 {
+		return nil, errors.New("election_group_id is required")
+	}
+	if partyID <= 0 {
+		return nil, errors.New("party_id is required")
+	}
+	if stateID <= 0 {
+		return nil, errors.New("state_id is required")
+	}
+	if count <= 0 {
+		count = 300
 	}
 
-	var partyExists bool
-	if err := s.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM parties WHERE id = $1)", req.PartyID).Scan(&partyExists); err != nil {
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("failed verifying party: %w", err)
-	}
-	if !partyExists {
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("party with id %d not found", req.PartyID)
-	}
-
-	// Validate target state
-	if req.StateID <= 0 {
-		return SeedPartyAgentApplicationsResponse{}, errors.New("state_id is required")
-	}
-
-	// Apply default count and role
-	if req.Count <= 0 {
-		req.Count = 300
-	}
-	if req.Role == "" {
-		req.Role = constants.RolePollingAgent
-	}
-	switch req.Role {
-	case constants.RolePollingAgent, constants.RoleStateElectionSupervisor, constants.RoleLgaElectionSupervisor, constants.RoleWardElectionSupervisor:
-	default:
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("invalid role %q", req.Role)
-	}
-
-	// Resolve target election group if not explicitly provided
-	if req.ElectionGroupID <= 0 {
-		err := s.pool.QueryRow(ctx, `
-			SELECT id FROM election_groups 
-			WHERE active = true AND accepts_agents = true AND election_date >= CURRENT_DATE 
-			ORDER BY election_date ASC, id ASC 
-			LIMIT 1
-		`).Scan(&req.ElectionGroupID)
-		if err != nil {
-			return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("no active election group accepting agents found: %w", err)
-		}
-	}
-
-	// Fetch real polling units to associate with applications
+	// Pull up to `count` polling units (with LGA and ward) for the state, optionally skipping PUs already staffed by this party
+	var geoTargets []seedGeoTarget
 	puRows, err := s.pool.Query(ctx, `
-		SELECT id, state_id, lga_id, ward_id 
+		SELECT id, lga_id, ward_id 
 		FROM polling_units 
 		WHERE state_id = $1 
+		  AND ($3::bool IS FALSE OR NOT EXISTS (
+		      SELECT 1 FROM polling_unit_assignments pua
+		      WHERE pua.polling_unit_id = polling_units.id
+		        AND pua.election_group_id = $4
+		        AND pua.party_id = $5
+		  ))
 		ORDER BY id ASC 
 		LIMIT $2
-	`, req.StateID, req.Count)
+	`, stateID, count, onlyUnassignedPUs, electionGroupID, partyID)
 	if err != nil {
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("failed fetching polling units: %w", err)
+		return nil, fmt.Errorf("failed fetching polling units: %w", err)
 	}
 	defer puRows.Close()
 
-	var pollingUnits []seedPollingUnit
+	// Scan each polling unit row into a geography target
 	for puRows.Next() {
-		var pu seedPollingUnit
-		var stateIDInt int32
-		if err := puRows.Scan(&pu.id, &stateIDInt, &pu.lgaID, &pu.wardID); err != nil {
-			return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("failed scanning polling unit: %w", err)
+		var puID int32
+		var target seedGeoTarget
+		if err := puRows.Scan(&puID, &target.lgaID, &target.wardID); err != nil {
+			return nil, fmt.Errorf("failed scanning polling unit: %w", err)
 		}
-		pu.stateID = int16(stateIDInt)
-		pollingUnits = append(pollingUnits, pu)
-	}
-	if len(pollingUnits) == 0 {
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("no polling units found for state_id %d", req.StateID)
+
+		// Attach PU and state IDs before appending to the target list
+		target.pollingUnitID = &puID
+		target.stateID = stateID
+		geoTargets = append(geoTargets, target)
 	}
 
-	// Fetch eligible users without administrative roles, candidacies, or existing applications
+	if len(geoTargets) == 0 {
+		return nil, fmt.Errorf("no polling units found for state_id %d", stateID)
+	}
+
+	// Fetch eligible unassigned users up to the requested count
+	userIDs, err := s.fetchEligibleAgentUserIDs(ctx, partyID, electionGroupID, count)
+	if err != nil {
+		return nil, err
+	}
+
+	return &partyAgentSeedContext{
+		partyID:         partyID,
+		stateID:         stateID,
+		count:           count,
+		electionGroupID: electionGroupID,
+		geoTargets:      geoTargets,
+		userIDs:         userIDs,
+	}, nil
+}
+
+// fetchEligibleAgentUserIDs returns up to `limit` unassigned user IDs for the given party and election group.
+func (s *SeedService) fetchEligibleAgentUserIDs(ctx context.Context, partyID int16, electionGroupID int32, limit int) ([]int64, error) {
 	userRows, err := s.pool.Query(ctx, `
 		SELECT u.id
 		FROM users u
-		WHERE (u.has_role IS FALSE OR u.has_role IS NULL)
-		  AND (u.is_politician IS FALSE OR u.is_politician IS NULL)
-		  AND (u.party_id IS NULL OR u.party_id = $1)
+		WHERE (u.party_id IS NULL OR u.party_id = $1)
 		  AND NOT EXISTS (
 		      SELECT 1 FROM party_agent_applications pa
 		      WHERE pa.user_id = u.id AND pa.election_group_id = $2
-		  )
-		  AND NOT EXISTS (
-		      SELECT 1 FROM party_position_assignments ppa
-		      WHERE ppa.user_id = u.id AND ppa.status = 'active'
 		  )
 		  AND NOT EXISTS (
 		      SELECT 1 FROM election_candidates ec
@@ -2586,11 +2392,23 @@ func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPa
 		      SELECT 1 FROM polling_unit_assignments pua
 		      WHERE pua.user_id = u.id AND pua.election_group_id = $2
 		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM ward_election_supervisors wes
+		      WHERE wes.user_id = u.id AND wes.election_group_id = $2
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM lga_election_supervisors les
+		      WHERE les.user_id = u.id AND les.election_group_id = $2
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM state_election_supervisors ses
+		      WHERE ses.user_id = u.id AND ses.election_group_id = $2
+		  )
 		ORDER BY u.id ASC
 		LIMIT $3
-	`, req.PartyID, req.ElectionGroupID, req.Count)
+	`, partyID, electionGroupID, limit)
 	if err != nil {
-		return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("failed fetching eligible users: %w", err)
+		return nil, fmt.Errorf("failed fetching eligible users: %w", err)
 	}
 	defer userRows.Close()
 
@@ -2598,12 +2416,26 @@ func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPa
 	for userRows.Next() {
 		var uid int64
 		if err := userRows.Scan(&uid); err != nil {
-			return SeedPartyAgentApplicationsResponse{}, fmt.Errorf("failed scanning user id: %w", err)
+			return nil, fmt.Errorf("failed scanning user id: %w", err)
 		}
 		userIDs = append(userIDs, uid)
 	}
 	if len(userIDs) == 0 {
-		return SeedPartyAgentApplicationsResponse{}, errors.New("no eligible users found to create agent applications")
+		return nil, errors.New("no eligible users found to seed party agents")
+	}
+	return userIDs, nil
+}
+
+// SeedPartyAgentApplications seeds pending polling agent applications for a party using existing eligible users.
+func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPartyAgentApplicationsRequest) (SeedPartyAgentApplicationsResponse, error) {
+	if req.Role != "" && req.Role != constants.RolePollingAgent {
+		return SeedPartyAgentApplicationsResponse{}, errors.New("only polling_agent applications are supported")
+	}
+
+	// Validate scope, resolve target units, and fetch eligible unassigned users
+	seedCtx, err := s.preparePartyAgentSeedContext(ctx, req.PartyID, req.StateID, req.Count, req.ElectionGroupID, false)
+	if err != nil {
+		return SeedPartyAgentApplicationsResponse{}, err
 	}
 
 	// Start transaction for batch creation
@@ -2629,25 +2461,25 @@ func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPa
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
 		ON CONFLICT (election_group_id, user_id) DO NOTHING
 	`
-	for i, userID := range userIDs {
-		// Distribute applicants across polling units round-robin, allowing multiple applicants per unit if needed
-		pu := pollingUnits[i%len(pollingUnits)]
+	for i, userID := range seedCtx.userIDs {
+		// Distribute applicants across target geography units round-robin
+		geo := seedCtx.geoTargets[i%len(seedCtx.geoTargets)]
 		batch.Queue(insertQuery,
-			req.ElectionGroupID,
-			req.PartyID,
+			seedCtx.electionGroupID,
+			seedCtx.partyID,
 			userID,
-			pu.id,
-			pu.stateID,
-			pu.lgaID,
-			pu.wardID,
-			req.Role,
+			geo.pollingUnitID,
+			geo.stateID,
+			geo.lgaID,
+			geo.wardID,
+			constants.RolePollingAgent,
 		)
 	}
 
 	// Execute application batch
 	br := tx.SendBatch(ctx, batch)
 	var createdCount int
-	for range userIDs {
+	for range seedCtx.userIDs {
 		tag, err := br.Exec()
 		if err != nil {
 			br.Close()
@@ -2665,20 +2497,239 @@ func (s *SeedService) SeedPartyAgentApplications(ctx context.Context, req SeedPa
 	}
 
 	// Invalidate cached active application status for affected users in a single batch
-	if len(userIDs) > 0 {
-		keysToDelete := make([]string, 0, len(userIDs))
-		for _, userID := range userIDs {
+	if len(seedCtx.userIDs) > 0 {
+		keysToDelete := make([]string, 0, len(seedCtx.userIDs))
+		for _, userID := range seedCtx.userIDs {
 			keysToDelete = append(keysToDelete, fmt.Sprintf("%s%d", db.RedisUserHasActiveAgentApp, userID))
 		}
 		_ = s.rdb.Del(ctx, keysToDelete...).Err()
 	}
 
 	return SeedPartyAgentApplicationsResponse{
+		PartyID:             seedCtx.partyID,
+		ElectionGroupID:     seedCtx.electionGroupID,
+		StateID:             seedCtx.stateID,
+		ApplicationsCreated: createdCount,
+		TargetCount:         seedCtx.count,
+		Role:                constants.RolePollingAgent,
+	}, nil
+}
+
+// seedApprovedAssignments batch-inserts approved assignments for the given role, targets, and users,
+// and invalidates the affected assignment caches.
+func (s *SeedService) seedApprovedAssignments(
+	ctx context.Context,
+	partyID int16,
+	electionGroupID int32,
+	role string,
+	geoTargets []seedGeoTarget,
+	userIDs []int64,
+) (int, error) {
+	if len(geoTargets) == 0 || len(userIDs) == 0 {
+		return 0, nil
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("failed starting transaction: %w", err)
+	}
+
+	batch := &pgx.Batch{}
+	appInsertQuery := `
+		INSERT INTO party_agent_applications (
+			election_group_id,
+			party_id,
+			user_id,
+			polling_unit_id,
+			state_id,
+			lga_id,
+			ward_id,
+			role,
+			status
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'accepted')
+		ON CONFLICT (election_group_id, user_id) DO NOTHING
+	`
+
+	// Assign users round-robin across the resolved target units (PU, ward, LGA, or state)
+	for i, userID := range userIDs {
+		geo := geoTargets[i%len(geoTargets)]
+
+		batch.Queue(appInsertQuery,
+			electionGroupID,
+			partyID,
+			userID,
+			geo.pollingUnitID,
+			geo.stateID,
+			geo.lgaID,
+			geo.wardID,
+			role,
+		)
+
+		switch role {
+		case constants.RoleStateElectionSupervisor:
+			batch.Queue(`
+				INSERT INTO state_election_supervisors (
+					user_id, state_id, election_group_id, party_id, role_type, potential_payment_kobo
+				) VALUES ($1, $2, $3, $4, $5, 0)
+				ON CONFLICT DO NOTHING
+			`, userID, geo.stateID, electionGroupID, partyID, role)
+		case constants.RoleLgaElectionSupervisor:
+			batch.Queue(`
+				INSERT INTO lga_election_supervisors (
+					user_id, state_id, lga_id, election_group_id, party_id, role_type, potential_payment_kobo
+				) VALUES ($1, $2, $3, $4, $5, $6, 0)
+				ON CONFLICT DO NOTHING
+			`, userID, geo.stateID, geo.lgaID, electionGroupID, partyID, role)
+		case constants.RoleWardElectionSupervisor:
+			batch.Queue(`
+				INSERT INTO ward_election_supervisors (
+					user_id, state_id, lga_id, ward_id, election_group_id, party_id, role_type, potential_payment_kobo
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, 0)
+				ON CONFLICT DO NOTHING
+			`, userID, geo.stateID, geo.lgaID, geo.wardID, electionGroupID, partyID, role)
+		case constants.RolePollingAgent:
+			batch.Queue(`
+				INSERT INTO polling_unit_assignments (
+					user_id, polling_unit_id, election_group_id, party_id, state_id, lga_id, ward_id, role_type, potential_payment_kobo
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0)
+				ON CONFLICT DO NOTHING
+			`, userID, geo.pollingUnitID, electionGroupID, partyID, geo.stateID, geo.lgaID, geo.wardID, role)
+		}
+	}
+
+	br := tx.SendBatch(ctx, batch)
+	assigned := 0
+	for range userIDs {
+		// 1st queued query per user: accepted application row
+		if _, err := br.Exec(); err != nil {
+			br.Close()
+			_ = tx.Rollback(ctx)
+			return 0, fmt.Errorf("failed inserting accepted application: %w", err)
+		}
+		// 2nd queued query per user: role-specific assignment row
+		tag, err := br.Exec()
+		if err != nil {
+			br.Close()
+			_ = tx.Rollback(ctx)
+			return 0, fmt.Errorf("failed inserting agent assignment: %w", err)
+		}
+		if tag.RowsAffected() > 0 {
+			assigned++
+		}
+	}
+	_ = br.Close()
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("failed committing approved agents transaction: %w", err)
+	}
+
+	// Invalidate active-app and assignment caches for affected users
+	keysToDelete := make([]string, 0, len(userIDs)*5)
+	for _, userID := range userIDs {
+		keysToDelete = append(keysToDelete,
+			fmt.Sprintf("%s%d", db.RedisUserHasActiveAgentApp, userID),
+			fmt.Sprintf("%s%d:eg:%d", db.RedisUserPollingUnitAssignment, userID, electionGroupID),
+			fmt.Sprintf("%s%d:eg:%d", db.RedisStateSupervisorAssignment, userID, electionGroupID),
+			fmt.Sprintf("%s%d:eg:%d", db.RedisLgaSupervisorAssignment, userID, electionGroupID),
+			fmt.Sprintf("%s%d:eg:%d", db.RedisWardSupervisorAssignment, userID, electionGroupID),
+		)
+	}
+	_ = s.rdb.Del(ctx, keysToDelete...).Err()
+
+	return assigned, nil
+}
+
+// SeedApprovedPartyAgents directly seeds approved polling unit agents plus matching ward & LGA supervisors
+// for every ward/LGA covered by those PUs, and 2 state supervisors per state.
+func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedApprovedPartyAgentsRequest) (SeedApprovedPartyAgentsResponse, error) {
+	// Require at least one target state
+	if len(req.StateIDs) == 0 {
+		return SeedApprovedPartyAgentsResponse{}, errors.New("state_ids is required")
+	}
+
+	const stateSupervisorsPerState = 2
+
+	// Aggregate assigned counts across all requested states
+	var (
+		totalAgents      int
+		totalSupervisors int
+		totalTarget      int
+	)
+
+	// Seed polling unit agents and matching supervisors state-by-state
+	for _, stateID := range req.StateIDs {
+		puCtx, err := s.preparePartyAgentSeedContext(ctx, req.PartyID, stateID, req.Count, req.ElectionGroupID)
+		if err != nil {
+			return SeedApprovedPartyAgentsResponse{}, err
+		}
+		assigned, err := s.seedApprovedAssignments(ctx, req.PartyID, req.ElectionGroupID, constants.RolePollingAgent, puCtx.geoTargets, puCtx.userIDs)
+		if err != nil {
+			return SeedApprovedPartyAgentsResponse{}, err
+		}
+		totalTarget += puCtx.count
+		totalAgents += assigned
+
+		// Derive distinct wards and LGAs from the seeded polling units
+		seenWards := make(map[int32]struct{})
+		seenLGAs := make(map[int32]struct{})
+		var wardTargets []seedGeoTarget
+		var lgaTargets []seedGeoTarget
+
+		for _, pu := range puCtx.geoTargets {
+			if pu.wardID != nil {
+				if _, ok := seenWards[*pu.wardID]; !ok {
+					seenWards[*pu.wardID] = struct{}{}
+					wardTargets = append(wardTargets, seedGeoTarget{
+						stateID: stateID,
+						lgaID:   pu.lgaID,
+						wardID:  pu.wardID,
+					})
+				}
+			}
+			if pu.lgaID != nil {
+				if _, ok := seenLGAs[*pu.lgaID]; !ok {
+					seenLGAs[*pu.lgaID] = struct{}{}
+					lgaTargets = append(lgaTargets, seedGeoTarget{
+						stateID: stateID,
+						lgaID:   pu.lgaID,
+					})
+				}
+			}
+		}
+
+		// Seed 1 supervisor per ward, 1 per LGA, and 2 for the state
+		supervisorBatches := []struct {
+			role    string
+			targets []seedGeoTarget
+			count   int
+		}{
+			{constants.RoleWardElectionSupervisor, wardTargets, len(wardTargets)},
+			{constants.RoleLgaElectionSupervisor, lgaTargets, len(lgaTargets)},
+			{constants.RoleStateElectionSupervisor, []seedGeoTarget{{stateID: stateID}}, stateSupervisorsPerState},
+		}
+
+		for _, sb := range supervisorBatches {
+			if sb.count == 0 || len(sb.targets) == 0 {
+				continue
+			}
+			supUserIDs, uErr := s.fetchEligibleAgentUserIDs(ctx, req.PartyID, req.ElectionGroupID, sb.count)
+			if uErr != nil {
+				return SeedApprovedPartyAgentsResponse{}, uErr
+			}
+			supAssigned, sErr := s.seedApprovedAssignments(ctx, req.PartyID, req.ElectionGroupID, sb.role, sb.targets, supUserIDs)
+			if sErr != nil {
+				return SeedApprovedPartyAgentsResponse{}, sErr
+			}
+			totalSupervisors += supAssigned
+		}
+	}
+
+	return SeedApprovedPartyAgentsResponse{
 		PartyID:             req.PartyID,
 		ElectionGroupID:     req.ElectionGroupID,
-		StateID:             req.StateID,
-		ApplicationsCreated: createdCount,
-		TargetCount:         req.Count,
-		Role:                req.Role,
+		StateIDs:            req.StateIDs,
+		AgentsAssigned:      totalAgents,
+		SupervisorsAssigned: totalSupervisors,
+		TargetCount:         totalTarget,
 	}, nil
 }

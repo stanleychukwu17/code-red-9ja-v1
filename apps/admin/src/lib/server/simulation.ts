@@ -57,7 +57,7 @@ export const previewUpdatesSimulation = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
       election_group_id: number;
-      party_id?: number;
+      party_id: number;
       state_ids?: number[];
       max_per_state?: number;
       media_root_prefix?: string;
@@ -65,11 +65,7 @@ export const previewUpdatesSimulation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{
-        success: boolean;
-        data?: UpdatesPreviewResponse;
-        message?: string;
-      }>(API_URL.simulation.previewUpdates, {
+      return await apiFetchJson<{ success: boolean; data?: UpdatesPreviewResponse; message?: string }>(API_URL.simulation.previewUpdates, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -86,7 +82,7 @@ export const runUpdatesSimulation = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
       election_group_id: number;
-      party_id?: number;
+      party_id: number;
       state_ids?: number[];
       max_per_state?: number;
       limit?: number;
@@ -102,11 +98,7 @@ export const runUpdatesSimulation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{
-        success: boolean;
-        data?: RunUpdatesWaveResponse;
-        message?: string;
-      }>(API_URL.simulation.runUpdates, {
+      return await apiFetchJson<{ success: boolean; data?: RunUpdatesWaveResponse; message?: string }>(API_URL.simulation.runUpdates, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -123,17 +115,13 @@ export const resetUpdatesSimulation = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
       election_group_id: number;
-      party_id?: number;
+      party_id: number;
       state_ids?: number[];
     }) => data,
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{
-        success: boolean;
-        data?: ResetUpdatesResponse;
-        message?: string;
-      }>(API_URL.simulation.resetUpdates, {
+      return await apiFetchJson<{ success: boolean; data?: ResetUpdatesResponse; message?: string }>(API_URL.simulation.resetUpdates, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -142,6 +130,40 @@ export const resetUpdatesSimulation = createServerFn({ method: "POST" })
       return {
         success: false,
         message: error?.message || "Failed to reset simulated updates",
+      };
+    }
+  });
+
+export type SeedApprovedPartyAgentsResponse = {
+  party_id: number;
+  election_group_id: number;
+  state_ids: number[];
+  agents_assigned: number;
+  supervisors_assigned: number;
+  target_count: number;
+};
+
+export const seedApprovedPartyAgents = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      party_id: number;
+      state_ids?: number[];
+      count?: number;
+      election_group_id?: number;
+      only_unassigned_pus?: boolean;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      return await apiFetchJson<{ success: boolean; data?: SeedApprovedPartyAgentsResponse; message?: string }>(API_URL.seed.approvedPartyAgents, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    } catch (error: any) {
+      return {
+        success: false,
+        message: error?.message || "Failed to seed approved party agents",
       };
     }
   });

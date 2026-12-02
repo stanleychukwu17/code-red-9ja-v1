@@ -9,55 +9,23 @@ import (
 	"strings"
 	"time"
 
+	"free9ja/api/internal/db/queries"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	queries queries.Querier
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
-}
-
-type assignedAgentRow struct {
-	AssignmentID          int64
-	UserID                int64
-	PartyID               int16
-	StateID               int16
-	StateName             string
-	StateLat              *float64
-	StateLng              *float64
-	LgaID                 int32
-	LgaName               string
-	WardID                int32
-	WardName              string
-	PollingUnitID         int32
-	PUName                string
-	PUCode                string
-	PULat                 *float64
-	PULng                 *float64
-	SenatorialDistrictID  pgtype.Int4
-	FederalConstituencyID pgtype.Int4
-	StateConstituencyID   pgtype.Int4
-}
-
-type assignedSupervisorRow struct {
-	RoleType              string
-	UserID                int64
-	PartyID               int16
-	StateID               int16
-	StateName             string
-	StateLat              *float64
-	StateLng              *float64
-	LgaID                 pgtype.Int4
-	WardID                pgtype.Int4
-	SenatorialDistrictID  pgtype.Int4
-	FederalConstituencyID pgtype.Int4
-	StateConstituencyID   pgtype.Int4
-	AreaName              string
+	return &Service{
+		pool:    pool,
+		queries: queries.New(pool),
+	}
 }
 
 type preparedUpdate struct {
@@ -106,61 +74,61 @@ func normalizeMediaRoot(prefix string) string {
 	return trimmed
 }
 
+// Preview aggregates assigned agent/supervisor counts (per state and total),
+// existing updates/issues, and matching R2 media folders for the requested scope.
 func (s *Service) Preview(ctx context.Context, req PreviewRequest) (*PreviewResponse, error) {
 	if req.ElectionGroupID <= 0 {
 		return nil, errors.New("election_group_id is required")
 	}
+	if req.PartyID <= 0 {
+		return nil, errors.New("party_id is required")
+	}
 
+	// Empty state filters are passed as nil so SQL "$x IS NULL" skips filtering
 	stateFilter := req.StateIDs
 	if len(stateFilter) == 0 {
 		stateFilter = nil
 	}
 
-	var partyFilter interface{}
-	if req.PartyID != nil && *req.PartyID > 0 {
-		partyFilter = *req.PartyID
-	}
+	// PartyID is required above, so partyFilter always scopes queries to a single party
+	partyFilter := req.PartyID
 
+	// Lazy-initialize per-state breakdown entries as each query returns rows
 	byStateMap := make(map[int16]*StateAssignmentCount)
 	ensureState := func(id int16, name string) *StateAssignmentCount {
 		if existing, ok := byStateMap[id]; ok {
 			return existing
 		}
+
 		entry := &StateAssignmentCount{
 			StateID:   id,
 			StateName: name,
 			ZoneSlug:  StateZoneSlug(id),
 		}
+
 		byStateMap[id] = entry
 		return entry
 	}
 
 	// 1. Count polling unit assignments per state
-	puRows, err := s.pool.Query(ctx, `
-		SELECT pua.state_id, st.name, COUNT(*)::int
-		FROM polling_unit_assignments pua
-		JOIN c_states st ON st.id = pua.state_id
-		WHERE pua.election_group_id = $1
-		  AND ($2::smallint IS NULL OR pua.party_id = $2)
-		  AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
-		GROUP BY pua.state_id, st.name
-	`, req.ElectionGroupID, partyFilter, stateFilter)
+	puRows, err := s.queries.CountSimulationPollingUnitAssignmentsByState(ctx, queries.CountSimulationPollingUnitAssignmentsByStateParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to count polling unit assignments: %w", err)
 	}
-	defer puRows.Close()
 
 	totalPUAgents := 0
 	totalCappedPUAgents := 0
-	for puRows.Next() {
-		var stID int16
-		var stName string
-		var cnt int
-		if err := puRows.Scan(&stID, &stName, &cnt); err != nil {
-			return nil, err
-		}
-		entry := ensureState(stID, stName)
+	for _, row := range puRows {
+		cnt := int(row.Count)
+		entry := ensureState(row.StateID, row.StateName)
 		entry.PollingAgents = cnt
+
+		// DONE: above
+		// Apply optional per-state PU cap (0 means uncapped)
 		capped := cnt
 		if req.MaxPerState > 0 && capped > req.MaxPerState {
 			capped = req.MaxPerState
@@ -169,75 +137,73 @@ func (s *Service) Preview(ctx context.Context, req PreviewRequest) (*PreviewResp
 		totalPUAgents += cnt
 		totalCappedPUAgents += capped
 	}
-	if err := puRows.Err(); err != nil {
-		return nil, err
-	}
 
 	// 2. Count supervisor assignments per state (ward, lga, state)
-	countSupervisors := func(table string, apply func(*StateAssignmentCount, int)) (int, error) {
-		q := fmt.Sprintf(`
-			SELECT s.state_id, st.name, COUNT(*)::int
-			FROM %s s
-			JOIN c_states st ON st.id = s.state_id
-			WHERE s.election_group_id = $1
-			  AND ($2::smallint IS NULL OR s.party_id = $2)
-			  AND ($3::smallint[] IS NULL OR s.state_id = ANY($3::smallint[]))
-			GROUP BY s.state_id, st.name
-		`, table)
-		rows, qErr := s.pool.Query(ctx, q, req.ElectionGroupID, partyFilter, stateFilter)
-		if qErr != nil {
-			return 0, qErr
-		}
-		defer rows.Close()
-		total := 0
-		for rows.Next() {
-			var stID int16
-			var stName string
-			var cnt int
-			if sErr := rows.Scan(&stID, &stName, &cnt); sErr != nil {
-				return 0, sErr
-			}
-			apply(ensureState(stID, stName), cnt)
-			total += cnt
-		}
-		return total, rows.Err()
-	}
-
-	wardTotal, err := countSupervisors("ward_election_supervisors", func(s *StateAssignmentCount, c int) { s.WardSupervisors = c })
+	wardRows, err := s.queries.CountSimulationWardSupervisorsByState(ctx, queries.CountSimulationWardSupervisorsByStateParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to count ward supervisors: %w", err)
 	}
-	lgaTotal, err := countSupervisors("lga_election_supervisors", func(s *StateAssignmentCount, c int) { s.LgaSupervisors = c })
+	wardTotal := 0
+	for _, row := range wardRows {
+		cnt := int(row.Count)
+		ensureState(row.StateID, row.StateName).WardSupervisors = cnt
+		wardTotal += cnt
+	}
+
+	lgaRows, err := s.queries.CountSimulationLgaSupervisorsByState(ctx, queries.CountSimulationLgaSupervisorsByStateParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to count lga supervisors: %w", err)
 	}
-	stateSupTotal, err := countSupervisors("state_election_supervisors", func(s *StateAssignmentCount, c int) { s.StateSupervisors = c })
+	lgaTotal := 0
+	for _, row := range lgaRows {
+		cnt := int(row.Count)
+		ensureState(row.StateID, row.StateName).LgaSupervisors = cnt
+		lgaTotal += cnt
+	}
+
+	stateRows, err := s.queries.CountSimulationStateSupervisorsByState(ctx, queries.CountSimulationStateSupervisorsByStateParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to count state supervisors: %w", err)
 	}
+	stateSupTotal := 0
+	for _, row := range stateRows {
+		cnt := int(row.Count)
+		ensureState(row.StateID, row.StateName).StateSupervisors = cnt
+		stateSupTotal += cnt
+	}
 
 	// 3. Existing simulated/live updates & issues count for context
-	var existingUpdates int
-	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(*)::int
-		FROM polling_unit_updates
-		WHERE election_group_id = $1
-		  AND ($2::smallint IS NULL OR party_id = $2)
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter).Scan(&existingUpdates); err != nil {
+	existingUpdatesCount, err := s.queries.CountSimulationExistingUpdates(ctx, queries.CountSimulationExistingUpdatesParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to count existing updates: %w", err)
 	}
+	existingUpdates := int(existingUpdatesCount)
 
-	var existingIssues int
-	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(*)::int
-		FROM polling_unit_with_issues_main
-		WHERE election_group_id = $1
-		  AND ($2::smallint IS NULL OR party_id = $2)
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter).Scan(&existingIssues); err != nil {
+	existingIssuesCount, err := s.queries.CountSimulationExistingIssues(ctx, queries.CountSimulationExistingIssuesParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         partyFilter,
+		StateIds:        stateFilter,
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to count existing issues: %w", err)
 	}
+	existingIssues := int(existingIssuesCount)
 
 	// 4. Load folder-ID media index
 	mediaIdx, err := LoadFolderIndex(ctx, s.pool, normalizeMediaRoot(req.MediaRootPrefix))
@@ -245,6 +211,7 @@ func (s *Service) Preview(ctx context.Context, req PreviewRequest) (*PreviewResp
 		return nil, err
 	}
 
+	// Flatten and sort per-state breakdown alphabetically for deterministic UI display
 	byState := make([]StateAssignmentCount, 0, len(byStateMap))
 	for _, entry := range byStateMap {
 		byState = append(byState, *entry)
@@ -273,6 +240,9 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 	if req.ElectionGroupID <= 0 {
 		return nil, errors.New("election_group_id is required")
 	}
+	if req.PartyID <= 0 {
+		return nil, errors.New("party_id is required")
+	}
 
 	includeAgents := boolOrDefault(req.IncludeAgents, true)
 	includeSupervisors := boolOrDefault(req.IncludeSupervisors, true)
@@ -289,10 +259,8 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 	emergencyRate := clampPercent(req.EmergencyRate)
 	mediaRate := clampPercent(req.MediaAttachRate)
 
-	var partyFilter interface{}
-	if req.PartyID != nil && *req.PartyID > 0 {
-		partyFilter = *req.PartyID
-	}
+	// PartyID is required above, so partyFilter always scopes queries to a single party
+	partyFilter := req.PartyID
 	stateFilter := req.StateIDs
 	if len(stateFilter) == 0 {
 		stateFilter = nil
@@ -315,7 +283,7 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 		}
 	}
 
-	var agents []assignedAgentRow
+	var agents []queries.ListSimulationAssignedAgentsRow
 	if includeAgents {
 		var err error
 		agents, err = s.fetchAssignedAgents(ctx, req.ElectionGroupID, partyFilter, stateFilter, req.MaxPerState, agentLimit)
@@ -324,7 +292,7 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 		}
 	}
 
-	var supervisors []assignedSupervisorRow
+	var supervisors []queries.ListSimulationAssignedSupervisorsRow
 	if includeSupervisors {
 		var err error
 		supervisors, err = s.fetchAssignedSupervisors(ctx, req.ElectionGroupID, partyFilter, stateFilter, supervisorLimit)
@@ -356,7 +324,7 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 
 	for _, ag := range agents {
 		zoneSlug := StateZoneSlug(ag.StateID)
-		script := BuildAgentUpdateScript(rng, wave, issueRate, emergencyRate, ag.PUName, ag.PUCode, ag.WardName, ag.LgaName)
+		script := BuildAgentUpdateScript(rng, wave, issueRate, emergencyRate, ag.PuName, ag.PuCode, ag.WardName, ag.LgaName)
 
 		var media *DemoMediaAsset
 		if mediaRate > 0 && rng.Intn(100) < mediaRate {
@@ -365,7 +333,7 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 			}
 		}
 
-		lat, lng := jitterCoordinates(rng, ag.PULat, ag.PULng, ag.StateLat, ag.StateLng)
+		lat, lng := jitterCoordinates(rng, ag.PuLat, ag.PuLng, ag.StateLat, ag.StateLng)
 		acc := 6.0 + rng.Float64()*16.0
 		createdAt := baseTime.Add(-time.Duration(rng.Intn(120)) * time.Second)
 
@@ -402,7 +370,7 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 			}
 		}
 
-		lat, lng := jitterCoordinates(rng, nil, nil, sup.StateLat, sup.StateLng)
+		lat, lng := jitterCoordinates(rng, pgtype.Float8{}, pgtype.Float8{}, sup.StateLat, sup.StateLng)
 		acc := 8.0 + rng.Float64()*18.0
 		createdAt := baseTime.Add(-time.Duration(rng.Intn(120)) * time.Second)
 
@@ -414,8 +382,8 @@ func (s *Service) RunUpdatesWave(ctx context.Context, req RunUpdatesWaveRequest)
 			ElectionGroupID:       req.ElectionGroupID,
 			PartyID:               sup.PartyID,
 			StateID:               sup.StateID,
-			LgaID:                 sup.LgaID,
-			WardID:                sup.WardID,
+			LgaID:                 pgtype.Int4{Int32: sup.LgaID, Valid: sup.LgaID > 0},
+			WardID:                pgtype.Int4{Int32: sup.WardID, Valid: sup.WardID > 0},
 			SenatorialDistrictID:  sup.SenatorialDistrictID,
 			FederalConstituencyID: sup.FederalConstituencyID,
 			StateConstituencyID:   sup.StateConstituencyID,
@@ -695,192 +663,59 @@ func (s *Service) insertUpdateChunk(ctx context.Context, chunk []preparedUpdate)
 	return updatesCreated, mediaAttached, issuesCreated, emergenciesCreated, nil
 }
 
-func (s *Service) fetchAssignedAgents(ctx context.Context, electionGroupID int32, partyFilter interface{}, stateFilter []int16, maxPerState, limit int) ([]assignedAgentRow, error) {
-	var query string
-	var args []interface{}
-
+func (s *Service) fetchAssignedAgents(ctx context.Context, electionGroupID int32, partyID int16, stateFilter []int16, maxPerState, limit int) ([]queries.ListSimulationAssignedAgentsRow, error) {
+	rowLimit := pgtype.Int4{Int32: int32(limit), Valid: limit > 0}
 	if maxPerState > 0 {
-		query = `
-			WITH ranked AS (
-				SELECT
-					pua.id AS assignment_id,
-					pua.user_id,
-					pua.party_id,
-					pua.state_id,
-					st.name AS state_name,
-					st.latitude AS state_lat,
-					st.longitude AS state_lng,
-					pua.lga_id,
-					pu.lga_name,
-					pua.ward_id,
-					pu.ward_name,
-					pua.polling_unit_id,
-					pu.name AS pu_name,
-					COALESCE(pu.pu_code, pu.code, '') AS pu_code,
-					pu.latitude AS pu_lat,
-					pu.longitude AS pu_lng,
-					pu.senatorial_district_id,
-					pu.federal_constituency_id,
-					pu.state_constituency_id,
-					ROW_NUMBER() OVER (PARTITION BY pua.state_id ORDER BY random()) AS rn
-				FROM polling_unit_assignments pua
-				JOIN polling_units pu ON pu.id = pua.polling_unit_id
-				JOIN c_states st ON st.id = pua.state_id
-				WHERE pua.election_group_id = $1
-				  AND ($2::smallint IS NULL OR pua.party_id = $2)
-				  AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
-			)
-			SELECT
-				assignment_id, user_id, party_id, state_id, state_name, state_lat, state_lng,
-				lga_id, lga_name, ward_id, ward_name, polling_unit_id, pu_name, pu_code,
-				pu_lat, pu_lng, senatorial_district_id, federal_constituency_id, state_constituency_id
-			FROM ranked
-			WHERE rn <= $4
-			ORDER BY random()
-		`
-		args = []interface{}{electionGroupID, partyFilter, stateFilter, maxPerState}
-		if limit > 0 {
-			query += ` LIMIT $5`
-			args = append(args, limit)
+		cappedRows, err := s.queries.ListSimulationAssignedAgentsCapped(ctx, queries.ListSimulationAssignedAgentsCappedParams{
+			ElectionGroupID: electionGroupID,
+			PartyID:         partyID,
+			StateIds:        stateFilter,
+			MaxPerState:     int32(maxPerState),
+			RowLimit:        rowLimit,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch assigned polling agents: %w", err)
 		}
-	} else {
-		query = `
-			SELECT
-				pua.id AS assignment_id,
-				pua.user_id,
-				pua.party_id,
-				pua.state_id,
-				st.name AS state_name,
-				st.latitude AS state_lat,
-				st.longitude AS state_lng,
-				pua.lga_id,
-				pu.lga_name,
-				pua.ward_id,
-				pu.ward_name,
-				pua.polling_unit_id,
-				pu.name AS pu_name,
-				COALESCE(pu.pu_code, pu.code, '') AS pu_code,
-				pu.latitude AS pu_lat,
-				pu.longitude AS pu_lng,
-				pu.senatorial_district_id,
-				pu.federal_constituency_id,
-				pu.state_constituency_id
-			FROM polling_unit_assignments pua
-			JOIN polling_units pu ON pu.id = pua.polling_unit_id
-			JOIN c_states st ON st.id = pua.state_id
-			WHERE pua.election_group_id = $1
-			  AND ($2::smallint IS NULL OR pua.party_id = $2)
-			  AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
-			ORDER BY random()
-		`
-		args = []interface{}{electionGroupID, partyFilter, stateFilter}
-		if limit > 0 {
-			query += ` LIMIT $4`
-			args = append(args, limit)
+		result := make([]queries.ListSimulationAssignedAgentsRow, len(cappedRows))
+		for i, r := range cappedRows {
+			result[i] = queries.ListSimulationAssignedAgentsRow(r)
 		}
+		return result, nil
 	}
 
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := s.queries.ListSimulationAssignedAgents(ctx, queries.ListSimulationAssignedAgentsParams{
+		ElectionGroupID: electionGroupID,
+		PartyID:         partyID,
+		StateIds:        stateFilter,
+		RowLimit:        rowLimit,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch assigned polling agents: %w", err)
 	}
-	defer rows.Close()
-
-	var result []assignedAgentRow
-	for rows.Next() {
-		var r assignedAgentRow
-		if err := rows.Scan(
-			&r.AssignmentID, &r.UserID, &r.PartyID, &r.StateID, &r.StateName, &r.StateLat, &r.StateLng,
-			&r.LgaID, &r.LgaName, &r.WardID, &r.WardName, &r.PollingUnitID, &r.PUName, &r.PUCode,
-			&r.PULat, &r.PULng, &r.SenatorialDistrictID, &r.FederalConstituencyID, &r.StateConstituencyID,
-		); err != nil {
-			return nil, fmt.Errorf("failed to scan assigned polling agent: %w", err)
-		}
-		result = append(result, r)
-	}
-	return result, rows.Err()
+	return rows, nil
 }
 
-func (s *Service) fetchAssignedSupervisors(ctx context.Context, electionGroupID int32, partyFilter interface{}, stateFilter []int16, limit int) ([]assignedSupervisorRow, error) {
-	query := `
-		SELECT
-			'ward_election_supervisor'::text AS role_type,
-			wes.user_id, wes.party_id, wes.state_id, st.name AS state_name, st.latitude AS state_lat, st.longitude AS state_lng,
-			wes.lga_id, wes.ward_id,
-			w.senatorial_district_id, w.federal_constituency_id, w.state_constituency_id,
-			w.name AS area_name
-		FROM ward_election_supervisors wes
-		JOIN wards w ON w.id = wes.ward_id
-		JOIN c_states st ON st.id = wes.state_id
-		WHERE wes.election_group_id = $1
-		  AND ($2::smallint IS NULL OR wes.party_id = $2)
-		  AND ($3::smallint[] IS NULL OR wes.state_id = ANY($3::smallint[]))
-
-		UNION ALL
-
-		SELECT
-			'lga_election_supervisor'::text AS role_type,
-			les.user_id, les.party_id, les.state_id, st.name AS state_name, st.latitude AS state_lat, st.longitude AS state_lng,
-			les.lga_id, NULL::int AS ward_id,
-			NULL::int AS senatorial_district_id, NULL::int AS federal_constituency_id, NULL::int AS state_constituency_id,
-			l.name AS area_name
-		FROM lga_election_supervisors les
-		JOIN lgas l ON l.id = les.lga_id
-		JOIN c_states st ON st.id = les.state_id
-		WHERE les.election_group_id = $1
-		  AND ($2::smallint IS NULL OR les.party_id = $2)
-		  AND ($3::smallint[] IS NULL OR les.state_id = ANY($3::smallint[]))
-
-		UNION ALL
-
-		SELECT
-			'state_election_supervisor'::text AS role_type,
-			ses.user_id, ses.party_id, ses.state_id, st.name AS state_name, st.latitude AS state_lat, st.longitude AS state_lng,
-			NULL::int AS lga_id, NULL::int AS ward_id,
-			NULL::int AS senatorial_district_id, NULL::int AS federal_constituency_id, NULL::int AS state_constituency_id,
-			st.name AS area_name
-		FROM state_election_supervisors ses
-		JOIN c_states st ON st.id = ses.state_id
-		WHERE ses.election_group_id = $1
-		  AND ($2::smallint IS NULL OR ses.party_id = $2)
-		  AND ($3::smallint[] IS NULL OR ses.state_id = ANY($3::smallint[]))
-
-		ORDER BY random()
-	`
-	args := []interface{}{electionGroupID, partyFilter, stateFilter}
-	if limit > 0 {
-		query += ` LIMIT $4`
-		args = append(args, limit)
-	}
-
-	rows, err := s.pool.Query(ctx, query, args...)
+func (s *Service) fetchAssignedSupervisors(ctx context.Context, electionGroupID int32, partyID int16, stateFilter []int16, limit int) ([]queries.ListSimulationAssignedSupervisorsRow, error) {
+	rows, err := s.queries.ListSimulationAssignedSupervisors(ctx, queries.ListSimulationAssignedSupervisorsParams{
+		RowLimit:        pgtype.Int4{Int32: int32(limit), Valid: limit > 0},
+		ElectionGroupID: electionGroupID,
+		PartyID:         partyID,
+		StateIds:        stateFilter,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch assigned supervisors: %w", err)
 	}
-	defer rows.Close()
-
-	var result []assignedSupervisorRow
-	for rows.Next() {
-		var r assignedSupervisorRow
-		if err := rows.Scan(
-			&r.RoleType, &r.UserID, &r.PartyID, &r.StateID, &r.StateName, &r.StateLat, &r.StateLng,
-			&r.LgaID, &r.WardID, &r.SenatorialDistrictID, &r.FederalConstituencyID, &r.StateConstituencyID, &r.AreaName,
-		); err != nil {
-			return nil, fmt.Errorf("failed to scan assigned supervisor: %w", err)
-		}
-		result = append(result, r)
-	}
-	return result, rows.Err()
+	return rows, nil
 }
 
-func jitterCoordinates(rng *rand.Rand, puLat, puLng, stateLat, stateLng *float64) (float64, float64) {
-	if puLat != nil && puLng != nil && *puLat != 0 && *puLng != 0 {
+func jitterCoordinates(rng *rand.Rand, puLat, puLng pgtype.Float8, stateLat, stateLng float64) (float64, float64) {
+	if puLat.Valid && puLng.Valid && puLat.Float64 != 0 && puLng.Float64 != 0 {
 		// +/- ~40m around actual PU coordinates
-		return *puLat + (rng.Float64()*2-1)*0.0004, *puLng + (rng.Float64()*2-1)*0.0004
+		return puLat.Float64 + (rng.Float64()*2-1)*0.0004, puLng.Float64 + (rng.Float64()*2-1)*0.0004
 	}
-	if stateLat != nil && stateLng != nil && *stateLat != 0 && *stateLng != 0 {
+	if stateLat != 0 && stateLng != 0 {
 		// Spread around state centroid when PU has null lat/lng
-		return *stateLat + (rng.Float64()*2-1)*0.025, *stateLng + (rng.Float64()*2-1)*0.025
+		return stateLat + (rng.Float64()*2-1)*0.025, stateLng + (rng.Float64()*2-1)*0.025
 	}
 	// Fallback Nigeria center (Abuja)
 	return 9.0765 + (rng.Float64()*2-1)*0.02, 7.3986 + (rng.Float64()*2-1)*0.02
@@ -894,11 +729,12 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 	if req.ElectionGroupID <= 0 {
 		return nil, errors.New("election_group_id is required")
 	}
-
-	var partyFilter interface{}
-	if req.PartyID != nil && *req.PartyID > 0 {
-		partyFilter = *req.PartyID
+	if req.PartyID <= 0 {
+		return nil, errors.New("party_id is required")
 	}
+
+	// PartyID is required above, so partyFilter always scopes queries to a single party
+	partyFilter := req.PartyID
 	stateFilter := req.StateIDs
 	if len(stateFilter) == 0 {
 		stateFilter = nil
@@ -914,7 +750,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 	delIssuesTag, err := tx.Exec(ctx, `
 		DELETE FROM polling_unit_with_issues_main
 		WHERE election_group_id = $1
-		  AND ($2::smallint IS NULL OR party_id = $2)
+		  AND party_id = $2
 		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
 	`, req.ElectionGroupID, partyFilter, stateFilter)
 	if err != nil {
@@ -925,7 +761,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 	delUpdatesTag, err := tx.Exec(ctx, `
 		DELETE FROM polling_unit_updates
 		WHERE election_group_id = $1
-		  AND ($2::smallint IS NULL OR party_id = $2)
+		  AND party_id = $2
 		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
 	`, req.ElectionGroupID, partyFilter, stateFilter)
 	if err != nil {
@@ -940,7 +776,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		    election_ended_at = NULL,
 		    last_update_at = NULL
 		WHERE election_group_id = $1
-		  AND ($2::smallint IS NULL OR party_id = $2)
+		  AND party_id = $2
 		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
 	`, req.ElectionGroupID, partyFilter, stateFilter); err != nil {
 		return nil, fmt.Errorf("failed to reset polling_unit_assignments timestamps: %w", err)
@@ -952,7 +788,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 			SET arrived_at = NULL,
 			    completed_at = NULL
 			WHERE election_group_id = $1
-			  AND ($2::smallint IS NULL OR party_id = $2)
+			  AND party_id = $2
 			  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
 		`, tbl)
 		if _, err := tx.Exec(ctx, q, req.ElectionGroupID, partyFilter, stateFilter); err != nil {
