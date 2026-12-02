@@ -37,6 +37,7 @@ export const APP_URL = {
   },
   marketing: "/marketing",
   assets: "/assets",
+  simulation: "/simulation",
   notifications: "/notifications",
   logs: "/logs",
   inecResultGrabber: {
@@ -430,6 +431,11 @@ export const API_URL = {
     confirmUpload: `${api}/admin/assets/confirm`,
     deleteAsset: (id: number) => `${api}/admin/assets/${id}`,
     syncR2: `${api}/admin/assets/sync`,
+  },
+  simulation: {
+    previewUpdates: `${api}/admin/simulation/updates/preview`,
+    runUpdates: `${api}/admin/simulation/updates/run`,
+    resetUpdates: `${api}/admin/simulation/updates/reset`,
   },
 };
 

@@ -99,78 +99,34 @@ To ensure any state or LGA a party executive inspects immediately reveals action
 
 ---
 
-## 4. Cloudflare R2 Folder Layout & Native `media_assets` Tag Taxonomy
+## 4. Cloudflare R2 Folder Layout & Folder-ID Media Resolution
 
-Drop any external `manifest.json`. Store and curate all ~4,000 demo media files and scraped EC8A/collation sheets directly in **Cloudflare R2** and index them in Postgres `asset_folders` and `media_assets` via `SyncFromR2` (`20260926110000_asset_folders_and_media_assets.sql`).
+Drop any external `manifest.json`. Store and curate all demo media files and scraped EC8A/collation sheets directly in **Cloudflare R2** and index them in Postgres `asset_folders` and `media_assets` via `SyncFromR2` (`20260926110000_asset_folders_and_media_assets.sql`).
 
 > [!NOTE]
-> `DetectFileType` in `apps/api/internal/service/media_assets/assets_service.go` already categorizes `image`, `video`, and `audio` (`mp3`, `wav`, `ogg`, `aac`, `flac`). If any voice notes are exported as `.m4a`, add `"m4a"` to the `"audio"` switch case in `DetectFileType` before syncing.
+> `SyncFromR2` automatically populates `asset_folders` (`id`, `r2_prefix`) and sets `media_assets.folder_id`. The Give-Updates simulation engine resolves media by **folder ID** across `{root}/{scenario_slug}/{zone_slug}/{images|videos|audios}/` (e.g., `demo/arriving/south-east/images/`, `demo/arriving/south-east/videos/`, `demo/arriving/south-east/audios/`), picking randomly among whichever of those 3 media folders exist for that scenario and geopolitical zone. *(Note: `polling_unit_update_media.media_type` only allows `'image' | 'video' | 'audio'`, so non-media folders like `documents/` are ignored for update attachments.)*
 
-### 4.1. R2 Directory Hierarchy
+### 4.1. R2 Directory Hierarchy (Folder-ID Driven)
 ```text
 r2://<bucket>/demo/
-├── images/
-│   ├── agent/
-│   │   ├── just_arrived/
-│   │   ├── not_started/
-│   │   ├── active/
-│   │   ├── suspended/
-│   │   ├── disrupted/
-│   │   ├── concluded/
-│   │   ├── counting_sorting/
-│   │   └── results_declared/          <-- Pasted EC8A photos / crowd celebration (NOT AI-generated EC8As)
-│   └── supervisor/
-│       ├── collation_centre/
-│       ├── field_monitoring/
-│       ├── logistics/
-│       └── security/
-├── videos/
-│   ├── agent/
-│   │   ├── active/
-│   │   ├── suspended/
-│   │   ├── disrupted/
-│   │   └── counting_sorting/
-│   └── supervisor/
-│       ├── collation_centre/
-│       ├── logistics/
-│       └── security/
-├── audios/
-│   ├── north_west/
-│   ├── north_east/
-│   ├── north_central/
-│   ├── south_west/
-│   ├── south_east/
-│   └── south_south/
+├── <scenario_slug>/                  <-- arriving (just_arrived), not_started, active, suspended, disrupted,
+│   │                                     concluded, counting_sorting, results_declared, collation_centre,
+│   │                                     field_monitoring, logistics, security
+│   └── <zone_slug>/                  <-- north-west, north-east, north-central, south-west, south-east, south-south (or general)
+│       ├── images/                   <-- Resolved via asset_folders.id (media_type = 'image')
+│       ├── videos/                   <-- Resolved via asset_folders.id (media_type = 'video')
+│       └── audios/                   <-- Resolved via asset_folders.id (media_type = 'audio')
 ├── ec8a/
-│   └── 2023_scraped/                  <-- Real 2023 INEC EC8A scans (paired offline with extracted JSON)
+│   └── 2023_scraped/                 <-- Real 2023 INEC EC8A scans (paired offline with extracted JSON)
 └── collation/
-    ├── ec8b/                          <-- Programmatically rendered Ward sheets
-    ├── ec8c/                          <-- Programmatically rendered LGA sheets
-    └── ec8d/                          <-- Programmatically rendered State sheets
+    ├── ec8b/                         <-- Programmatically rendered Ward sheets
+    ├── ec8c/                         <-- Programmatically rendered LGA sheets
+    └── ec8d/                         <-- Programmatically rendered State sheets
 ```
 
-### 4.2. Structured `media_assets.tags TEXT[]` Schema
-Tag each asset in `media_assets.tags` (backed by `idx_media_assets_tags` GIN index) using deterministic `key:value` tags:
-
-- **Scope**: `demo`
-- **Role**: `role:agent` | `role:supervisor`
-- **Status**: `status:just_arrived` | `status:not_started` | `status:active` | `status:suspended` | `status:disrupted` | `status:concluded` | `status:counting_sorting` | `status:results_declared` | `status:collation_centre` | `status:field_monitoring` | `status:logistics` | `status:security`
-- **Issue**: `issue:violence` | `issue:technical` | `issue:logistics` | `issue:malpractice`
-- **Severity**: `emergency:true` | `emergency:false`
-- **Geopolitical Zone**: `zone:north_west` | `zone:north_east` | `zone:north_central` | `zone:south_west` | `zone:south_east` | `zone:south_south`
-- **Time of Day**: `time:morning` | `time:midday` | `time:afternoon` | `time:dusk` | `time:night`
-- **Setting**: `setting:school` | `setting:open_space` | `setting:collation_hall`
-
-#### Example Fast GIN Tag Lookup Query
-```sql
-SELECT id, public_url, file_type, duration_seconds, file_size_bytes
-FROM media_assets
-WHERE file_type = $1
-  AND tags @> ARRAY['demo', $2, $3, $4] -- e.g. 'role:agent', 'status:disrupted', 'zone:south_south'
-ORDER BY random()
-LIMIT 1;
-```
-*(Fallback progressively from `[role, status, zone, time]` -> `[role, status, zone]` -> `[role, status]` so every scenario always resolves an asset.)*
+### 4.2. Stateful Issues Split Schema (`20260702115000_polling_unit_updates.sql`)
+- `polling_unit_with_issues_main`: One active issue per `(user_id, election_group_id, issue_option_id)` (`update_id` uses `ON DELETE RESTRICT`, so resets delete `polling_unit_with_issues_main` before `polling_unit_updates`).
+- `polling_unit_with_issues_each`: Per-update issue occurrence links (`update_id`, `main_issue_id`, `issue_category_id`, `issue_option_id`).
 
 ---
 

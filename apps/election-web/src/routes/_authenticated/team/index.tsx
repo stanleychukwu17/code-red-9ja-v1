@@ -61,7 +61,7 @@ export function TeamUserCard({ member }: { member: TeamMember }) {
           {member.phone && (
             <a
               href={`tel:${member.phone}`}
-              className="p-2.5 rounded-full bg-sidebar-softer/50 text-muted-foreground hover:text-foreground shrink-0 transition-colors"
+              className="p-2.5 rounded-full bg-sidebar-softer/50 border border-foreground/50 text-foreground hover:text-foreground shrink-0 transition-colors"
               title={`Call ${member.name}`}
               aria-label={`Call ${member.name}`}
             >
@@ -291,12 +291,12 @@ function TeamPage() {
       });
       return res?.data ?? { items: [] };
     },
-    enabled:
-      !!hasActiveAssignment &&
-      !!election_group_id &&
+    enabled: !!hasActiveAssignment && !!election_group_id &&
       (activeTab !== "polling_agent" || !!(filters.wardId ?? ward_id)),
     staleTime: Infinity,
   });
+
+  console.log(teamResponse)
 
   // Map server response to TeamMember items
   const members: TeamMember[] = (teamResponse?.items || []).map((item: any) => ({

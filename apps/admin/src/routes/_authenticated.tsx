@@ -21,7 +21,7 @@ import BrickIcon from "@repo/ui/icons/navbar/brick-icon";
 import BrickSolidIcon from "@repo/ui/icons/navbar/brick-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Coins, FolderKanban } from "lucide-react";
+import { Activity, Coins, FolderKanban } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { updateSiteState } from "@/redux/slice/siteSlice";
@@ -146,6 +146,13 @@ const APP_SIDEBAR_ITEMS: AppSidebarItem[] = [
     icon: <FolderKanban />,
     selectedIcon: <FolderKanban />,
     href: APP_URL.assets,
+  },
+  {
+    id: "simulation",
+    label: "Simulation",
+    icon: <Activity />,
+    selectedIcon: <Activity />,
+    href: APP_URL.simulation,
   },
 ];
 

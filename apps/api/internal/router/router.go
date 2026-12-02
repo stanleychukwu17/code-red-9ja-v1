@@ -52,6 +52,7 @@ import (
 	referralshandler "free9ja/api/internal/handler/referrals"
 	seedhandler "free9ja/api/internal/handler/seed"
 	senatorialdistrictshandler "free9ja/api/internal/handler/senatorial_districts"
+	simulationhandler "free9ja/api/internal/handler/simulation"
 	stateassemblyconstituencieshandler "free9ja/api/internal/handler/state_constituencies"
 	stateshandler "free9ja/api/internal/handler/states"
 	supervisorassignmentshandler "free9ja/api/internal/handler/supervisor_assignments"
@@ -90,6 +91,7 @@ import (
 	referralsservice "free9ja/api/internal/service/referrals"
 	seedservice "free9ja/api/internal/service/seed"
 	senatorialdistrictsservice "free9ja/api/internal/service/senatorial_districts"
+	simulationservice "free9ja/api/internal/service/simulation"
 	stateassemblyconstituenciesservice "free9ja/api/internal/service/state_constituencies"
 	statesservice "free9ja/api/internal/service/states"
 	supervisorassignmentsservice "free9ja/api/internal/service/supervisor_assignments"
@@ -244,6 +246,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	filesHandler := fileshandler.NewHandler(filesService, r2Svc, rdb, utilsInstance, usersService, partiesService, auditService)
 	mediaAssetsSvc := mediaassetsservice.NewMediaAssetsService(q, r2AssetsSvc)
 	mediaAssetsHandler := mediaassetshandler.NewHandler(mediaAssetsSvc, utilsInstance)
+	simulationSvc := simulationservice.NewService(pool)
+	simulationHandler := simulationhandler.NewHandler(simulationSvc, utilsInstance)
 
 	// Callback triggered when an INEC result is scraped to enqueue background final result consensus calculation
 	notifier := func(ctx context.Context, electionID int32, puID int32) {
@@ -542,6 +546,11 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/admin/assets/confirm", mediaAssetsHandler.ConfirmUpload)
 		r.Delete("/api/v1/admin/assets/{id}", mediaAssetsHandler.DeleteAsset)
 		r.Post("/api/v1/admin/assets/sync", mediaAssetsHandler.SyncR2)
+
+		// election simulation (admin only)
+		r.Post("/api/v1/admin/simulation/updates/preview", simulationHandler.PreviewUpdates)
+		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunUpdatesWave)
+		r.Post("/api/v1/admin/simulation/updates/reset", simulationHandler.ResetUpdates)
 	})
 
 	// Auth-only routes (any authenticated user, regardless of role)

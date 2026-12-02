@@ -15,6 +15,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthSuperadminRouteImport } from './routes/auth/superadmin'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as AuthenticatedSimulationRouteImport } from './routes/_authenticated/simulation'
 import { Route as AuthenticatedPartiesRouteImport } from './routes/_authenticated/parties'
 import { Route as AuthenticatedMarketingRouteImport } from './routes/_authenticated/marketing'
 import { Route as AuthenticatedElectionsRouteImport } from './routes/_authenticated/elections'
@@ -76,6 +77,11 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
 const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedSimulationRoute = AuthenticatedSimulationRouteImport.update({
+  id: '/simulation',
+  path: '/simulation',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedPartiesRoute = AuthenticatedPartiesRouteImport.update({
@@ -274,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/elections': typeof AuthenticatedElectionsRouteWithChildren
   '/marketing': typeof AuthenticatedMarketingRouteWithChildren
   '/parties': typeof AuthenticatedPartiesRoute
+  '/simulation': typeof AuthenticatedSimulationRoute
   '/users': typeof AuthenticatedUsersRouteWithChildren
   '/auth/login': typeof AuthLoginRoute
   '/auth/superadmin': typeof AuthSuperadminRoute
@@ -310,6 +317,7 @@ export interface FileRoutesByTo {
   '/assets': typeof AuthenticatedAssetsRoute
   '/bodies': typeof AuthenticatedBodiesRouteWithChildren
   '/parties': typeof AuthenticatedPartiesRoute
+  '/simulation': typeof AuthenticatedSimulationRoute
   '/users': typeof AuthenticatedUsersRouteWithChildren
   '/auth/login': typeof AuthLoginRoute
   '/auth/superadmin': typeof AuthSuperadminRoute
@@ -352,6 +360,7 @@ export interface FileRoutesById {
   '/_authenticated/elections': typeof AuthenticatedElectionsRouteWithChildren
   '/_authenticated/marketing': typeof AuthenticatedMarketingRouteWithChildren
   '/_authenticated/parties': typeof AuthenticatedPartiesRoute
+  '/_authenticated/simulation': typeof AuthenticatedSimulationRoute
   '/_authenticated/users': typeof AuthenticatedUsersRouteWithChildren
   '/auth/login': typeof AuthLoginRoute
   '/auth/superadmin': typeof AuthSuperadminRoute
@@ -394,6 +403,7 @@ export interface FileRouteTypes {
     | '/elections'
     | '/marketing'
     | '/parties'
+    | '/simulation'
     | '/users'
     | '/auth/login'
     | '/auth/superadmin'
@@ -430,6 +440,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/bodies'
     | '/parties'
+    | '/simulation'
     | '/users'
     | '/auth/login'
     | '/auth/superadmin'
@@ -471,6 +482,7 @@ export interface FileRouteTypes {
     | '/_authenticated/elections'
     | '/_authenticated/marketing'
     | '/_authenticated/parties'
+    | '/_authenticated/simulation'
     | '/_authenticated/users'
     | '/auth/login'
     | '/auth/superadmin'
@@ -553,6 +565,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/simulation': {
+      id: '/_authenticated/simulation'
+      path: '/simulation'
+      fullPath: '/simulation'
+      preLoaderRoute: typeof AuthenticatedSimulationRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/parties': {
@@ -892,6 +911,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedElectionsRoute: typeof AuthenticatedElectionsRouteWithChildren
   AuthenticatedMarketingRoute: typeof AuthenticatedMarketingRouteWithChildren
   AuthenticatedPartiesRoute: typeof AuthenticatedPartiesRoute
+  AuthenticatedSimulationRoute: typeof AuthenticatedSimulationRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRouteWithChildren
   AuthenticatedInecResultGrabberLogsRoute: typeof AuthenticatedInecResultGrabberLogsRoute
   AuthenticatedInecResultGrabberScrapeRoute: typeof AuthenticatedInecResultGrabberScrapeRoute
@@ -909,6 +929,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedElectionsRoute: AuthenticatedElectionsRouteWithChildren,
   AuthenticatedMarketingRoute: AuthenticatedMarketingRouteWithChildren,
   AuthenticatedPartiesRoute: AuthenticatedPartiesRoute,
+  AuthenticatedSimulationRoute: AuthenticatedSimulationRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRouteWithChildren,
   AuthenticatedInecResultGrabberLogsRoute:
     AuthenticatedInecResultGrabberLogsRoute,
