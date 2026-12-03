@@ -548,7 +548,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/admin/assets/sync", mediaAssetsHandler.SyncR2)
 
 		// election simulation (admin only)
-		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunUpdatesWave)
+		r.Post("/api/v1/admin/simulation/updates/stats", simulationHandler.GetStats)
+		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunFullDayDemo)
 		r.Post("/api/v1/admin/simulation/updates/reset", simulationHandler.ResetUpdates)
 		r.Post("/api/v1/admin/seed/approved-party-agents", seedHandler.SeedApprovedPartyAgents)
 	})

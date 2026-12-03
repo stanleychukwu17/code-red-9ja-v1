@@ -20,24 +20,54 @@ func NewHandler(service *simulationservice.Service, u *utils.Utils) *Handler {
 	}
 }
 
-// RunUpdatesWave generates and batch-inserts simulated updates, media, and issues for assigned agents/supervisors.
-func (h *Handler) RunUpdatesWave(w http.ResponseWriter, r *http.Request) {
-	var req simulationservice.RunUpdatesWaveRequest
+// GetStats returns assigned unit counts, active simulation script runs, and resolved media asset counts.
+func (h *Handler) GetStats(w http.ResponseWriter, r *http.Request) {
+	// Parse and validate simulation scope parameters
+	var req simulationservice.SimulationStatsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	if req.ElectionGroupID <= 0 {
-		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id and party_id are required")
 		return
 	}
 
-	res, err := h.service.RunUpdatesWave(r.Context(), req)
+	// Fetch aggregated assignment counts and media folder stats
+	res, err := h.service.GetStats(r.Context(), req)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
+	// Return simulation preview payload
+	h.utils.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"data":    res,
+	})
+}
+
+// RunFullDayDemo replays a full election-day scripted demo across assigned agents and supervisors.
+func (h *Handler) RunFullDayDemo(w http.ResponseWriter, r *http.Request) {
+	// Parse and validate demo execution scope
+	var req simulationservice.RunFullDayDemoRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id and party_id are required")
+		return
+	}
+
+	// Execute full-day simulation waves and collect summary metrics
+	res, err := h.service.RunFullDayDemo(r.Context(), req)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Return demo run results
 	h.utils.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 		"data":    res,

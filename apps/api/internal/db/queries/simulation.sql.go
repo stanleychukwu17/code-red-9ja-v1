@@ -11,185 +11,185 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const listSimulationAssignedAgents = `-- name: ListSimulationAssignedAgents :many
+const getElectionGroupDate = `-- name: GetElectionGroupDate :one
+SELECT id, name, election_date
+FROM election_groups
+WHERE id = $1
+`
+
+type GetElectionGroupDateRow struct {
+	ID           int32       `json:"id"`
+	Name         string      `json:"name"`
+	ElectionDate pgtype.Date `json:"election_date"`
+}
+
+func (q *Queries) GetElectionGroupDate(ctx context.Context, id int32) (GetElectionGroupDateRow, error) {
+	row := q.db.QueryRow(ctx, getElectionGroupDate, id)
+	var i GetElectionGroupDateRow
+	err := row.Scan(&i.ID, &i.Name, &i.ElectionDate)
+	return i, err
+}
+
+const getSimulationScopeStats = `-- name: GetSimulationScopeStats :one
 SELECT
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_assignments pua
+    WHERE pua.election_group_id = $1
+      AND pua.party_id = $2
+      AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
+  ) AS assigned_agents,
+  (
+    COALESCE((
+      SELECT COUNT(*)::bigint
+      FROM ward_election_supervisors wes
+      WHERE wes.election_group_id = $1
+        AND wes.party_id = $2
+        AND ($3::smallint[] IS NULL OR wes.state_id = ANY($3::smallint[]))
+    ), 0) + COALESCE((
+      SELECT COUNT(*)::bigint
+      FROM lga_election_supervisors les
+      WHERE les.election_group_id = $1
+        AND les.party_id = $2
+        AND ($3::smallint[] IS NULL OR les.state_id = ANY($3::smallint[]))
+    ), 0) + COALESCE((
+      SELECT COUNT(*)::bigint
+      FROM state_election_supervisors ses
+      WHERE ses.election_group_id = $1
+        AND ses.party_id = $2
+        AND ($3::smallint[] IS NULL OR ses.state_id = ANY($3::smallint[]))
+    ), 0)
+  )::bigint AS assigned_supervisors,
+  (
+    SELECT COUNT(*)::bigint
+    FROM simulation_script_runs ssr
+    WHERE ssr.election_group_id = $1
+      AND ssr.party_id = $2
+      AND ($3::smallint[] IS NULL OR ssr.state_id = ANY($3::smallint[]))
+  ) AS simulated_units,
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_updates puu
+    WHERE puu.election_group_id = $1
+      AND puu.party_id = $2
+      AND ($3::smallint[] IS NULL OR puu.state_id = ANY($3::smallint[]))
+  ) AS existing_updates
+`
+
+type GetSimulationScopeStatsParams struct {
+	ElectionGroupID int32   `json:"election_group_id"`
+	PartyID         int16   `json:"party_id"`
+	StateIds        []int16 `json:"state_ids"`
+}
+
+type GetSimulationScopeStatsRow struct {
+	AssignedAgents      int64 `json:"assigned_agents"`
+	AssignedSupervisors int64 `json:"assigned_supervisors"`
+	SimulatedUnits      int64 `json:"simulated_units"`
+	ExistingUpdates     int64 `json:"existing_updates"`
+}
+
+func (q *Queries) GetSimulationScopeStats(ctx context.Context, arg GetSimulationScopeStatsParams) (GetSimulationScopeStatsRow, error) {
+	row := q.db.QueryRow(ctx, getSimulationScopeStats, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
+	var i GetSimulationScopeStatsRow
+	err := row.Scan(
+		&i.AssignedAgents,
+		&i.AssignedSupervisors,
+		&i.SimulatedUnits,
+		&i.ExistingUpdates,
+	)
+	return i, err
+}
+
+const listSimulationAgentsByScope = `-- name: ListSimulationAgentsByScope :many
+WITH ranked AS (
+  SELECT
     pua.id AS assignment_id,
-    pua.user_id,
+    pua.election_group_id,
     pua.party_id,
+    pua.user_id,
     pua.state_id,
-    st.name AS state_name,
-    COALESCE(st.latitude, 0)::float8 AS state_lat,
-    COALESCE(st.longitude, 0)::float8 AS state_lng,
     pua.lga_id,
-    pu.lga_name,
     pua.ward_id,
-    pu.ward_name,
     pua.polling_unit_id,
-    pu.name AS pu_name,
-    COALESCE(pu.pu_code, pu.code, '')::text AS pu_code,
-    pu.latitude AS pu_lat,
-    pu.longitude AS pu_lng,
     pu.senatorial_district_id,
     pu.federal_constituency_id,
-    pu.state_constituency_id
-FROM polling_unit_assignments pua
-JOIN polling_units pu ON pu.id = pua.polling_unit_id
-JOIN c_states st ON st.id = pua.state_id
-WHERE pua.election_group_id = $1
-  AND pua.party_id = $2
-  AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
-ORDER BY random()
-LIMIT $4::int
-`
-
-type ListSimulationAssignedAgentsParams struct {
-	ElectionGroupID int32       `json:"election_group_id"`
-	PartyID         int16       `json:"party_id"`
-	StateIds        []int16     `json:"state_ids"`
-	RowLimit        pgtype.Int4 `json:"row_limit"`
-}
-
-type ListSimulationAssignedAgentsRow struct {
-	AssignmentID          int64         `json:"assignment_id"`
-	UserID                int64         `json:"user_id"`
-	PartyID               int16         `json:"party_id"`
-	StateID               int16         `json:"state_id"`
-	StateName             string        `json:"state_name"`
-	StateLat              float64       `json:"state_lat"`
-	StateLng              float64       `json:"state_lng"`
-	LgaID                 int32         `json:"lga_id"`
-	LgaName               string        `json:"lga_name"`
-	WardID                int32         `json:"ward_id"`
-	WardName              string        `json:"ward_name"`
-	PollingUnitID         int32         `json:"polling_unit_id"`
-	PuName                string        `json:"pu_name"`
-	PuCode                string        `json:"pu_code"`
-	PuLat                 pgtype.Float8 `json:"pu_lat"`
-	PuLng                 pgtype.Float8 `json:"pu_lng"`
-	SenatorialDistrictID  pgtype.Int4   `json:"senatorial_district_id"`
-	FederalConstituencyID pgtype.Int4   `json:"federal_constituency_id"`
-	StateConstituencyID   pgtype.Int4   `json:"state_constituency_id"`
-}
-
-func (q *Queries) ListSimulationAssignedAgents(ctx context.Context, arg ListSimulationAssignedAgentsParams) ([]ListSimulationAssignedAgentsRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationAssignedAgents,
-		arg.ElectionGroupID,
-		arg.PartyID,
-		arg.StateIds,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListSimulationAssignedAgentsRow
-	for rows.Next() {
-		var i ListSimulationAssignedAgentsRow
-		if err := rows.Scan(
-			&i.AssignmentID,
-			&i.UserID,
-			&i.PartyID,
-			&i.StateID,
-			&i.StateName,
-			&i.StateLat,
-			&i.StateLng,
-			&i.LgaID,
-			&i.LgaName,
-			&i.WardID,
-			&i.WardName,
-			&i.PollingUnitID,
-			&i.PuName,
-			&i.PuCode,
-			&i.PuLat,
-			&i.PuLng,
-			&i.SenatorialDistrictID,
-			&i.FederalConstituencyID,
-			&i.StateConstituencyID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSimulationAssignedAgentsCapped = `-- name: ListSimulationAssignedAgentsCapped :many
-WITH ranked AS (
-    SELECT
-        pua.id AS assignment_id,
-        pua.user_id,
-        pua.party_id,
-        pua.state_id,
-        st.name AS state_name,
-        COALESCE(st.latitude, 0)::float8 AS state_lat,
-        COALESCE(st.longitude, 0)::float8 AS state_lng,
-        pua.lga_id,
-        pu.lga_name,
-        pua.ward_id,
-        pu.ward_name,
-        pua.polling_unit_id,
-        pu.name AS pu_name,
-        COALESCE(pu.pu_code, pu.code, '')::text AS pu_code,
-        pu.latitude AS pu_lat,
-        pu.longitude AS pu_lng,
-        pu.senatorial_district_id,
-        pu.federal_constituency_id,
-        pu.state_constituency_id,
-        ROW_NUMBER() OVER (PARTITION BY pua.state_id ORDER BY random()) AS rn
-    FROM polling_unit_assignments pua
-    JOIN polling_units pu ON pu.id = pua.polling_unit_id
-    JOIN c_states st ON st.id = pua.state_id
-    WHERE pua.election_group_id = $3
-      AND pua.party_id = $4
-      AND ($5::smallint[] IS NULL OR pua.state_id = ANY($5::smallint[]))
+    pu.state_constituency_id,
+    COALESCE(pu.pu_code, pu.code, '')::varchar AS pu_code,
+    pu.name AS pu_name,
+    pu.ward_name,
+    pu.lga_name,
+    pu.state_name,
+    pu.latitude,
+    pu.longitude,
+    ROW_NUMBER() OVER (PARTITION BY pua.state_id ORDER BY pua.id) AS rn
+  FROM polling_unit_assignments pua
+  JOIN polling_units pu ON pu.id = pua.polling_unit_id
+  WHERE pua.election_group_id = $2
+    AND pua.party_id = $3
+    AND ($4::smallint[] IS NULL OR pua.state_id = ANY($4::smallint[]))
+    AND NOT EXISTS (
+      SELECT 1 FROM simulation_script_runs ssr
+      WHERE ssr.election_group_id = pua.election_group_id
+        AND ssr.user_id = pua.user_id
+        AND ssr.role_type = 'polling_agent'
+    )
 )
 SELECT
-    assignment_id, user_id, party_id, state_id, state_name, state_lat, state_lng,
-    lga_id, lga_name, ward_id, ward_name, polling_unit_id, pu_name, pu_code,
-    pu_lat, pu_lng, senatorial_district_id, federal_constituency_id, state_constituency_id
+  assignment_id,
+  election_group_id,
+  party_id,
+  user_id,
+  state_id,
+  lga_id,
+  ward_id,
+  polling_unit_id,
+  senatorial_district_id,
+  federal_constituency_id,
+  state_constituency_id,
+  pu_code,
+  pu_name,
+  ward_name,
+  lga_name,
+  state_name,
+  latitude,
+  longitude
 FROM ranked
-WHERE rn <= $1::int
-ORDER BY random()
-LIMIT $2::int
+WHERE $1::int <= 0 OR rn <= $1::int
+ORDER BY state_id, assignment_id
 `
 
-type ListSimulationAssignedAgentsCappedParams struct {
-	MaxPerState     int32       `json:"max_per_state"`
-	RowLimit        pgtype.Int4 `json:"row_limit"`
-	ElectionGroupID int32       `json:"election_group_id"`
-	PartyID         int16       `json:"party_id"`
-	StateIds        []int16     `json:"state_ids"`
+type ListSimulationAgentsByScopeParams struct {
+	MaxPerState     int32   `json:"max_per_state"`
+	ElectionGroupID int32   `json:"election_group_id"`
+	PartyID         int16   `json:"party_id"`
+	StateIds        []int16 `json:"state_ids"`
 }
 
-type ListSimulationAssignedAgentsCappedRow struct {
+type ListSimulationAgentsByScopeRow struct {
 	AssignmentID          int64         `json:"assignment_id"`
-	UserID                int64         `json:"user_id"`
+	ElectionGroupID       int32         `json:"election_group_id"`
 	PartyID               int16         `json:"party_id"`
+	UserID                int64         `json:"user_id"`
 	StateID               int16         `json:"state_id"`
-	StateName             string        `json:"state_name"`
-	StateLat              float64       `json:"state_lat"`
-	StateLng              float64       `json:"state_lng"`
 	LgaID                 int32         `json:"lga_id"`
-	LgaName               string        `json:"lga_name"`
 	WardID                int32         `json:"ward_id"`
-	WardName              string        `json:"ward_name"`
 	PollingUnitID         int32         `json:"polling_unit_id"`
-	PuName                string        `json:"pu_name"`
-	PuCode                string        `json:"pu_code"`
-	PuLat                 pgtype.Float8 `json:"pu_lat"`
-	PuLng                 pgtype.Float8 `json:"pu_lng"`
 	SenatorialDistrictID  pgtype.Int4   `json:"senatorial_district_id"`
 	FederalConstituencyID pgtype.Int4   `json:"federal_constituency_id"`
 	StateConstituencyID   pgtype.Int4   `json:"state_constituency_id"`
+	PuCode                string        `json:"pu_code"`
+	PuName                string        `json:"pu_name"`
+	WardName              string        `json:"ward_name"`
+	LgaName               string        `json:"lga_name"`
+	StateName             string        `json:"state_name"`
+	Latitude              pgtype.Float8 `json:"latitude"`
+	Longitude             pgtype.Float8 `json:"longitude"`
 }
 
-func (q *Queries) ListSimulationAssignedAgentsCapped(ctx context.Context, arg ListSimulationAssignedAgentsCappedParams) ([]ListSimulationAssignedAgentsCappedRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationAssignedAgentsCapped,
+func (q *Queries) ListSimulationAgentsByScope(ctx context.Context, arg ListSimulationAgentsByScopeParams) ([]ListSimulationAgentsByScopeRow, error) {
+	rows, err := q.db.Query(ctx, listSimulationAgentsByScope,
 		arg.MaxPerState,
-		arg.RowLimit,
 		arg.ElectionGroupID,
 		arg.PartyID,
 		arg.StateIds,
@@ -198,29 +198,28 @@ func (q *Queries) ListSimulationAssignedAgentsCapped(ctx context.Context, arg Li
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListSimulationAssignedAgentsCappedRow
+	var items []ListSimulationAgentsByScopeRow
 	for rows.Next() {
-		var i ListSimulationAssignedAgentsCappedRow
+		var i ListSimulationAgentsByScopeRow
 		if err := rows.Scan(
 			&i.AssignmentID,
-			&i.UserID,
+			&i.ElectionGroupID,
 			&i.PartyID,
+			&i.UserID,
 			&i.StateID,
-			&i.StateName,
-			&i.StateLat,
-			&i.StateLng,
 			&i.LgaID,
-			&i.LgaName,
 			&i.WardID,
-			&i.WardName,
 			&i.PollingUnitID,
-			&i.PuName,
-			&i.PuCode,
-			&i.PuLat,
-			&i.PuLng,
 			&i.SenatorialDistrictID,
 			&i.FederalConstituencyID,
 			&i.StateConstituencyID,
+			&i.PuCode,
+			&i.PuName,
+			&i.WardName,
+			&i.LgaName,
+			&i.StateName,
+			&i.Latitude,
+			&i.Longitude,
 		); err != nil {
 			return nil, err
 		}
@@ -232,104 +231,154 @@ func (q *Queries) ListSimulationAssignedAgentsCapped(ctx context.Context, arg Li
 	return items, nil
 }
 
-const listSimulationAssignedSupervisors = `-- name: ListSimulationAssignedSupervisors :many
+const listSimulationSupervisorsByScope = `-- name: ListSimulationSupervisorsByScope :many
 SELECT
-    'ward_election_supervisor'::text AS role_type,
-    wes.user_id, wes.party_id, wes.state_id, st.name AS state_name, COALESCE(st.latitude, 0)::float8 AS state_lat, COALESCE(st.longitude, 0)::float8 AS state_lng,
-    wes.lga_id::int AS lga_id, wes.ward_id::int AS ward_id,
-    w.senatorial_district_id, w.federal_constituency_id, w.state_constituency_id,
-    w.name AS area_name
+  'ward_election_supervisor'::varchar AS role_type,
+  wes.election_group_id,
+  wes.party_id,
+  wes.user_id,
+  wes.state_id,
+  wes.lga_id::int AS lga_id,
+  wes.ward_id::int AS ward_id,
+  w.senatorial_district_id,
+  w.federal_constituency_id,
+  w.state_constituency_id,
+  w.name::varchar AS area_name,
+  w.name::varchar AS ward_name,
+  l.name::varchar AS lga_name,
+  s.name::varchar AS state_name,
+  'Ward'::varchar AS tier,
+  'EC8B'::varchar AS form_name
 FROM ward_election_supervisors wes
 JOIN wards w ON w.id = wes.ward_id
-JOIN c_states st ON st.id = wes.state_id
-WHERE wes.election_group_id = $2
-  AND wes.party_id = $3
-  AND ($4::smallint[] IS NULL OR wes.state_id = ANY($4::smallint[]))
+JOIN lgas l ON l.id = wes.lga_id
+JOIN c_states s ON s.id = wes.state_id
+WHERE wes.election_group_id = $1
+  AND wes.party_id = $2
+  AND ($3::smallint[] IS NULL OR wes.state_id = ANY($3::smallint[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM simulation_script_runs ssr
+    WHERE ssr.election_group_id = wes.election_group_id
+      AND ssr.user_id = wes.user_id
+      AND ssr.role_type = 'ward_election_supervisor'
+  )
 
 UNION ALL
 
 SELECT
-    'lga_election_supervisor'::text AS role_type,
-    les.user_id, les.party_id, les.state_id, st.name AS state_name, COALESCE(st.latitude, 0)::float8 AS state_lat, COALESCE(st.longitude, 0)::float8 AS state_lng,
-    les.lga_id::int AS lga_id, 0::int AS ward_id,
-    NULL::int AS senatorial_district_id, NULL::int AS federal_constituency_id, NULL::int AS state_constituency_id,
-    l.name AS area_name
+  'lga_election_supervisor'::varchar AS role_type,
+  les.election_group_id,
+  les.party_id,
+  les.user_id,
+  les.state_id,
+  les.lga_id::int AS lga_id,
+  0::int AS ward_id,
+  l.senatorial_district_id,
+  l.federal_constituency_id,
+  NULL::int AS state_constituency_id,
+  l.name::varchar AS area_name,
+  ''::varchar AS ward_name,
+  l.name::varchar AS lga_name,
+  s.name::varchar AS state_name,
+  'LGA'::varchar AS tier,
+  'EC8C'::varchar AS form_name
 FROM lga_election_supervisors les
 JOIN lgas l ON l.id = les.lga_id
-JOIN c_states st ON st.id = les.state_id
-WHERE les.election_group_id = $2
-  AND les.party_id = $3
-  AND ($4::smallint[] IS NULL OR les.state_id = ANY($4::smallint[]))
+JOIN c_states s ON s.id = les.state_id
+WHERE les.election_group_id = $1
+  AND les.party_id = $2
+  AND ($3::smallint[] IS NULL OR les.state_id = ANY($3::smallint[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM simulation_script_runs ssr
+    WHERE ssr.election_group_id = les.election_group_id
+      AND ssr.user_id = les.user_id
+      AND ssr.role_type = 'lga_election_supervisor'
+  )
 
 UNION ALL
 
 SELECT
-    'state_election_supervisor'::text AS role_type,
-    ses.user_id, ses.party_id, ses.state_id, st.name AS state_name, COALESCE(st.latitude, 0)::float8 AS state_lat, COALESCE(st.longitude, 0)::float8 AS state_lng,
-    0::int AS lga_id, 0::int AS ward_id,
-    NULL::int AS senatorial_district_id, NULL::int AS federal_constituency_id, NULL::int AS state_constituency_id,
-    st.name AS area_name
+  'state_election_supervisor'::varchar AS role_type,
+  ses.election_group_id,
+  ses.party_id,
+  ses.user_id,
+  ses.state_id,
+  0::int AS lga_id,
+  0::int AS ward_id,
+  NULL::int AS senatorial_district_id,
+  NULL::int AS federal_constituency_id,
+  NULL::int AS state_constituency_id,
+  s.name::varchar AS area_name,
+  ''::varchar AS ward_name,
+  ''::varchar AS lga_name,
+  s.name::varchar AS state_name,
+  'State'::varchar AS tier,
+  'EC8D/EC8E'::varchar AS form_name
 FROM state_election_supervisors ses
-JOIN c_states st ON st.id = ses.state_id
-WHERE ses.election_group_id = $2
-  AND ses.party_id = $3
-  AND ($4::smallint[] IS NULL OR ses.state_id = ANY($4::smallint[]))
-
-ORDER BY random()
-LIMIT $1::int
+JOIN c_states s ON s.id = ses.state_id
+WHERE ses.election_group_id = $1
+  AND ses.party_id = $2
+  AND ($3::smallint[] IS NULL OR ses.state_id = ANY($3::smallint[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM simulation_script_runs ssr
+    WHERE ssr.election_group_id = ses.election_group_id
+      AND ssr.user_id = ses.user_id
+      AND ssr.role_type = 'state_election_supervisor'
+  )
+ORDER BY state_id, role_type, user_id
 `
 
-type ListSimulationAssignedSupervisorsParams struct {
-	RowLimit        pgtype.Int4 `json:"row_limit"`
-	ElectionGroupID int32       `json:"election_group_id"`
-	PartyID         int16       `json:"party_id"`
-	StateIds        []int16     `json:"state_ids"`
+type ListSimulationSupervisorsByScopeParams struct {
+	ElectionGroupID int32   `json:"election_group_id"`
+	PartyID         int16   `json:"party_id"`
+	StateIds        []int16 `json:"state_ids"`
 }
 
-type ListSimulationAssignedSupervisorsRow struct {
+type ListSimulationSupervisorsByScopeRow struct {
 	RoleType              string      `json:"role_type"`
-	UserID                int64       `json:"user_id"`
+	ElectionGroupID       int32       `json:"election_group_id"`
 	PartyID               int16       `json:"party_id"`
+	UserID                int64       `json:"user_id"`
 	StateID               int16       `json:"state_id"`
-	StateName             string      `json:"state_name"`
-	StateLat              float64     `json:"state_lat"`
-	StateLng              float64     `json:"state_lng"`
 	LgaID                 int32       `json:"lga_id"`
 	WardID                int32       `json:"ward_id"`
 	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
 	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
 	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
 	AreaName              string      `json:"area_name"`
+	WardName              string      `json:"ward_name"`
+	LgaName               string      `json:"lga_name"`
+	StateName             string      `json:"state_name"`
+	Tier                  string      `json:"tier"`
+	FormName              string      `json:"form_name"`
 }
 
-func (q *Queries) ListSimulationAssignedSupervisors(ctx context.Context, arg ListSimulationAssignedSupervisorsParams) ([]ListSimulationAssignedSupervisorsRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationAssignedSupervisors,
-		arg.RowLimit,
-		arg.ElectionGroupID,
-		arg.PartyID,
-		arg.StateIds,
-	)
+func (q *Queries) ListSimulationSupervisorsByScope(ctx context.Context, arg ListSimulationSupervisorsByScopeParams) ([]ListSimulationSupervisorsByScopeRow, error) {
+	rows, err := q.db.Query(ctx, listSimulationSupervisorsByScope, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListSimulationAssignedSupervisorsRow
+	var items []ListSimulationSupervisorsByScopeRow
 	for rows.Next() {
-		var i ListSimulationAssignedSupervisorsRow
+		var i ListSimulationSupervisorsByScopeRow
 		if err := rows.Scan(
 			&i.RoleType,
-			&i.UserID,
+			&i.ElectionGroupID,
 			&i.PartyID,
+			&i.UserID,
 			&i.StateID,
-			&i.StateName,
-			&i.StateLat,
-			&i.StateLng,
 			&i.LgaID,
 			&i.WardID,
 			&i.SenatorialDistrictID,
 			&i.FederalConstituencyID,
 			&i.StateConstituencyID,
 			&i.AreaName,
+			&i.WardName,
+			&i.LgaName,
+			&i.StateName,
+			&i.Tier,
+			&i.FormName,
 		); err != nil {
 			return nil, err
 		}

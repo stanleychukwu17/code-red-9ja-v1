@@ -1132,6 +1132,23 @@ type SenatorialDistrict struct {
 	Status                     pgtype.Text `json:"status"`
 }
 
+type SimulationScriptRun struct {
+	ID              int64              `json:"id"`
+	ElectionGroupID int32              `json:"election_group_id"`
+	PartyID         int16              `json:"party_id"`
+	RoleType        string             `json:"role_type"`
+	AssignmentID    pgtype.Int8        `json:"assignment_id"`
+	UserID          int64              `json:"user_id"`
+	StateID         int16              `json:"state_id"`
+	PollingUnitID   pgtype.Int4        `json:"polling_unit_id"`
+	ScriptID        int32              `json:"script_id"`
+	ScriptKind      string             `json:"script_kind"`
+	CurrentStep     int32              `json:"current_step"`
+	TotalSteps      int32              `json:"total_steps"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type StateConstituency struct {
 	ID                      int32       `json:"id"`
 	Name                    string      `json:"name"`

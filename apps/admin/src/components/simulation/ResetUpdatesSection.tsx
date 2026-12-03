@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resetUpdatesSimulation } from "#/lib/server/simulation";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ type ResetUpdatesSectionProps = {
   electionGroupId: number;
   partyId: number;
   selectedStateIds: number[];
-  isDripping: boolean;
+  isRunning: boolean;
 };
 
 /**
@@ -18,8 +18,9 @@ export function ResetUpdatesSection({
   electionGroupId,
   partyId,
   selectedStateIds,
-  isDripping,
+  isRunning,
 }: ResetUpdatesSectionProps) {
+  const queryClient = useQueryClient();
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
 
   const resetMutation = useMutation({
@@ -37,8 +38,9 @@ export function ResetUpdatesSection({
       return res.data;
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
       toast.success(
-        `Wiped ${data.deleted_updates} updates and ${data.deleted_issues} issues in ${data.duration_ms}ms`,
+        `Wiped ${data.deleted_updates} updates, ${data.deleted_issues} issues, and ${data.deleted_runs} script runs in ${data.duration_ms}ms`,
       );
       setConfirmReset(false);
     },
@@ -64,7 +66,7 @@ export function ResetUpdatesSection({
       {!confirmReset ? (
         <button
           type="button"
-          disabled={electionGroupId <= 0 || partyId <= 0 || isDripping}
+          disabled={electionGroupId <= 0 || partyId <= 0 || isRunning}
           onClick={() => setConfirmReset(true)}
           className="flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
         >

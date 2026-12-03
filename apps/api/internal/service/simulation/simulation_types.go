@@ -1,7 +1,5 @@
 package simulation
 
-import "time"
-
 // StateZoneSlug maps a Nigerian c_states.id (from 20260418180438_insert_states.sql)
 // to its canonical geopolitical zone folder slug.
 // Note: We map directly from c_states.id rather than c_zones_nigeria because
@@ -42,33 +40,6 @@ type ResolvedMediaFolderSummary struct {
 	AssetCount   int    `json:"asset_count"`
 }
 
-type RunUpdatesWaveRequest struct {
-	ElectionGroupID    int32      `json:"election_group_id"`
-	PartyID            int16      `json:"party_id"`
-	StateIDs           []int16    `json:"state_ids,omitempty"`
-	MaxPerState        int        `json:"max_per_state,omitempty"`
-	Limit              int        `json:"limit,omitempty"`
-	Wave               string     `json:"wave"` // arrival, setup, active, issues_surge, counting, results_declared, collation, mixed
-	IncludeAgents      *bool      `json:"include_agents,omitempty"`
-	IncludeSupervisors *bool      `json:"include_supervisors,omitempty"`
-	IssueRate          int        `json:"issue_rate"`        // 0..100
-	EmergencyRate      int        `json:"emergency_rate"`    // 0..100
-	MediaAttachRate    int        `json:"media_attach_rate"` // 0..100
-	MediaRootPrefix    string     `json:"media_root_prefix,omitempty"`
-	SimulatedTime      *time.Time `json:"simulated_time,omitempty"`
-}
-
-type RunUpdatesWaveResponse struct {
-	Wave               string `json:"wave"`
-	TargetAgents       int    `json:"target_agents"`
-	TargetSupervisors  int    `json:"target_supervisors"`
-	UpdatesCreated     int    `json:"updates_created"`
-	MediaAttached      int    `json:"media_attached"`
-	IssuesCreated      int    `json:"issues_created"`
-	EmergenciesCreated int    `json:"emergencies_created"`
-	DurationMs         int64  `json:"duration_ms"`
-}
-
 type ResetUpdatesRequest struct {
 	ElectionGroupID int32   `json:"election_group_id"`
 	PartyID         int16   `json:"party_id"`
@@ -78,5 +49,85 @@ type ResetUpdatesRequest struct {
 type ResetUpdatesResponse struct {
 	DeletedIssues  int64 `json:"deleted_issues"`
 	DeletedUpdates int64 `json:"deleted_updates"`
+	DeletedRuns    int64 `json:"deleted_runs"`
 	DurationMs     int64 `json:"duration_ms"`
+}
+
+type SimulationStatsRequest struct {
+	ElectionGroupID int32   `json:"election_group_id"`
+	PartyID         int16   `json:"party_id"`
+	StateIDs        []int16 `json:"state_ids,omitempty"`
+	MediaRootPrefix string  `json:"media_root_prefix,omitempty"`
+}
+
+type SimulationStatsResponse struct {
+	AssignedAgents      int64                        `json:"assigned_agents"`
+	AssignedSupervisors int64                        `json:"assigned_supervisors"`
+	SimulatedUnits      int64                        `json:"simulated_units"`
+	ExistingUpdates     int64                        `json:"existing_updates"`
+	ScriptCounts        map[string]int               `json:"script_counts"`
+	TotalMediaAssets    int                          `json:"total_media_assets"`
+	MediaFolders        []ResolvedMediaFolderSummary `json:"media_folders"`
+}
+
+type RunFullDayDemoRequest struct {
+	ElectionGroupID       int32   `json:"election_group_id"`
+	PartyID               int16   `json:"party_id"`
+	StateIDs              []int16 `json:"state_ids,omitempty"`
+	MaxPerState           int32   `json:"max_per_state,omitempty"`
+	IncludeAgents         bool    `json:"include_agents"`
+	IncludeSupervisors    bool    `json:"include_supervisors"`
+	DisruptionRatePct     int     `json:"disruption_rate_pct"`
+	RescuedSharePct       int     `json:"rescued_share_pct"`
+	SupervisorIncidentPct int     `json:"supervisor_incident_pct"`
+	MediaRootPrefix       string  `json:"media_root_prefix,omitempty"`
+	ClockMode             string  `json:"clock_mode,omitempty"` // "today" (default) or "election_date"
+	ResetBeforeRun        bool    `json:"reset_before_run,omitempty"`
+}
+
+type RunFullDayDemoResponse struct {
+	AgentsSimulated         int   `json:"agents_simulated"`
+	SupervisorsSimulated    int   `json:"supervisors_simulated"`
+	AgentGoodCount          int   `json:"agent_good_count"`
+	AgentAbandonedCount     int   `json:"agent_abandoned_count"`
+	AgentRescuedCount       int   `json:"agent_rescued_count"`
+	SupervisorGoodCount     int   `json:"supervisor_good_count"`
+	SupervisorIncidentCount int   `json:"supervisor_incident_count"`
+	UpdatesCreated          int64 `json:"updates_created"`
+	MediaAttached           int64 `json:"media_attached"`
+	IssuesOpened            int64 `json:"issues_opened"`
+	IssuesResolved          int64 `json:"issues_resolved"`
+	ResetDeletedUpdates     int64 `json:"reset_deleted_updates"`
+	DurationMs              int64 `json:"duration_ms"`
+}
+
+const (
+	ScriptKindAgentGood               = "agent_good"
+	ScriptKindAgentDisruptedAbandoned = "agent_disrupted_abandoned"
+	ScriptKindAgentDisruptedRescued   = "agent_disrupted_rescued"
+	ScriptKindSupervisorGood          = "supervisor_good"
+	ScriptKindSupervisorIncident      = "supervisor_incident"
+)
+
+// ScriptStep represents a single chronological update inside a full-day simulation script.
+type ScriptStep struct {
+	Step             int    `json:"step"`
+	OffsetMin        int    `json:"offset_min"`
+	StatusCategoryID int16  `json:"status_cat_id"`
+	StatusSlug       string `json:"slug"`
+	StatusOptionID   *int16 `json:"option_id,omitempty"`
+	IssueCategoryID  *int16 `json:"issue_cat_id,omitempty"`
+	IssueOptionID    *int16 `json:"issue_opt_id,omitempty"`
+	IsEmergency      bool   `json:"is_emergency,omitempty"`
+	HasMedia         bool   `json:"has_media,omitempty"`
+	Title            string `json:"title"`
+	Message          string `json:"message"`
+}
+
+// DayScript defines a full-day sequence of updates for a single agent or supervisor.
+type DayScript struct {
+	ID     int          `json:"id"`
+	ForWho string       `json:"for_who"` // "agent" or "supervisor"
+	Kind   string       `json:"kind"`
+	Steps  []ScriptStep `json:"steps"`
 }

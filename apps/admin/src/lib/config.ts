@@ -433,7 +433,8 @@ export const API_URL = {
     syncR2: `${api}/admin/assets/sync`,
   },
   simulation: {
-    runUpdates: `${api}/admin/simulation/updates/run`,
+    stats: `${api}/admin/simulation/updates/stats`,
+    runDemo: `${api}/admin/simulation/updates/run`,
     resetUpdates: `${api}/admin/simulation/updates/reset`,
   },
   seed: {

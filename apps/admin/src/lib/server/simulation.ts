@@ -2,44 +2,64 @@ import { createServerFn } from "@tanstack/react-start";
 import { API_URL } from "../config";
 import { apiFetchJson } from "./fetch";
 
-export type RunUpdatesWaveResponse = {
-  wave: string;
-  target_agents: number;
-  target_supervisors: number;
+export type ResolvedMediaFolderSummary = {
+  folder_id: number;
+  r2_prefix: string;
+  scenario_slug: string;
+  zone_slug: string;
+  media_type: string;
+  asset_count: number;
+};
+
+export type SimulationStatsResponse = {
+  assigned_agents: number;
+  assigned_supervisors: number;
+  simulated_units: number;
+  existing_updates: number;
+  script_counts: Record<string, number>;
+  total_media_assets: number;
+  media_folders: ResolvedMediaFolderSummary[];
+};
+
+export type RunFullDayDemoResponse = {
+  agents_simulated: number;
+  supervisors_simulated: number;
+  agent_good_count: number;
+  agent_abandoned_count: number;
+  agent_rescued_count: number;
+  supervisor_good_count: number;
+  supervisor_incident_count: number;
   updates_created: number;
   media_attached: number;
-  issues_created: number;
-  emergencies_created: number;
+  issues_opened: number;
+  issues_resolved: number;
+  reset_deleted_updates: number;
   duration_ms: number;
 };
 
 export type ResetUpdatesResponse = {
   deleted_issues: number;
   deleted_updates: number;
+  deleted_runs: number;
   duration_ms: number;
 };
 
-export const runUpdatesSimulation = createServerFn({ method: "POST" })
+export const getSimulationStats = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
       election_group_id: number;
       party_id: number;
       state_ids?: number[];
-      max_per_state?: number;
-      limit?: number;
-      wave: string;
-      include_agents?: boolean;
-      include_supervisors?: boolean;
-      issue_rate: number;
-      emergency_rate: number;
-      media_attach_rate: number;
       media_root_prefix?: string;
-      simulated_time?: string;
     }) => data,
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{ success: boolean; data?: RunUpdatesWaveResponse; message?: string }>(API_URL.simulation.runUpdates, {
+      return await apiFetchJson<{
+        success: boolean;
+        data?: SimulationStatsResponse;
+        message?: string;
+      }>(API_URL.simulation.stats, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -47,7 +67,43 @@ export const runUpdatesSimulation = createServerFn({ method: "POST" })
     } catch (error: any) {
       return {
         success: false,
-        message: error?.message || "Failed to run simulation wave",
+        message: error?.message || "Failed to load simulation scope stats",
+      };
+    }
+  });
+
+export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      election_group_id: number;
+      party_id: number;
+      state_ids?: number[];
+      max_per_state?: number;
+      include_agents: boolean;
+      include_supervisors: boolean;
+      disruption_rate_pct: number;
+      rescued_share_pct: number;
+      supervisor_incident_pct: number;
+      media_root_prefix?: string;
+      clock_mode?: "today" | "election_date";
+      reset_before_run?: boolean;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      return await apiFetchJson<{
+        success: boolean;
+        data?: RunFullDayDemoResponse;
+        message?: string;
+      }>(API_URL.simulation.runDemo, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    } catch (error: any) {
+      return {
+        success: false,
+        message: error?.message || "Failed to run full-day demo simulation",
       };
     }
   });
