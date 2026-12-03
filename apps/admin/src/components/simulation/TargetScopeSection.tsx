@@ -24,8 +24,6 @@ type TargetScopeSectionProps = {
   setElectionGroupId: (id: number) => void;
   partyId: number;
   setPartyId: (id: number) => void;
-  maxPerState: number;
-  setMaxPerState: (val: number) => void;
 };
 
 /**
@@ -36,11 +34,10 @@ export function TargetScopeSection({
   setElectionGroupId,
   partyId,
   setPartyId,
-  maxPerState,
-  setMaxPerState,
 }: TargetScopeSectionProps) {
   const queryClient = useQueryClient();
-  // States selected strictly for seeding approved party agents
+  // Seeding controls strictly used by Seed Approved Agents
+  const [maxPerState, setMaxPerState] = useState<number>(250);
   const [selectedStateIds, setSelectedStateIds] = useState<number[]>(
     TWO_PER_ZONE_STATE_IDS,
   );
@@ -158,10 +155,10 @@ export function TargetScopeSection({
           </select>
         </div>
 
-        {/* Max PUs per State cap (0 = uncapped) */}
+        {/* PUs per State to seed (0 defaults to 300) */}
         <div>
           <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-            Max PUs per State (0 = All)
+            Seed PUs per State (0 = 300)
           </label>
           <input
             type="number"

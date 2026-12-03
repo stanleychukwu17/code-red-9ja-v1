@@ -49,16 +49,11 @@ export const getSimulationStats = createServerFn({ method: "POST" })
     (data: {
       election_group_id: number;
       party_id: number;
-      media_root_prefix?: string;
     }) => data,
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{
-        success: boolean;
-        data?: SimulationStatsResponse;
-        message?: string;
-      }>(API_URL.simulation.stats, {
+      return await apiFetchJson<{ success: boolean; data?: SimulationStatsResponse; message?: string }>(API_URL.simulation.stats, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -76,22 +71,15 @@ export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
     (data: {
       election_group_id: number;
       party_id: number;
-      max_per_state?: number;
       disruption_rate_pct: number;
       rescued_share_pct: number;
       supervisor_incident_pct: number;
-      media_root_prefix?: string;
-      clock_mode?: "today" | "election_date";
       reset_before_run?: boolean;
     }) => data,
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{
-        success: boolean;
-        data?: RunFullDayDemoResponse;
-        message?: string;
-      }>(API_URL.simulation.runDemo, {
+      return await apiFetchJson<{ success: boolean; data?: RunFullDayDemoResponse; message?: string }>(API_URL.simulation.runDemo, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),

@@ -15,7 +15,6 @@ function SimulationPage() {
   // Scope state
   const [electionGroupId, setElectionGroupId] = useState<number>(0);
   const [partyId, setPartyId] = useState<number>(0);
-  const [maxPerState, setMaxPerState] = useState<number>(250);
   const [isRunning, setIsRunning] = useState<boolean>(false);
 
   return (
@@ -32,15 +31,12 @@ function SimulationPage() {
           setElectionGroupId={setElectionGroupId}
           partyId={partyId}
           setPartyId={setPartyId}
-          maxPerState={maxPerState}
-          setMaxPerState={setMaxPerState}
         />
 
         {/* SECTION 2: Full-Day Scripted Demo Engine */}
         <DemoRunnerSection
           electionGroupId={electionGroupId}
           partyId={partyId}
-          maxPerState={maxPerState}
           onRunningChange={setIsRunning}
         />
 

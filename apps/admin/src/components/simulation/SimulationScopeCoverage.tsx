@@ -6,7 +6,6 @@ import { FolderOpen, RefreshCw } from "lucide-react";
 type SimulationScopeCoverageProps = {
   electionGroupId: number;
   partyId: number;
-  mediaRootPrefix: string;
 };
 
 /**
@@ -15,7 +14,6 @@ type SimulationScopeCoverageProps = {
 export function SimulationScopeCoverage({
   electionGroupId,
   partyId,
-  mediaRootPrefix,
 }: SimulationScopeCoverageProps) {
   const [showFolders, setShowFolders] = useState<boolean>(false);
 
@@ -24,13 +22,12 @@ export function SimulationScopeCoverage({
 
   // Fetch assigned unit counts, script pool sizes, and resolved media folder stats for the current scope
   const statsQuery = useQuery({
-    queryKey: ["simulationStats", electionGroupId, partyId, mediaRootPrefix],
+    queryKey: ["simulationStats", electionGroupId, partyId],
     queryFn: async () => {
       const res = await getSimulationStats({
         data: {
           election_group_id: electionGroupId,
           party_id: partyId,
-          media_root_prefix: mediaRootPrefix.trim() || undefined,
         },
       });
       if (!res?.success || !res.data) {

@@ -195,7 +195,6 @@ type Querier interface {
 	GetElectionCandidatesCount(ctx context.Context, electionID int32) (int64, error)
 	GetElectionGroupByFakeID(ctx context.Context, fakeID pgtype.Int8) (ElectionGroup, error)
 	GetElectionGroupByID(ctx context.Context, id int32) (ElectionGroup, error)
-	GetElectionGroupDate(ctx context.Context, id int32) (GetElectionGroupDateRow, error)
 	GetElectionInstanceByFakeID(ctx context.Context, fakeID pgtype.Int8) (Election, error)
 	GetElectionInstanceByID(ctx context.Context, id int32) (Election, error)
 	GetElectionsByIDs(ctx context.Context, electionIds []int32) ([]GetElectionsByIDsRow, error)

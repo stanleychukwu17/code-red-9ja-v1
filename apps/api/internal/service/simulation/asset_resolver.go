@@ -36,11 +36,29 @@ func newFolderMediaIndex() *FolderMediaIndex {
 	}
 }
 
-// normalizeScenarioSlug maps folder directory names and friendly aliases to canonical status slugs.
+// normalizeScenarioSlug maps folder directory names (including numbered/role-prefixed folders
+// like "1-just-arrived" or "10-supervisor-field-monitoring") and aliases to canonical status slugs.
 func normalizeScenarioSlug(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	s = strings.ReplaceAll(s, "-", "_")
 	s = strings.ReplaceAll(s, " ", "_")
+
+	// Strip optional leading numeric ordering prefix (e.g. "1_", "10_", "12_")
+	if idx := strings.IndexByte(s, '_'); idx > 0 {
+		allDigits := true
+		for i := 0; i < idx; i++ {
+			if s[i] < '0' || s[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			s = s[idx+1:]
+		}
+	}
+
+	// Strip optional "supervisor_" prefix (e.g. "supervisor_logistics" -> "logistics")
+	s = strings.TrimPrefix(s, "supervisor_")
 
 	switch s {
 	case "arriving", "just_arrived", "arrival":

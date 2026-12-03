@@ -11,25 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getElectionGroupDate = `-- name: GetElectionGroupDate :one
-SELECT id, name, election_date
-FROM election_groups
-WHERE id = $1
-`
-
-type GetElectionGroupDateRow struct {
-	ID           int32       `json:"id"`
-	Name         string      `json:"name"`
-	ElectionDate pgtype.Date `json:"election_date"`
-}
-
-func (q *Queries) GetElectionGroupDate(ctx context.Context, id int32) (GetElectionGroupDateRow, error) {
-	row := q.db.QueryRow(ctx, getElectionGroupDate, id)
-	var i GetElectionGroupDateRow
-	err := row.Scan(&i.ID, &i.Name, &i.ElectionDate)
-	return i, err
-}
-
 const getSimulationScopeStats = `-- name: GetSimulationScopeStats :one
 SELECT
   (
@@ -95,64 +76,39 @@ func (q *Queries) GetSimulationScopeStats(ctx context.Context, arg GetSimulation
 }
 
 const listSimulationAgentsByScope = `-- name: ListSimulationAgentsByScope :many
-WITH ranked AS (
-  SELECT
-    pua.id AS assignment_id,
-    pua.election_group_id,
-    pua.party_id,
-    pua.user_id,
-    pua.state_id,
-    pua.lga_id,
-    pua.ward_id,
-    pua.polling_unit_id,
-    pu.senatorial_district_id,
-    pu.federal_constituency_id,
-    pu.state_constituency_id,
-    COALESCE(pu.pu_code, pu.code, '')::varchar AS pu_code,
-    pu.name AS pu_name,
-    pu.ward_name,
-    pu.lga_name,
-    pu.state_name,
-    pu.latitude,
-    pu.longitude,
-    ROW_NUMBER() OVER (PARTITION BY pua.state_id ORDER BY pua.id) AS rn
-  FROM polling_unit_assignments pua
-  JOIN polling_units pu ON pu.id = pua.polling_unit_id
-  WHERE pua.election_group_id = $2
-    AND pua.party_id = $3
-    AND NOT EXISTS (
-      SELECT 1 FROM simulation_script_runs ssr
-      WHERE ssr.election_group_id = pua.election_group_id
-        AND ssr.user_id = pua.user_id
-        AND ssr.role_type = 'polling_agent'
-    )
-)
 SELECT
-  assignment_id,
-  election_group_id,
-  party_id,
-  user_id,
-  state_id,
-  lga_id,
-  ward_id,
-  polling_unit_id,
-  senatorial_district_id,
-  federal_constituency_id,
-  state_constituency_id,
-  pu_code,
-  pu_name,
-  ward_name,
-  lga_name,
-  state_name,
-  latitude,
-  longitude
-FROM ranked
-WHERE $1::int <= 0 OR rn <= $1::int
-ORDER BY state_id, assignment_id
+  pua.id AS assignment_id,
+  pua.election_group_id,
+  pua.party_id,
+  pua.user_id,
+  pua.state_id,
+  pua.lga_id,
+  pua.ward_id,
+  pua.polling_unit_id,
+  pu.senatorial_district_id,
+  pu.federal_constituency_id,
+  pu.state_constituency_id,
+  COALESCE(pu.pu_code, pu.code, '')::varchar AS pu_code,
+  pu.name AS pu_name,
+  pu.ward_name,
+  pu.lga_name,
+  pu.state_name,
+  pu.latitude,
+  pu.longitude
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pu.id = pua.polling_unit_id
+WHERE pua.election_group_id = $1
+  AND pua.party_id = $2
+  AND NOT EXISTS (
+    SELECT 1 FROM simulation_script_runs ssr
+    WHERE ssr.election_group_id = pua.election_group_id
+      AND ssr.user_id = pua.user_id
+      AND ssr.role_type = 'polling_agent'
+  )
+ORDER BY pua.state_id, pua.id
 `
 
 type ListSimulationAgentsByScopeParams struct {
-	MaxPerState     int32 `json:"max_per_state"`
 	ElectionGroupID int32 `json:"election_group_id"`
 	PartyID         int16 `json:"party_id"`
 }
@@ -179,7 +135,7 @@ type ListSimulationAgentsByScopeRow struct {
 }
 
 func (q *Queries) ListSimulationAgentsByScope(ctx context.Context, arg ListSimulationAgentsByScopeParams) ([]ListSimulationAgentsByScopeRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationAgentsByScope, arg.MaxPerState, arg.ElectionGroupID, arg.PartyID)
+	rows, err := q.db.Query(ctx, listSimulationAgentsByScope, arg.ElectionGroupID, arg.PartyID)
 	if err != nil {
 		return nil, err
 	}

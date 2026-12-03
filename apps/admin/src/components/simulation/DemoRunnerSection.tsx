@@ -8,7 +8,6 @@ import { toast } from "sonner";
 type DemoRunnerSectionProps = {
   electionGroupId: number;
   partyId: number;
-  maxPerState: number;
   onRunningChange: (running: boolean) => void;
 };
 
@@ -18,7 +17,6 @@ type DemoRunnerSectionProps = {
 export function DemoRunnerSection({
   electionGroupId,
   partyId,
-  maxPerState,
   onRunningChange,
 }: DemoRunnerSectionProps) {
   const queryClient = useQueryClient();
@@ -26,8 +24,6 @@ export function DemoRunnerSection({
   const [disruptionRatePct, setDisruptionRatePct] = useState<number>(15);
   const [rescuedSharePct, setRescuedSharePct] = useState<number>(50);
   const [supervisorIncidentPct, setSupervisorIncidentPct] = useState<number>(25);
-  const [mediaRootPrefix, setMediaRootPrefix] = useState<string>("election-demo");
-  const [clockMode, setClockMode] = useState<"today" | "election_date">("today");
   const [resetBeforeRun, setResetBeforeRun] = useState<boolean>(false);
   const [lastResult, setLastResult] = useState<RunFullDayDemoResponse | null>(null);
 
@@ -42,12 +38,9 @@ export function DemoRunnerSection({
         data: {
           election_group_id: electionGroupId,
           party_id: partyId,
-          max_per_state: maxPerState,
           disruption_rate_pct: disruptionRatePct,
           rescued_share_pct: rescuedSharePct,
           supervisor_incident_pct: supervisorIncidentPct,
-          media_root_prefix: mediaRootPrefix.trim() || "election-demo",
-          clock_mode: clockMode,
           reset_before_run: resetBeforeRun,
         },
       });
@@ -78,7 +71,6 @@ export function DemoRunnerSection({
       <SimulationScopeCoverage
         electionGroupId={electionGroupId}
         partyId={partyId}
-        mediaRootPrefix={mediaRootPrefix}
       />
 
       {/* Script Mix Controls */}
@@ -153,40 +145,6 @@ export function DemoRunnerSection({
             Share of Ward/LGA/State supervisors encountering security/collation
             incidents.
           </p>
-        </div>
-      </div>
-
-      {/* Media Prefix & Clock Base */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-c-15">
-        <div>
-          <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-            R2 Media Root Prefix
-          </label>
-          <input
-            type="text"
-            value={mediaRootPrefix}
-            onChange={(e) => setMediaRootPrefix(e.target.value)}
-            placeholder="election-demo"
-            className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] text-c-100"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[13px] font-medium text-c-80 mb-1.5">
-            Simulated Election-Day Clock (07:30–17:30 WAT)
-          </label>
-          <select
-            value={clockMode}
-            onChange={(e) => setClockMode(e.target.value as "today" | "election_date")}
-            className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] text-c-100"
-          >
-            <option value="today">
-              Today&apos;s Date (recommended for live Control Center demos)
-            </option>
-            <option value="election_date">
-              Election Group&apos;s Scheduled Date
-            </option>
-          </select>
         </div>
       </div>
 

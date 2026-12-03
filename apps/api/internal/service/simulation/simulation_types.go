@@ -52,10 +52,11 @@ type ResetUpdatesResponse struct {
 	DurationMs     int64 `json:"duration_ms"`
 }
 
+const DefaultMediaRootPrefix = "election-demo"
+
 type SimulationStatsRequest struct {
-	ElectionGroupID int32  `json:"election_group_id"`
-	PartyID         int16  `json:"party_id"`
-	MediaRootPrefix string `json:"media_root_prefix,omitempty"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
 }
 
 type SimulationStatsResponse struct {
@@ -69,15 +70,12 @@ type SimulationStatsResponse struct {
 }
 
 type RunFullDayDemoRequest struct {
-	ElectionGroupID       int32  `json:"election_group_id"`
-	PartyID               int16  `json:"party_id"`
-	MaxPerState           int32  `json:"max_per_state,omitempty"`
-	DisruptionRatePct     int    `json:"disruption_rate_pct"`
-	RescuedSharePct       int    `json:"rescued_share_pct"`
-	SupervisorIncidentPct int    `json:"supervisor_incident_pct"`
-	MediaRootPrefix       string `json:"media_root_prefix,omitempty"`
-	ClockMode             string `json:"clock_mode,omitempty"` // "today" (default) or "election_date"
-	ResetBeforeRun        bool   `json:"reset_before_run,omitempty"`
+	ElectionGroupID       int32 `json:"election_group_id"`
+	PartyID               int16 `json:"party_id"`
+	DisruptionRatePct     int   `json:"disruption_rate_pct"`
+	RescuedSharePct       int   `json:"rescued_share_pct"`
+	SupervisorIncidentPct int   `json:"supervisor_incident_pct"`
+	ResetBeforeRun        bool  `json:"reset_before_run,omitempty"`
 }
 
 type RunFullDayDemoResponse struct {

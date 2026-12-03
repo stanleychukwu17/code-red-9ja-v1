@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -128,11 +127,7 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		return nil, fmt.Errorf("load simulation script store: %w", err)
 	}
 
-	mediaRoot := strings.TrimSpace(req.MediaRootPrefix)
-	if mediaRoot == "" {
-		mediaRoot = "election-demo"
-	}
-	mediaIdx, err := LoadFolderIndex(ctx, s.pool, mediaRoot)
+	mediaIdx, err := LoadFolderIndex(ctx, s.pool, DefaultMediaRootPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -158,11 +153,13 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 
 // RunFullDayDemo replays full-day 07:30-17:30 scripted updates for assigned agents and supervisors.
 func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest) (*RunFullDayDemoResponse, error) {
+	// Track execution duration and validate required target election/party scope
 	started := time.Now()
 	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
 		return nil, errors.New("election_group_id and party_id are required")
 	}
 
+	// Optionally clear existing updates/issues for this scope before replaying the demo
 	var resetDeletedUpdates int64
 	if req.ResetBeforeRun {
 		resetRes, err := s.ResetUpdates(ctx, ResetUpdatesRequest{
@@ -175,24 +172,18 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 		resetDeletedUpdates = resetRes.DeletedUpdates
 	}
 
+	// Load pre-generated DayScript cohorts (agent and supervisor timelines)
 	store, err := LoadScriptStore()
 	if err != nil {
 		return nil, fmt.Errorf("load script store: %w", err)
 	}
 
-	mediaRoot := strings.TrimSpace(req.MediaRootPrefix)
-	if mediaRoot == "" {
-		mediaRoot = "election-demo"
-	}
-	mediaIdx, err := LoadFolderIndex(ctx, s.pool, mediaRoot)
+	mediaIdx, err := LoadFolderIndex(ctx, s.pool, DefaultMediaRootPrefix)
 	if err != nil {
 		return nil, err
 	}
 
-	baseClock, err := s.resolveBaseClock(ctx, req.ElectionGroupID, req.ClockMode)
-	if err != nil {
-		return nil, err
-	}
+	baseClock := todayDemoStartClock()
 
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	disruptionPct := clampPercent(req.DisruptionRatePct)
@@ -211,7 +202,6 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 	)
 
 	agents, err := s.queries.ListSimulationAgentsByScope(ctx, queries.ListSimulationAgentsByScopeParams{
-		MaxPerState:     req.MaxPerState,
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
 	})
@@ -256,21 +246,10 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 	return resp, nil
 }
 
-func (s *Service) resolveBaseClock(ctx context.Context, electionGroupID int32, clockMode string) (time.Time, error) {
+func todayDemoStartClock() time.Time {
 	watLoc := time.FixedZone("WAT", 3600)
-	anchor := time.Now().In(watLoc)
-
-	if clockMode == "election_date" {
-		eg, err := s.queries.GetElectionGroupDate(ctx, electionGroupID)
-		if err != nil {
-			return time.Time{}, fmt.Errorf("fetch election group date: %w", err)
-		}
-		if eg.ElectionDate.Valid {
-			anchor = eg.ElectionDate.Time
-		}
-	}
-
-	return time.Date(anchor.Year(), anchor.Month(), anchor.Day(), 7, 30, 0, 0, watLoc), nil
+	now := time.Now().In(watLoc)
+	return time.Date(now.Year(), now.Month(), now.Day(), 7, 30, 0, 0, watLoc)
 }
 
 func buildAgentPlans(
