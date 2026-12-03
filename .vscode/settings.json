@@ -157,6 +157,7 @@
     "sendfile",
     "setval",
     "simulationservice",
+    "smallint",
     "sqlc",
     "sslmode",
     "stanl",

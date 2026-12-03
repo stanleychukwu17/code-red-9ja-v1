@@ -3,9 +3,10 @@ import { getPageHeader } from "#/lib/shared/meta";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
+import { ResetUpdatesSection } from "#/components/simulation/ResetUpdatesSection";
 import { TargetScopeSection, TWO_PER_ZONE_STATE_IDS } from "#/components/simulation/TargetScopeSection";
-import { resetUpdatesSimulation, runUpdatesSimulation, type RunUpdatesWaveResponse } from "#/lib/server/simulation";
-import { Play, Square, Trash2 } from "lucide-react";
+import { runUpdatesSimulation, type RunUpdatesWaveResponse } from "#/lib/server/simulation";
+import { Play, Square } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/simulation")({
@@ -83,7 +84,6 @@ function SimulationPage() {
   const dripInFlightRef = useRef(false);
 
   // UI helpers
-  const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
 
   const appendActivity = (
@@ -134,46 +134,12 @@ function SimulationPage() {
     },
   });
 
-  // Reset Mutation
-  const resetMutation = useMutation({
-    mutationFn: async () => {
-      const res = await resetUpdatesSimulation({
-        data: {
-          election_group_id: electionGroupId,
-          party_id: partyId,
-          state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
-        },
-      });
-      if (!res?.success || !res.data) {
-        throw new Error(res?.message || "Reset failed");
-      }
-      return res.data;
-    },
-    onSuccess: (data) => {
-      toast.success(
-        `Wiped ${data.deleted_updates} updates and ${data.deleted_issues} issues in ${data.duration_ms}ms`,
-      );
-      setConfirmReset(false);
-    },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to reset updates");
-    },
-  });
-
   // Live Drip Interval Effect (with overlap guard & automatic unmount cleanup)
   const latestScopeRef = useRef({
-    electionGroupId,
-    partyId,
-    selectedStateIds,
-    maxPerState,
-    dripBatchSize,
-    dripWave,
-    includeAgents,
-    includeSupervisors,
-    issueRate,
-    emergencyRate,
-    mediaAttachRate,
+    electionGroupId, partyId, selectedStateIds, maxPerState, dripBatchSize,
+    dripWave, includeAgents, includeSupervisors, issueRate, emergencyRate, mediaAttachRate,
   });
+
   latestScopeRef.current = {
     electionGroupId,
     partyId,
@@ -214,6 +180,7 @@ function SimulationPage() {
             media_attach_rate: cfg.mediaAttachRate,
           },
         });
+
         if (res?.success && res.data) {
           const d = res.data;
           setDripTotals((prev) => ({
@@ -535,52 +502,12 @@ function SimulationPage() {
         </div>
 
         {/* SECTION 3: Reset Demo Updates */}
-        <div className="rounded-xl border border-red-200 bg-red-50/40 p-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-[15px] font-semibold text-red-900">
-              3. Reset Updates for Current Scope
-            </h2>
-            <p className="text-[13px] text-red-700 mt-0.5">
-              Clears <code className="font-mono">polling_unit_with_issues_main</code>,{" "}
-              <code className="font-mono">polling_unit_updates</code>, media, and
-              resets assignment arrival/update timestamps for the selected
-              election group, party, and states.
-            </p>
-          </div>
-
-          {!confirmReset ? (
-            <button
-              type="button"
-              disabled={electionGroupId <= 0 || partyId <= 0 || isDripping}
-              onClick={() => setConfirmReset(true)}
-              className="flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
-            >
-              <Trash2 className="size-4" />
-              <span>Reset Updates</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] font-medium text-c-80 hover:bg-c-5 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={resetMutation.isPending}
-                onClick={() => resetMutation.mutate()}
-                className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
-              >
-                <Trash2 className="size-4" />
-                <span>
-                  {resetMutation.isPending ? "Wiping..." : "Confirm Wipe"}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+        <ResetUpdatesSection
+          electionGroupId={electionGroupId}
+          partyId={partyId}
+          selectedStateIds={selectedStateIds}
+          isDripping={isDripping}
+        />
       </div>
     </Layout>
   );
