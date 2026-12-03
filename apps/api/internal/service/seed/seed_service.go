@@ -953,9 +953,9 @@ func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionG
 	rows, err := tx.Query(ctx, `SELECT id FROM elections WHERE election_group_id = $1`, electionGroupID)
 	if err == nil {
 		for rows.Next() {
-			var eid int32
-			if err := rows.Scan(&eid); err == nil {
-				electionIDs = append(electionIDs, eid)
+			var electionID int32
+			if err := rows.Scan(&electionID); err == nil {
+				electionIDs = append(electionIDs, electionID)
 			}
 		}
 		rows.Close()
@@ -985,10 +985,10 @@ func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionG
 			fmt.Sprintf("%s%d", db.RedisElectionGroupByFakeID, eg.FakeID.Int64),
 		}
 
-		for _, eid := range electionIDs {
+		for _, electionID := range electionIDs {
 			keysToDel = append(keysToDel,
-				fmt.Sprintf("%s%d", db.RedisElectionByID, eid),
-				fmt.Sprintf("%s%d", db.RedisElectionCandidates, eid),
+				fmt.Sprintf("%s%d", db.RedisElectionByID, electionID),
+				fmt.Sprintf("%s%d", db.RedisElectionCandidates, electionID),
 			)
 		}
 		_ = s.rdb.Del(ctx, keysToDel...).Err()
@@ -1131,17 +1131,17 @@ func (s *SeedService) SeedElectionInstances(ctx context.Context, instances []See
 				}
 				existing := make(map[int32]bool)
 				for rows.Next() {
-					var fcid int32
-					if err := rows.Scan(&fcid); err == nil {
-						existing[fcid] = true
+					var federalConstituencyID int32
+					if err := rows.Scan(&federalConstituencyID); err == nil {
+						existing[federalConstituencyID] = true
 					}
 				}
 				rows.Close()
 
 				var missing []int32
-				for _, fcid := range item.FederalConstituencyIDs {
-					if !existing[fcid] {
-						missing = append(missing, fcid)
+				for _, federalConstituencyID := range item.FederalConstituencyIDs {
+					if !existing[federalConstituencyID] {
+						missing = append(missing, federalConstituencyID)
 					}
 				}
 				if len(missing) > 0 {
@@ -1162,17 +1162,17 @@ func (s *SeedService) SeedElectionInstances(ctx context.Context, instances []See
 				}
 				existing := make(map[int32]bool)
 				for rows.Next() {
-					var scid int32
-					if err := rows.Scan(&scid); err == nil {
-						existing[scid] = true
+					var stateConstituencyID int32
+					if err := rows.Scan(&stateConstituencyID); err == nil {
+						existing[stateConstituencyID] = true
 					}
 				}
 				rows.Close()
 
 				var missing []int32
-				for _, scid := range item.StateConstituencyIDs {
-					if !existing[scid] {
-						missing = append(missing, scid)
+				for _, stateConstituencyID := range item.StateConstituencyIDs {
+					if !existing[stateConstituencyID] {
+						missing = append(missing, stateConstituencyID)
 					}
 				}
 				if len(missing) > 0 {
@@ -1495,10 +1495,10 @@ func (s *SeedService) SeedGovernorshipCandidates(ctx context.Context, items []Go
 
 	stateElectionMap := make(map[int16]electionTargetMeta)
 	for rows.Next() {
-		var eid, egID int32
-		var sid int16
-		if err := rows.Scan(&eid, &egID, &sid); err == nil {
-			stateElectionMap[sid] = electionTargetMeta{electionID: eid, electionGroupID: egID}
+		var electionID, electionGroupID int32
+		var stateID int16
+		if err := rows.Scan(&electionID, &electionGroupID, &stateID); err == nil {
+			stateElectionMap[stateID] = electionTargetMeta{electionID: electionID, electionGroupID: electionGroupID}
 		}
 	}
 	rows.Close()
@@ -1576,9 +1576,9 @@ func (s *SeedService) SeedSenateCandidates(ctx context.Context, items []SenateCa
 
 	districtElectionMap := make(map[int32]electionTargetMeta)
 	for rows.Next() {
-		var eid, egid, did int32
-		if err := rows.Scan(&eid, &egid, &did); err == nil {
-			districtElectionMap[did] = electionTargetMeta{electionID: eid, electionGroupID: egid}
+		var electionID, electionGroupID, districtID int32
+		if err := rows.Scan(&electionID, &electionGroupID, &districtID); err == nil {
+			districtElectionMap[districtID] = electionTargetMeta{electionID: electionID, electionGroupID: electionGroupID}
 		}
 	}
 	rows.Close()
@@ -1647,9 +1647,9 @@ func (s *SeedService) SeedHouseOfRepsCandidates(ctx context.Context, items []Hou
 
 	fcElectionMap := make(map[int32]electionTargetMeta)
 	for rows.Next() {
-		var eid, egid, fcid int32
-		if err := rows.Scan(&eid, &egid, &fcid); err == nil {
-			fcElectionMap[fcid] = electionTargetMeta{electionID: eid, electionGroupID: egid}
+		var electionID, electionGroupID, federalConstituencyID int32
+		if err := rows.Scan(&electionID, &electionGroupID, &federalConstituencyID); err == nil {
+			fcElectionMap[federalConstituencyID] = electionTargetMeta{electionID: electionID, electionGroupID: electionGroupID}
 		}
 	}
 	rows.Close()
@@ -1722,9 +1722,9 @@ func (s *SeedService) SeedStateAssemblyCandidates(ctx context.Context, items []S
 
 	scElectionMap := make(map[int32]electionTargetMeta)
 	for rows.Next() {
-		var eid, egid, scid int32
-		if err := rows.Scan(&eid, &egid, &scid); err == nil {
-			scElectionMap[scid] = electionTargetMeta{electionID: eid, electionGroupID: egid}
+		var electionID, electionGroupID, stateConstituencyID int32
+		if err := rows.Scan(&electionID, &electionGroupID, &stateConstituencyID); err == nil {
+			scElectionMap[stateConstituencyID] = electionTargetMeta{electionID: electionID, electionGroupID: electionGroupID}
 		}
 	}
 	rows.Close()

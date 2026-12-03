@@ -15,7 +15,7 @@ export const TWO_PER_ZONE_STATE_IDS = [
   14, 4, // South East: Enugu, Anambra
   33, 10, // South South: Rivers, Delta
   20, 19, // North West: Kano, Kaduna
-  8, 2, // North East: Borno, Adamawa
+  8, 2, // North East: BorNo, AdamAwa
   15, 7, // North Central: FCT, Benue
 ];
 
