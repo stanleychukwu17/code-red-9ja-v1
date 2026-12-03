@@ -113,6 +113,8 @@ func mapLeafDirToMediaType(leaf string) (string, bool) {
 	}
 }
 
+// normalizeRootPrefix trims whitespace and surrounding slashes from an R2 root prefix,
+// returning an empty string or a normalized prefix ending with "/".
 func normalizeRootPrefix(root string) string {
 	clean := strings.Trim(strings.TrimSpace(root), "/")
 	if clean == "" {
