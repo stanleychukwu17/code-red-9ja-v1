@@ -41,10 +41,6 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 
 	// PartyID is required above, so partyFilter always scopes queries to a single party
 	partyFilter := req.PartyID
-	stateFilter := req.StateIDs
-	if len(stateFilter) == 0 {
-		stateFilter = nil
-	}
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -57,8 +53,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		DELETE FROM polling_unit_with_issues_main
 		WHERE election_group_id = $1
 		  AND party_id = $2
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter)
+	`, req.ElectionGroupID, partyFilter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to delete issues_main: %w", err)
 	}
@@ -68,8 +63,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		DELETE FROM polling_unit_updates
 		WHERE election_group_id = $1
 		  AND party_id = $2
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter)
+	`, req.ElectionGroupID, partyFilter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to delete polling_unit_updates: %w", err)
 	}
@@ -79,8 +73,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		DELETE FROM simulation_script_runs
 		WHERE election_group_id = $1
 		  AND party_id = $2
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter)
+	`, req.ElectionGroupID, partyFilter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to delete simulation_script_runs: %w", err)
 	}
@@ -95,8 +88,7 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		    last_update_at = NULL
 		WHERE election_group_id = $1
 		  AND party_id = $2
-		  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
-	`, req.ElectionGroupID, partyFilter, stateFilter); err != nil {
+	`, req.ElectionGroupID, partyFilter); err != nil {
 		return nil, fmt.Errorf("failed to reset polling_unit_assignments timestamps: %w", err)
 	}
 
@@ -107,9 +99,8 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 			    completed_at = NULL
 			WHERE election_group_id = $1
 			  AND party_id = $2
-			  AND ($3::smallint[] IS NULL OR state_id = ANY($3::smallint[]))
 		`, tbl)
-		if _, err := tx.Exec(ctx, q, req.ElectionGroupID, partyFilter, stateFilter); err != nil {
+		if _, err := tx.Exec(ctx, q, req.ElectionGroupID, partyFilter); err != nil {
 			return nil, fmt.Errorf("failed to reset %s timestamps: %w", tbl, err)
 		}
 	}
@@ -132,11 +123,6 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		return nil, errors.New("election_group_id and party_id are required")
 	}
 
-	stateFilter := req.StateIDs
-	if len(stateFilter) == 0 {
-		stateFilter = nil
-	}
-
 	store, err := LoadScriptStore()
 	if err != nil {
 		return nil, fmt.Errorf("load simulation script store: %w", err)
@@ -154,7 +140,6 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 	stats, err := s.queries.GetSimulationScopeStats(ctx, queries.GetSimulationScopeStatsParams{
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
-		StateIds:        stateFilter,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("query simulation scope stats: %w", err)
@@ -177,21 +162,12 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
 		return nil, errors.New("election_group_id and party_id are required")
 	}
-	if !req.IncludeAgents && !req.IncludeSupervisors {
-		return nil, errors.New("at least one of include_agents or include_supervisors must be enabled")
-	}
-
-	stateFilter := req.StateIDs
-	if len(stateFilter) == 0 {
-		stateFilter = nil
-	}
 
 	var resetDeletedUpdates int64
 	if req.ResetBeforeRun {
 		resetRes, err := s.ResetUpdates(ctx, ResetUpdatesRequest{
 			ElectionGroupID: req.ElectionGroupID,
 			PartyID:         req.PartyID,
-			StateIDs:        stateFilter,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("reset scope before simulation: %w", err)
@@ -234,42 +210,36 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 		supMilestones   []supervisorMilestoneRecord
 	)
 
-	if req.IncludeAgents {
-		agents, err := s.queries.ListSimulationAgentsByScope(ctx, queries.ListSimulationAgentsByScopeParams{
-			MaxPerState:     req.MaxPerState,
-			ElectionGroupID: req.ElectionGroupID,
-			PartyID:         req.PartyID,
-			StateIds:        stateFilter,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("list simulation agents: %w", err)
-		}
-
-		updates, runs, milestones := buildAgentPlans(
-			rng, agents, store, mediaIdx, baseClock, disruptionPct, rescuedPct, resp,
-		)
-		allUpdates = append(allUpdates, updates...)
-		allRuns = append(allRuns, runs...)
-		agentMilestones = append(agentMilestones, milestones...)
+	agents, err := s.queries.ListSimulationAgentsByScope(ctx, queries.ListSimulationAgentsByScopeParams{
+		MaxPerState:     req.MaxPerState,
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         req.PartyID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list simulation agents: %w", err)
 	}
 
-	if req.IncludeSupervisors {
-		sups, err := s.queries.ListSimulationSupervisorsByScope(ctx, queries.ListSimulationSupervisorsByScopeParams{
-			ElectionGroupID: req.ElectionGroupID,
-			PartyID:         req.PartyID,
-			StateIds:        stateFilter,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("list simulation supervisors: %w", err)
-		}
+	agentUpdates, agentRuns, aMilestones := buildAgentPlans(
+		rng, agents, store, mediaIdx, baseClock, disruptionPct, rescuedPct, resp,
+	)
+	allUpdates = append(allUpdates, agentUpdates...)
+	allRuns = append(allRuns, agentRuns...)
+	agentMilestones = append(agentMilestones, aMilestones...)
 
-		updates, runs, milestones := buildSupervisorPlans(
-			rng, sups, store, mediaIdx, baseClock, supIncidentPct, resp,
-		)
-		allUpdates = append(allUpdates, updates...)
-		allRuns = append(allRuns, runs...)
-		supMilestones = append(supMilestones, milestones...)
+	sups, err := s.queries.ListSimulationSupervisorsByScope(ctx, queries.ListSimulationSupervisorsByScopeParams{
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         req.PartyID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list simulation supervisors: %w", err)
 	}
+
+	supUpdates, supRuns, sMilestones := buildSupervisorPlans(
+		rng, sups, store, mediaIdx, baseClock, supIncidentPct, resp,
+	)
+	allUpdates = append(allUpdates, supUpdates...)
+	allRuns = append(allRuns, supRuns...)
+	supMilestones = append(supMilestones, sMilestones...)
 
 	if len(allUpdates) > 0 {
 		persisted, err := persistPlayback(ctx, s.pool, allUpdates, allRuns, agentMilestones, supMilestones)

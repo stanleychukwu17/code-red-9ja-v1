@@ -49,7 +49,6 @@ export const getSimulationStats = createServerFn({ method: "POST" })
     (data: {
       election_group_id: number;
       party_id: number;
-      state_ids?: number[];
       media_root_prefix?: string;
     }) => data,
   )
@@ -77,10 +76,7 @@ export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
     (data: {
       election_group_id: number;
       party_id: number;
-      state_ids?: number[];
       max_per_state?: number;
-      include_agents: boolean;
-      include_supervisors: boolean;
       disruption_rate_pct: number;
       rescued_share_pct: number;
       supervisor_incident_pct: number;
@@ -113,7 +109,6 @@ export const resetUpdatesSimulation = createServerFn({ method: "POST" })
     (data: {
       election_group_id: number;
       party_id: number;
-      state_ids?: number[];
     }) => data,
   )
   .handler(async ({ data }) => {

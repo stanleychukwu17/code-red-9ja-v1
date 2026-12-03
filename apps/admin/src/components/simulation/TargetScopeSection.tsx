@@ -1,5 +1,5 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useElectionGroups,
   useNigeriaStates,
@@ -10,7 +10,7 @@ import { UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 // 2 states from each of Nigeria's 6 geopolitical zones (12 states total)
-export const TWO_PER_ZONE_STATE_IDS = [
+const TWO_PER_ZONE_STATE_IDS = [
   25, 31, // South West: Lagos, Oyo
   14, 4, // South East: Enugu, Anambra
   33, 10, // South South: Rivers, Delta
@@ -24,33 +24,26 @@ type TargetScopeSectionProps = {
   setElectionGroupId: (id: number) => void;
   partyId: number;
   setPartyId: (id: number) => void;
-  selectedStateIds: number[];
-  setSelectedStateIds: Dispatch<SetStateAction<number[]>>;
   maxPerState: number;
   setMaxPerState: (val: number) => void;
-  includeAgents: boolean;
-  setIncludeAgents: (val: boolean) => void;
-  includeSupervisors: boolean;
-  setIncludeSupervisors: (val: boolean) => void;
 };
 
 /**
- * Simulation target scope configuration (election group, party, states, roles).
+ * Simulation target scope configuration (election group, party, states for seeding).
  */
 export function TargetScopeSection({
   electionGroupId,
   setElectionGroupId,
   partyId,
   setPartyId,
-  selectedStateIds,
-  setSelectedStateIds,
   maxPerState,
   setMaxPerState,
-  includeAgents,
-  setIncludeAgents,
-  includeSupervisors,
-  setIncludeSupervisors,
 }: TargetScopeSectionProps) {
+  const queryClient = useQueryClient();
+  // States selected strictly for seeding approved party agents
+  const [selectedStateIds, setSelectedStateIds] = useState<number[]>(
+    TWO_PER_ZONE_STATE_IDS,
+  );
   // When true, skip PUs (and wards/LGAs) that already have agents/supervisors for the selected party
   const [onlyUnassignedPUs, setOnlyUnassignedPUs] = useState<boolean>(false);
 
@@ -72,6 +65,7 @@ export function TargetScopeSection({
       return res.data;
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
       toast.success(
         `Seeded ${data.agents_assigned.toLocaleString()} PU agents & ${data.supervisors_assigned.toLocaleString()} supervisors across ${data.state_ids.length} state(s)`,
       );
@@ -181,35 +175,13 @@ export function TargetScopeSection({
         </div>
       </div>
 
-      {/* Role Toggles */}
-      <div className="flex flex-wrap items-center gap-6 pt-1">
-        <label className="inline-flex items-center gap-2 text-[13px] font-medium text-c-80 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeAgents}
-            onChange={(e) => setIncludeAgents(e.target.checked)}
-            className="size-4 rounded border-c-20"
-          />
-          <span>Include Polling Unit Agents</span>
-        </label>
-        <label className="inline-flex items-center gap-2 text-[13px] font-medium text-c-80 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeSupervisors}
-            onChange={(e) => setIncludeSupervisors(e.target.checked)}
-            className="size-4 rounded border-c-20"
-          />
-          <span>Include Ward / LGA / State Supervisors</span>
-        </label>
-      </div>
-
       {/* State Multi-select & Presets */}
       <div className="space-y-2.5 pt-2 border-t border-c-15">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[13px] font-medium text-c-80">
-            States Filter{" "}
+            Seed States Filter{" "}
             <span className="text-c-50 font-normal">
-              ({selectedStateIds.length === 0 ? "All 36 States + FCT" : `${selectedStateIds.length} selected`})
+              ({selectedStateIds.length === 0 ? "All 36 States + FCT" : `${selectedStateIds.length} selected for seeding`})
             </span>
           </span>
           <div className="flex flex-wrap gap-2">

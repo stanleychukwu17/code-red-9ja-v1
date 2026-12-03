@@ -37,7 +37,6 @@ SELECT
     FROM polling_unit_assignments pua
     WHERE pua.election_group_id = $1
       AND pua.party_id = $2
-      AND ($3::smallint[] IS NULL OR pua.state_id = ANY($3::smallint[]))
   ) AS assigned_agents,
   (
     COALESCE((
@@ -45,19 +44,16 @@ SELECT
       FROM ward_election_supervisors wes
       WHERE wes.election_group_id = $1
         AND wes.party_id = $2
-        AND ($3::smallint[] IS NULL OR wes.state_id = ANY($3::smallint[]))
     ), 0) + COALESCE((
       SELECT COUNT(*)::bigint
       FROM lga_election_supervisors les
       WHERE les.election_group_id = $1
         AND les.party_id = $2
-        AND ($3::smallint[] IS NULL OR les.state_id = ANY($3::smallint[]))
     ), 0) + COALESCE((
       SELECT COUNT(*)::bigint
       FROM state_election_supervisors ses
       WHERE ses.election_group_id = $1
         AND ses.party_id = $2
-        AND ($3::smallint[] IS NULL OR ses.state_id = ANY($3::smallint[]))
     ), 0)
   )::bigint AS assigned_supervisors,
   (
@@ -65,21 +61,18 @@ SELECT
     FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = $1
       AND ssr.party_id = $2
-      AND ($3::smallint[] IS NULL OR ssr.state_id = ANY($3::smallint[]))
   ) AS simulated_units,
   (
     SELECT COUNT(*)::bigint
     FROM polling_unit_updates puu
     WHERE puu.election_group_id = $1
       AND puu.party_id = $2
-      AND ($3::smallint[] IS NULL OR puu.state_id = ANY($3::smallint[]))
   ) AS existing_updates
 `
 
 type GetSimulationScopeStatsParams struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIds        []int16 `json:"state_ids"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
 }
 
 type GetSimulationScopeStatsRow struct {
@@ -90,7 +83,7 @@ type GetSimulationScopeStatsRow struct {
 }
 
 func (q *Queries) GetSimulationScopeStats(ctx context.Context, arg GetSimulationScopeStatsParams) (GetSimulationScopeStatsRow, error) {
-	row := q.db.QueryRow(ctx, getSimulationScopeStats, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
+	row := q.db.QueryRow(ctx, getSimulationScopeStats, arg.ElectionGroupID, arg.PartyID)
 	var i GetSimulationScopeStatsRow
 	err := row.Scan(
 		&i.AssignedAgents,
@@ -127,7 +120,6 @@ WITH ranked AS (
   JOIN polling_units pu ON pu.id = pua.polling_unit_id
   WHERE pua.election_group_id = $2
     AND pua.party_id = $3
-    AND ($4::smallint[] IS NULL OR pua.state_id = ANY($4::smallint[]))
     AND NOT EXISTS (
       SELECT 1 FROM simulation_script_runs ssr
       WHERE ssr.election_group_id = pua.election_group_id
@@ -160,10 +152,9 @@ ORDER BY state_id, assignment_id
 `
 
 type ListSimulationAgentsByScopeParams struct {
-	MaxPerState     int32   `json:"max_per_state"`
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIds        []int16 `json:"state_ids"`
+	MaxPerState     int32 `json:"max_per_state"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
 }
 
 type ListSimulationAgentsByScopeRow struct {
@@ -188,12 +179,7 @@ type ListSimulationAgentsByScopeRow struct {
 }
 
 func (q *Queries) ListSimulationAgentsByScope(ctx context.Context, arg ListSimulationAgentsByScopeParams) ([]ListSimulationAgentsByScopeRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationAgentsByScope,
-		arg.MaxPerState,
-		arg.ElectionGroupID,
-		arg.PartyID,
-		arg.StateIds,
-	)
+	rows, err := q.db.Query(ctx, listSimulationAgentsByScope, arg.MaxPerState, arg.ElectionGroupID, arg.PartyID)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +241,6 @@ JOIN lgas l ON l.id = wes.lga_id
 JOIN c_states s ON s.id = wes.state_id
 WHERE wes.election_group_id = $1
   AND wes.party_id = $2
-  AND ($3::smallint[] IS NULL OR wes.state_id = ANY($3::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = wes.election_group_id
@@ -287,7 +272,6 @@ JOIN lgas l ON l.id = les.lga_id
 JOIN c_states s ON s.id = les.state_id
 WHERE les.election_group_id = $1
   AND les.party_id = $2
-  AND ($3::smallint[] IS NULL OR les.state_id = ANY($3::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = les.election_group_id
@@ -318,7 +302,6 @@ FROM state_election_supervisors ses
 JOIN c_states s ON s.id = ses.state_id
 WHERE ses.election_group_id = $1
   AND ses.party_id = $2
-  AND ($3::smallint[] IS NULL OR ses.state_id = ANY($3::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = ses.election_group_id
@@ -329,9 +312,8 @@ ORDER BY state_id, role_type, user_id
 `
 
 type ListSimulationSupervisorsByScopeParams struct {
-	ElectionGroupID int32   `json:"election_group_id"`
-	PartyID         int16   `json:"party_id"`
-	StateIds        []int16 `json:"state_ids"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
 }
 
 type ListSimulationSupervisorsByScopeRow struct {
@@ -354,7 +336,7 @@ type ListSimulationSupervisorsByScopeRow struct {
 }
 
 func (q *Queries) ListSimulationSupervisorsByScope(ctx context.Context, arg ListSimulationSupervisorsByScopeParams) ([]ListSimulationSupervisorsByScopeRow, error) {
-	rows, err := q.db.Query(ctx, listSimulationSupervisorsByScope, arg.ElectionGroupID, arg.PartyID, arg.StateIds)
+	rows, err := q.db.Query(ctx, listSimulationSupervisorsByScope, arg.ElectionGroupID, arg.PartyID)
 	if err != nil {
 		return nil, err
 	}

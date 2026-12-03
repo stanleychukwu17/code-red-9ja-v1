@@ -1,28 +1,14 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  getSimulationStats,
-  runFullDayDemoSimulation,
-  type RunFullDayDemoResponse,
-} from "#/lib/server/simulation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FolderOpen,
-  Play,
-  RefreshCw,
-  ShieldAlert,
-  Sparkles,
-} from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { runFullDayDemoSimulation, type RunFullDayDemoResponse } from "#/lib/server/simulation";
+import { SimulationScopeCoverage } from "#/components/simulation/SimulationScopeCoverage";
+import { AlertTriangle, CheckCircle2, Play, ShieldAlert, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 type DemoRunnerSectionProps = {
   electionGroupId: number;
   partyId: number;
-  selectedStateIds: number[];
   maxPerState: number;
-  includeAgents: boolean;
-  includeSupervisors: boolean;
   onRunningChange: (running: boolean) => void;
 };
 
@@ -32,10 +18,7 @@ type DemoRunnerSectionProps = {
 export function DemoRunnerSection({
   electionGroupId,
   partyId,
-  selectedStateIds,
   maxPerState,
-  includeAgents,
-  includeSupervisors,
   onRunningChange,
 }: DemoRunnerSectionProps) {
   const queryClient = useQueryClient();
@@ -43,44 +26,15 @@ export function DemoRunnerSection({
   const [disruptionRatePct, setDisruptionRatePct] = useState<number>(15);
   const [rescuedSharePct, setRescuedSharePct] = useState<number>(50);
   const [supervisorIncidentPct, setSupervisorIncidentPct] = useState<number>(25);
-  const [mediaRootPrefix, setMediaRootPrefix] =
-    useState<string>("election-demo");
-  const [clockMode, setClockMode] = useState<"today" | "election_date">(
-    "today",
-  );
+  const [mediaRootPrefix, setMediaRootPrefix] = useState<string>("election-demo");
+  const [clockMode, setClockMode] = useState<"today" | "election_date">("today");
   const [resetBeforeRun, setResetBeforeRun] = useState<boolean>(false);
-  const [showFolders, setShowFolders] = useState<boolean>(false);
-  const [lastResult, setLastResult] = useState<RunFullDayDemoResponse | null>(
-    null,
-  );
+  const [lastResult, setLastResult] = useState<RunFullDayDemoResponse | null>(null);
 
+  // Only allow running when a valid election group and party are selected
   const scopeEnabled = electionGroupId > 0 && partyId > 0;
 
-  const statsQuery = useQuery({
-    queryKey: [
-      "simulationStats",
-      electionGroupId,
-      partyId,
-      selectedStateIds,
-      mediaRootPrefix,
-    ],
-    enabled: scopeEnabled,
-    queryFn: async () => {
-      const res = await getSimulationStats({
-        data: {
-          election_group_id: electionGroupId,
-          party_id: partyId,
-          state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
-          media_root_prefix: mediaRootPrefix.trim() || undefined,
-        },
-      });
-      if (!res?.success || !res.data) {
-        throw new Error(res?.message || "Failed to load simulation scope stats");
-      }
-      return res.data;
-    },
-  });
-
+  // Trigger full-day scripted demo simulation across the selected scope and parameters
   const runMutation = useMutation({
     mutationFn: async () => {
       onRunningChange(true);
@@ -88,10 +42,7 @@ export function DemoRunnerSection({
         data: {
           election_group_id: electionGroupId,
           party_id: partyId,
-          state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
           max_per_state: maxPerState,
-          include_agents: includeAgents,
-          include_supervisors: includeSupervisors,
           disruption_rate_pct: disruptionRatePct,
           rescued_share_pct: rescuedSharePct,
           supervisor_incident_pct: supervisorIncidentPct,
@@ -106,6 +57,7 @@ export function DemoRunnerSection({
       return res.data;
     },
     onSuccess: (data) => {
+      // Save run summary, refresh cached scope stats, and notify the admin
       setLastResult(data);
       queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
       toast.success(
@@ -116,86 +68,22 @@ export function DemoRunnerSection({
       toast.error(err?.message || "Failed to run full-day demo simulation");
     },
     onSettled: () => {
+      // Always release parent running lock when mutation finishes
       onRunningChange(false);
     },
   });
 
-  const stats = statsQuery.data;
-  const totalLoadedScripts = stats?.script_counts
-    ? Object.values(stats.script_counts).reduce((sum, n) => sum + n, 0)
-    : 30000;
-
   return (
     <div className="rounded-xl border border-c-15 bg-white p-6 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-[16px] font-semibold text-c-100">
-            2. Full-Day Scripted Demo Engine
-          </h2>
-          <p className="text-[13px] text-c-50 mt-0.5">
-            Pairs each assigned Polling Agent and Supervisor with a chronological{" "}
-            <span className="font-medium text-c-80">07:30–17:30</span> storyline
-            script from the {totalLoadedScripts.toLocaleString()}-script library.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={!scopeEnabled || statsQuery.isFetching}
-          onClick={() => statsQuery.refetch()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-c-20 bg-white px-3 py-1.5 text-[12px] font-medium text-c-80 hover:bg-c-5 disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw
-            className={`size-3.5 ${statsQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          <span>Refresh Coverage</span>
-        </button>
-      </div>
-
-      {/* Live Coverage Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="text-[11px] font-medium text-c-50">
-            Assigned Agents
-          </div>
-          <div className="text-[18px] font-semibold text-c-100 mt-0.5 tabular-nums">
-            {stats ? stats.assigned_agents.toLocaleString() : "—"}
-          </div>
-        </div>
-        <div className="rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="text-[11px] font-medium text-c-50">Supervisors</div>
-          <div className="text-[18px] font-semibold text-c-100 mt-0.5 tabular-nums">
-            {stats ? stats.assigned_supervisors.toLocaleString() : "—"}
-          </div>
-        </div>
-        <div className="rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="text-[11px] font-medium text-c-50">
-            Simulated Units
-          </div>
-          <div className="text-[18px] font-semibold text-c-100 mt-0.5 tabular-nums">
-            {stats ? stats.simulated_units.toLocaleString() : "—"}
-          </div>
-        </div>
-        <div className="rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="text-[11px] font-medium text-c-50">
-            Existing Updates
-          </div>
-          <div className="text-[18px] font-semibold text-c-100 mt-0.5 tabular-nums">
-            {stats ? stats.existing_updates.toLocaleString() : "—"}
-          </div>
-        </div>
-        <div className="rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="text-[11px] font-medium text-c-50">
-            Synced Media Assets
-          </div>
-          <div className="text-[18px] font-semibold text-c-100 mt-0.5 tabular-nums">
-            {stats ? stats.total_media_assets.toLocaleString() : "—"}
-          </div>
-        </div>
-      </div>
+      <SimulationScopeCoverage
+        electionGroupId={electionGroupId}
+        partyId={partyId}
+        mediaRootPrefix={mediaRootPrefix}
+      />
 
       {/* Script Mix Controls */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 border-t border-c-15">
+        {/* 1. PU Disruption Rate slider: smooth vs disrupted polling units */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[13px]">
             <label className="font-medium text-c-80">PU Disruption Rate</label>
@@ -218,6 +106,7 @@ export function DemoRunnerSection({
           </p>
         </div>
 
+        {/* 2. Rescued Share slider: split between rescued vs abandoned disrupted PUs */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[13px]">
             <label className="font-medium text-c-80">
@@ -242,6 +131,7 @@ export function DemoRunnerSection({
           </p>
         </div>
 
+        {/* 3. Supervisor Incident Rate slider: share of supervisors encountering incidents */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[13px]">
             <label className="font-medium text-c-80">
@@ -255,10 +145,9 @@ export function DemoRunnerSection({
             type="range"
             min={0}
             max={100}
-            disabled={!includeSupervisors}
             value={supervisorIncidentPct}
             onChange={(e) => setSupervisorIncidentPct(Number(e.target.value))}
-            className="w-full accent-c-100 cursor-pointer disabled:opacity-40"
+            className="w-full accent-c-100 cursor-pointer"
           />
           <p className="text-[11px] text-c-50">
             Share of Ward/LGA/State supervisors encountering security/collation
@@ -273,25 +162,13 @@ export function DemoRunnerSection({
           <label className="block text-[13px] font-medium text-c-80 mb-1.5">
             R2 Media Root Prefix
           </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={mediaRootPrefix}
-              onChange={(e) => setMediaRootPrefix(e.target.value)}
-              placeholder="election-demo"
-              className="flex-1 rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] text-c-100"
-            />
-            {stats && stats.media_folders.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowFolders((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-c-20 bg-c-5 px-3 py-2 text-[12px] font-medium text-c-80 hover:bg-c-10 cursor-pointer"
-              >
-                <FolderOpen className="size-3.5" />
-                <span>{stats.media_folders.length} Folders</span>
-              </button>
-            )}
-          </div>
+          <input
+            type="text"
+            value={mediaRootPrefix}
+            onChange={(e) => setMediaRootPrefix(e.target.value)}
+            placeholder="election-demo"
+            className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] text-c-100"
+          />
         </div>
 
         <div>
@@ -300,9 +177,7 @@ export function DemoRunnerSection({
           </label>
           <select
             value={clockMode}
-            onChange={(e) =>
-              setClockMode(e.target.value as "today" | "election_date")
-            }
+            onChange={(e) => setClockMode(e.target.value as "today" | "election_date")}
             className="w-full rounded-lg border border-c-20 bg-white px-3 py-2 text-[13px] text-c-100"
           >
             <option value="today">
@@ -314,27 +189,6 @@ export function DemoRunnerSection({
           </select>
         </div>
       </div>
-
-      {/* Optional folder breakdown preview */}
-      {showFolders && stats && stats.media_folders.length > 0 && (
-        <div className="max-h-48 overflow-y-auto rounded-lg border border-c-15 bg-c-5/40 p-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
-            {stats.media_folders.map((f) => (
-              <div
-                key={f.folder_id}
-                className="flex items-center justify-between rounded bg-white border border-c-15 px-2.5 py-1.5"
-              >
-                <span className="truncate font-mono text-c-80">
-                  {f.scenario_slug} / {f.zone_slug} / {f.media_type}
-                </span>
-                <span className="ml-2 shrink-0 font-semibold text-c-100">
-                  {f.asset_count}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-c-15">
@@ -350,19 +204,13 @@ export function DemoRunnerSection({
 
         <button
           type="button"
-          disabled={
-            !scopeEnabled ||
-            (!includeAgents && !includeSupervisors) ||
-            runMutation.isPending
-          }
+          disabled={!scopeEnabled || runMutation.isPending}
           onClick={() => runMutation.mutate()}
           className="inline-flex items-center gap-2 rounded-lg bg-c-100 px-5 py-2.5 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
           <Play className="size-4" />
           <span>
-            {runMutation.isPending
-              ? "Playing Full-Day Scripts..."
-              : "Run Full-Day Demo"}
+            {runMutation.isPending ? "Playing Full-Day Scripts..." : "Run Full-Day Demo"}
           </span>
         </button>
       </div>

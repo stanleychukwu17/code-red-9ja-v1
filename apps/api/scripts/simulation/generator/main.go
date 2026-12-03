@@ -14,6 +14,7 @@ import (
 	sim "free9ja/api/internal/service/simulation"
 )
 
+// i16 returns a pointer to the given int16 value.
 func i16(v int16) *int16 {
 	return &v
 }
@@ -35,6 +36,7 @@ func issueOptionCategoryID(optionID int16) int16 {
 	}
 }
 
+// pick returns a uniformly random element from items using rng.
 func pick[T any](rng *rand.Rand, items []T) T {
 	return items[rng.Intn(len(items))]
 }
@@ -683,6 +685,7 @@ var supIncidentOptions = []supTpl{
 	},
 }
 
+// makeStep constructs a single ScriptStep and resolves its issue_category_id when an issue option is set.
 func makeStep(stepNum, offsetMin int, catID int16, slug string, optID *int16, issOptID *int16, isEmerg, hasMedia bool, title, msg string) sim.ScriptStep {
 	var issCatID *int16
 	if issOptID != nil {
@@ -704,6 +707,8 @@ func makeStep(stepNum, offsetMin int, catID int16, slug string, optID *int16, is
 	}
 }
 
+// buildAgentGoodScript generates a smooth election-day timeline for a polling agent
+// (arrival, setup, active voting with optional minor non-emergency issues, concluded, counting, and declared).
 func buildAgentGoodScript(rng *rand.Rand, id int) sim.DayScript {
 	steps := make([]sim.ScriptStep, 0, 15)
 	offset := rng.Intn(25) // 07:30..07:55
@@ -802,6 +807,8 @@ func buildAgentGoodScript(rng *rand.Rand, id int) sim.DayScript {
 	}
 }
 
+// buildAgentDisruptedAbandonedScript generates a timeline where a polling unit starts normally
+// and then suffers an unresolved emergency disruption (no counting or result declaration).
 func buildAgentDisruptedAbandonedScript(rng *rand.Rand, id int) sim.DayScript {
 	steps := make([]sim.ScriptStep, 0, 8)
 	offset := rng.Intn(25)
@@ -856,6 +863,8 @@ func buildAgentDisruptedAbandonedScript(rng *rand.Rand, id int) sim.DayScript {
 	}
 }
 
+// buildAgentDisruptedRescuedScript generates a timeline where a polling unit suffers an emergency
+// disruption, is stabilized by a ward supervisor and task force, resumes voting, and declares results.
 func buildAgentDisruptedRescuedScript(rng *rand.Rand, id int) sim.DayScript {
 	steps := make([]sim.ScriptStep, 0, 12)
 	offset := rng.Intn(25)
@@ -949,6 +958,8 @@ func buildAgentDisruptedRescuedScript(rng *rand.Rand, id int) sim.DayScript {
 	}
 }
 
+// buildSupervisorScript generates an election-day timeline for a supervisor (morning logistics,
+// field monitoring sweeps, optional security/collation incident, and collation completion).
 func buildSupervisorScript(rng *rand.Rand, id int, isIncident bool) sim.DayScript {
 	steps := make([]sim.ScriptStep, 0, 9)
 	offset := rng.Intn(20)
@@ -1010,6 +1021,8 @@ func buildSupervisorScript(rng *rand.Rand, id int, isIncident bool) sim.DayScrip
 	}
 }
 
+// writeGzipScripts serializes scripts as JSON and writes them with max gzip compression to path,
+// returning the compressed file size in bytes.
 func writeGzipScripts(path string, scripts []sim.DayScript) (int64, error) {
 	f, err := os.Create(path)
 	if err != nil {
@@ -1036,6 +1049,8 @@ func writeGzipScripts(path string, scripts []sim.DayScript) (int64, error) {
 	return info.Size(), nil
 }
 
+// main parses generator flags, deterministically builds all five DayScript cohorts,
+// and writes the gzipped JSON files to the simulation data directory.
 func main() {
 	var (
 		outDir            string

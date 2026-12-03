@@ -7,7 +7,6 @@ import { toast } from "sonner";
 type ResetUpdatesSectionProps = {
   electionGroupId: number;
   partyId: number;
-  selectedStateIds: number[];
   isRunning: boolean;
 };
 
@@ -17,7 +16,6 @@ type ResetUpdatesSectionProps = {
 export function ResetUpdatesSection({
   electionGroupId,
   partyId,
-  selectedStateIds,
   isRunning,
 }: ResetUpdatesSectionProps) {
   const queryClient = useQueryClient();
@@ -29,7 +27,6 @@ export function ResetUpdatesSection({
         data: {
           election_group_id: electionGroupId,
           party_id: partyId,
-          state_ids: selectedStateIds.length > 0 ? selectedStateIds : undefined,
         },
       });
       if (!res?.success || !res.data) {
@@ -59,7 +56,7 @@ export function ResetUpdatesSection({
           Clears <code className="font-mono">polling_unit_with_issues_main</code>,{" "}
           <code className="font-mono">polling_unit_updates</code>, media, and
           resets assignment arrival/update timestamps for the selected
-          election group, party, and states.
+          election group and party.
         </p>
       </div>
 

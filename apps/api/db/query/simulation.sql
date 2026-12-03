@@ -10,7 +10,6 @@ SELECT
     FROM polling_unit_assignments pua
     WHERE pua.election_group_id = sqlc.arg('election_group_id')
       AND pua.party_id = sqlc.arg('party_id')
-      AND (sqlc.narg('state_ids')::smallint[] IS NULL OR pua.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   ) AS assigned_agents,
   (
     COALESCE((
@@ -18,19 +17,16 @@ SELECT
       FROM ward_election_supervisors wes
       WHERE wes.election_group_id = sqlc.arg('election_group_id')
         AND wes.party_id = sqlc.arg('party_id')
-        AND (sqlc.narg('state_ids')::smallint[] IS NULL OR wes.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
     ), 0) + COALESCE((
       SELECT COUNT(*)::bigint
       FROM lga_election_supervisors les
       WHERE les.election_group_id = sqlc.arg('election_group_id')
         AND les.party_id = sqlc.arg('party_id')
-        AND (sqlc.narg('state_ids')::smallint[] IS NULL OR les.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
     ), 0) + COALESCE((
       SELECT COUNT(*)::bigint
       FROM state_election_supervisors ses
       WHERE ses.election_group_id = sqlc.arg('election_group_id')
         AND ses.party_id = sqlc.arg('party_id')
-        AND (sqlc.narg('state_ids')::smallint[] IS NULL OR ses.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
     ), 0)
   )::bigint AS assigned_supervisors,
   (
@@ -38,14 +34,12 @@ SELECT
     FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = sqlc.arg('election_group_id')
       AND ssr.party_id = sqlc.arg('party_id')
-      AND (sqlc.narg('state_ids')::smallint[] IS NULL OR ssr.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   ) AS simulated_units,
   (
     SELECT COUNT(*)::bigint
     FROM polling_unit_updates puu
     WHERE puu.election_group_id = sqlc.arg('election_group_id')
       AND puu.party_id = sqlc.arg('party_id')
-      AND (sqlc.narg('state_ids')::smallint[] IS NULL OR puu.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   ) AS existing_updates;
 
 -- name: ListSimulationAgentsByScope :many
@@ -74,7 +68,6 @@ WITH ranked AS (
   JOIN polling_units pu ON pu.id = pua.polling_unit_id
   WHERE pua.election_group_id = sqlc.arg('election_group_id')
     AND pua.party_id = sqlc.arg('party_id')
-    AND (sqlc.narg('state_ids')::smallint[] IS NULL OR pua.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
     AND NOT EXISTS (
       SELECT 1 FROM simulation_script_runs ssr
       WHERE ssr.election_group_id = pua.election_group_id
@@ -129,7 +122,6 @@ JOIN lgas l ON l.id = wes.lga_id
 JOIN c_states s ON s.id = wes.state_id
 WHERE wes.election_group_id = sqlc.arg('election_group_id')
   AND wes.party_id = sqlc.arg('party_id')
-  AND (sqlc.narg('state_ids')::smallint[] IS NULL OR wes.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = wes.election_group_id
@@ -161,7 +153,6 @@ JOIN lgas l ON l.id = les.lga_id
 JOIN c_states s ON s.id = les.state_id
 WHERE les.election_group_id = sqlc.arg('election_group_id')
   AND les.party_id = sqlc.arg('party_id')
-  AND (sqlc.narg('state_ids')::smallint[] IS NULL OR les.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = les.election_group_id
@@ -192,7 +183,6 @@ FROM state_election_supervisors ses
 JOIN c_states s ON s.id = ses.state_id
 WHERE ses.election_group_id = sqlc.arg('election_group_id')
   AND ses.party_id = sqlc.arg('party_id')
-  AND (sqlc.narg('state_ids')::smallint[] IS NULL OR ses.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
   AND NOT EXISTS (
     SELECT 1 FROM simulation_script_runs ssr
     WHERE ssr.election_group_id = ses.election_group_id
