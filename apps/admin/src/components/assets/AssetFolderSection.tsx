@@ -15,13 +15,18 @@ export function AssetFolderSection({
 }: AssetFolderSectionProps) {
   if (folders.length === 0) return null;
 
+  // Natural sort so numbered folders appear as 1, 2, ..., 9, 10, 11, 12
+  const sortedFolders = [...folders].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+  );
+
   return (
     <div className="flex flex-col gap-3">
       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Folders ({folders.length})
       </h4>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-        {folders.map((folder) => (
+        {sortedFolders.map((folder) => (
           <div
             key={folder.id}
             className="group relative flex items-center justify-between p-3 rounded-xl bg-sidebar-softer/50 border border-border/50 hover:bg-sidebar-softer hover:border-border transition select-none"
