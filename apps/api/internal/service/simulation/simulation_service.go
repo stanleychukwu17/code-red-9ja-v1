@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"time"
 	"unicode/utf8"
 
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/utils"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,29 +49,21 @@ func simulationStatusKey(egID int32, partyID int16) string {
 }
 
 func (s *Service) isJobLocked(ctx context.Context, egID int32, partyID int16) bool {
-	if s.rdb == nil {
-		return false
-	}
 	n, err := s.rdb.Exists(ctx, simulationLockKey(egID, partyID)).Result()
 	return err == nil && n > 0
 }
 
 func (s *Service) releaseJobLock(ctx context.Context, egID int32, partyID int16) {
-	if s.rdb == nil {
-		return
-	}
 	_ = s.rdb.Del(ctx, simulationLockKey(egID, partyID)).Err()
 }
 
 func (s *Service) writeJobStatus(ctx context.Context, st *SimulationJobStatus) {
-	if s.rdb == nil || st == nil {
-		return
-	}
 	st.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	raw, err := json.Marshal(st)
 	if err != nil {
 		return
 	}
+
 	_ = s.rdb.Set(ctx, simulationStatusKey(st.ElectionGroupID, st.PartyID), raw, simulationStatusTTL).Err()
 }
 
@@ -77,9 +71,6 @@ func (s *Service) writeJobStatus(ctx context.Context, st *SimulationJobStatus) {
 func (s *Service) GetJobStatus(ctx context.Context, electionGroupID int32, partyID int16) (*SimulationJobStatus, error) {
 	if electionGroupID <= 0 || partyID <= 0 {
 		return nil, errors.New("election_group_id and party_id are required")
-	}
-	if s.rdb == nil {
-		return nil, nil
 	}
 	raw, err := s.rdb.Get(ctx, simulationStatusKey(electionGroupID, partyID)).Bytes()
 	if errors.Is(err, redis.Nil) {
@@ -108,6 +99,7 @@ func (s *Service) QueueFullDayDemo(
 		return nil, errors.New("task enqueue callback is required")
 	}
 
+	// Make a unique job ID and lock Redis so two demos don't run at the same time
 	jobID := fmt.Sprintf("sim-%d-%d-%d", req.ElectionGroupID, req.PartyID, time.Now().UnixMilli())
 	err := s.rdb.SetArgs(ctx, simulationLockKey(req.ElectionGroupID, req.PartyID), jobID, redis.SetArgs{
 		Mode: "NX",
@@ -120,6 +112,7 @@ func (s *Service) QueueFullDayDemo(
 		return nil, fmt.Errorf("acquire simulation lock: %w", err)
 	}
 
+	// Build the starting "queued" status for this job
 	nowStr := time.Now().UTC().Format(time.RFC3339)
 	status := &SimulationJobStatus{
 		JobID:           jobID,
@@ -129,6 +122,7 @@ func (s *Service) QueueFullDayDemo(
 		Phase:           "queued",
 		UpdatedAt:       nowStr,
 	}
+	// Save the status in Redis so the UI can check it
 	s.writeJobStatus(ctx, status)
 
 	if err := enqueue(ctx, RunFullDayDemoJobPayload{
@@ -166,11 +160,33 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 		return nil, err
 	}
 
-	if s.rdb != nil {
-		_ = s.rdb.Del(ctx, simulationStatusKey(req.ElectionGroupID, req.PartyID)).Err()
+	_ = s.rdb.Del(ctx, simulationStatusKey(req.ElectionGroupID, req.PartyID)).Err()
+
+	if res.DeletedUpdates > 0 {
+		go func() {
+			vacCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+			s.vacuumResetTables(vacCtx)
+		}()
 	}
 
 	return res, nil
+}
+
+func (s *Service) vacuumResetTables(ctx context.Context) {
+	simulationResetTables := []string{
+		"polling_unit_updates",
+		"polling_unit_update_media",
+		"polling_unit_with_issues_main",
+		"polling_unit_with_issues_each",
+		"simulation_script_runs",
+	}
+
+	for _, tbl := range simulationResetTables {
+		if _, err := s.pool.Exec(ctx, "VACUUM ANALYZE "+tbl); err != nil {
+			slog.Warn("simulation vacuum analyze skipped or failed", "table", tbl, "err", err)
+		}
+	}
 }
 
 func (s *Service) resetUpdatesTx(ctx context.Context, req ResetUpdatesRequest) (*ResetUpdatesResponse, error) {
@@ -271,6 +287,7 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		return nil, fmt.Errorf("load simulation script store: %w", err)
 	}
 
+	// Load the demo images and videos grouped by folder
 	mediaIdx, err := LoadFolderIndex(ctx, s.queries, DefaultMediaRootPrefix)
 	if err != nil {
 		return nil, err
@@ -345,8 +362,10 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		return nil, errors.New("election_group_id and party_id are required")
 	}
 
+	// Always unlock Redis when this job finishes or fails
 	defer s.releaseJobLock(context.Background(), req.ElectionGroupID, req.PartyID)
 
+	// Set the job status to "running"
 	jobStatus := &SimulationJobStatus{
 		JobID:           jobID,
 		ElectionGroupID: req.ElectionGroupID,
@@ -355,6 +374,9 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		Phase:           "starting",
 		StartedAt:       started.UTC().Format(time.RFC3339),
 	}
+	s.writeJobStatus(ctx, jobStatus)
+
+	// Helper to mark the job as failed in Redis and return the error
 	failJob := func(err error) (*RunFullDayDemoResponse, error) {
 		jobStatus.Status = "failed"
 		jobStatus.Phase = "failed"
@@ -364,8 +386,6 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		s.writeJobStatus(context.Background(), jobStatus)
 		return nil, err
 	}
-
-	s.writeJobStatus(ctx, jobStatus)
 
 	// Optionally clear existing updates/issues for this scope before replaying the demo
 	var resetDeletedUpdates int64
@@ -382,8 +402,12 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		}
 		resetDeletedUpdates = resetRes.DeletedUpdates
 		jobStatus.ResetDeletedUpdates = resetDeletedUpdates
+		if resetDeletedUpdates > 0 {
+			s.vacuumResetTables(ctx)
+		}
 	}
 
+	// update the job_status to loading
 	jobStatus.Phase = "loading_scope"
 	s.writeJobStatus(ctx, jobStatus)
 
@@ -393,6 +417,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		return failJob(fmt.Errorf("load script store: %w", err))
 	}
 
+	// Load the demo images and videos grouped by folder
 	mediaIdx, err := LoadFolderIndex(ctx, s.queries, DefaultMediaRootPrefix)
 	if err != nil {
 		return failJob(err)
@@ -400,15 +425,16 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 
 	baseClock := todayDemoStartClock()
 
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	disruptionPct := clampPercent(req.DisruptionRatePct)
-	rescuedPct := clampPercent(req.RescuedSharePct)
-	supIncidentPct := clampPercent(req.SupervisorIncidentPct)
+	randomizer := rand.New(rand.NewSource(time.Now().UnixNano()))
+	disruptionPercent := clampPercent(req.DisruptionRatePct)
+	rescuedPercent := clampPercent(req.RescuedSharePct)
+	supervisorIncidentPercent := clampPercent(req.SupervisorIncidentPct)
 
 	resp := &RunFullDayDemoResponse{
 		ResetDeletedUpdates: resetDeletedUpdates,
 	}
 
+	// Load all polling agents assigned to this election and party
 	agents, err := s.queries.ListSimulationAgentsByScope(ctx, queries.ListSimulationAgentsByScopeParams{
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
@@ -417,6 +443,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		return failJob(fmt.Errorf("list simulation agents: %w", err))
 	}
 
+	// Load all supervisors assigned to this election and party
 	sups, err := s.queries.ListSimulationSupervisorsByScope(ctx, queries.ListSimulationSupervisorsByScopeParams{
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
@@ -425,20 +452,30 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		return failJob(fmt.Errorf("list simulation supervisors: %w", err))
 	}
 
+	// Tell Redis we are now building the demo updates
 	jobStatus.Phase = "planning"
 	s.writeJobStatus(ctx, jobStatus)
 
+	// Pre-allocate combined slices (~9 steps per agent, ~6 per supervisor) to avoid repeated reallocations
 	allUpdates := make([]preparedUpdate, 0, len(agents)*9+len(sups)*6)
 	allRuns := make([]scriptRunRecord, 0, len(agents)+len(sups))
 
-	agentUpdates, agentRuns, agentMilestones := buildAgentPlans(
-		rng, agents, store, mediaIdx, baseClock, disruptionPct, rescuedPct, resp,
-	)
+	// Generate chronological full-day updates, script run records, and milestones for polling unit agents
+	agentUpdates, agentRuns, agentMilestones := buildAgentPlans(buildAgentPlansParams{
+		randomizer:        randomizer,
+		agents:            agents,
+		store:             store,
+		mediaIdx:          mediaIdx,
+		baseClock:         baseClock,
+		disruptionPercent: disruptionPercent,
+		rescuedPercent:    rescuedPercent,
+		resp:              resp,
+	})
 	allUpdates = append(allUpdates, agentUpdates...)
 	allRuns = append(allRuns, agentRuns...)
 
 	supUpdates, supRuns, supMilestones := buildSupervisorPlans(
-		rng, sups, store, mediaIdx, baseClock, supIncidentPct, resp,
+		randomizer, sups, store, mediaIdx, baseClock, supervisorIncidentPercent, resp,
 	)
 	allUpdates = append(allUpdates, supUpdates...)
 	allRuns = append(allRuns, supRuns...)
@@ -497,53 +534,51 @@ func todayDemoStartClock() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), 7, 30, 0, 0, watLoc)
 }
 
-func buildAgentPlans(
-	rng *rand.Rand,
-	agents []queries.ListSimulationAgentsByScopeRow,
-	store *ScriptStore,
-	mediaIdx *FolderMediaIndex,
-	baseClock time.Time,
-	disruptionPct int,
-	rescuedPct int,
-	resp *RunFullDayDemoResponse,
-) ([]preparedUpdate, []scriptRunRecord, []agentMilestoneRecord) {
-	updates := make([]preparedUpdate, 0, len(agents)*8)
-	runs := make([]scriptRunRecord, 0, len(agents))
-	milestones := make([]agentMilestoneRecord, 0, len(agents))
+type buildAgentPlansParams struct {
+	randomizer        *rand.Rand
+	agents            []queries.ListSimulationAgentsByScopeRow
+	store             *ScriptStore
+	mediaIdx          *FolderMediaIndex
+	baseClock         time.Time
+	disruptionPercent int
+	rescuedPercent    int
+	resp              *RunFullDayDemoResponse
+}
 
-	for i := range agents {
-		a := &agents[i]
-		kind := ScriptKindAgentGood
-		if rng.Intn(100) < disruptionPct {
-			if rng.Intn(100) < rescuedPct {
-				kind = ScriptKindAgentDisruptedRescued
-			} else {
-				kind = ScriptKindAgentDisruptedAbandoned
-			}
-		}
+func buildAgentPlans(p buildAgentPlansParams) ([]preparedUpdate, []scriptRunRecord, []agentMilestoneRecord) {
+	updates := make([]preparedUpdate, 0, len(p.agents)*8)
+	runs := make([]scriptRunRecord, 0, len(p.agents))
+	milestones := make([]agentMilestoneRecord, 0, len(p.agents))
 
-		script, ok := store.PickKind(rng, kind)
+	// Pick and shuffle each agent's story type (good, rescued, or abandoned) to match the exact percentages
+	agentKinds := buildShuffledAgentKinds(p.randomizer, len(p.agents), p.disruptionPercent, p.rescuedPercent)
+
+	for i := range p.agents {
+		a := &p.agents[i]
+		kind := agentKinds[i]
+
+		script, ok := p.store.PickKind(p.randomizer, kind)
 		if !ok || len(script.Steps) == 0 {
 			continue
 		}
 
-		resp.AgentsSimulated++
+		p.resp.AgentsSimulated++
 		switch kind {
 		case ScriptKindAgentGood:
-			resp.AgentGoodCount++
+			p.resp.AgentGoodCount++
 		case ScriptKindAgentDisruptedRescued:
-			resp.AgentRescuedCount++
+			p.resp.AgentRescuedCount++
 		case ScriptKindAgentDisruptedAbandoned:
-			resp.AgentAbandonedCount++
+			p.resp.AgentAbandonedCount++
 		}
 
 		assignID := a.AssignmentID
 		puID := a.PollingUnitID
 		lgaID := a.LgaID
 		wardID := a.WardID
-		senDistID := int4ToPtr(a.SenatorialDistrictID)
-		fedConstID := int4ToPtr(a.FederalConstituencyID)
-		stateConstID := int4ToPtr(a.StateConstituencyID)
+		senDistID := utils.PtrFromPgInt4(a.SenatorialDistrictID)
+		fedConstID := utils.PtrFromPgInt4(a.FederalConstituencyID)
+		stateConstID := utils.PtrFromPgInt4(a.StateConstituencyID)
 		zoneSlug := StateZoneSlug(a.StateID)
 
 		runs = append(runs, scriptRunRecord{
@@ -565,12 +600,12 @@ func buildAgentPlans(
 		var prevTS time.Time
 
 		for _, st := range script.Steps {
-			ts := stepTimestamp(rng, baseClock, st.OffsetMin, prevTS)
+			ts := stepTimestamp(p.randomizer, p.baseClock, st.OffsetMin, prevTS)
 			prevTS = ts
 
 			var mediaAsset *DemoMediaAsset
 			if st.HasMedia {
-				if picked, ok := mediaIdx.PickMedia(rng, st.StatusSlug, zoneSlug); ok {
+				if picked, ok := p.mediaIdx.PickMedia(p.randomizer, st.StatusSlug, zoneSlug); ok {
 					mediaAsset = picked
 				}
 			}
@@ -604,11 +639,11 @@ func buildAgentPlans(
 			title := truncateUTF8(RenderScriptText(st.Title, a.PuCode, a.PuName, a.WardName, a.LgaName, a.StateName, "", "", ""), 255)
 			msg := RenderScriptText(st.Message, a.PuCode, a.PuName, a.WardName, a.LgaName, a.StateName, "", "", "")
 
-			lat := jitterCoord(rng, a.Latitude)
-			lng := jitterCoord(rng, a.Longitude)
+			lat := jitterCoord(p.randomizer, a.Latitude)
+			lng := jitterCoord(p.randomizer, a.Longitude)
 			var acc *float64
 			if lat != nil && lng != nil {
-				v := 8.0 + rng.Float64()*14.0
+				v := 8.0 + p.randomizer.Float64()*14.0
 				acc = &v
 			}
 
@@ -683,12 +718,11 @@ func buildSupervisorPlans(
 	runs := make([]scriptRunRecord, 0, len(sups))
 	milestones := make([]supervisorMilestoneRecord, 0, len(sups))
 
+	supKinds := buildShuffledSupervisorKinds(rng, len(sups), supIncidentPct)
+
 	for i := range sups {
 		sup := &sups[i]
-		kind := ScriptKindSupervisorGood
-		if rng.Intn(100) < supIncidentPct {
-			kind = ScriptKindSupervisorIncident
-		}
+		kind := supKinds[i]
 
 		script, ok := store.PickKind(rng, kind)
 		if !ok || len(script.Steps) == 0 {
@@ -702,11 +736,11 @@ func buildSupervisorPlans(
 			resp.SupervisorIncidentCount++
 		}
 
-		lgaID := int32PosPtr(sup.LgaID)
-		wardID := int32PosPtr(sup.WardID)
-		senDistID := int4ToPtr(sup.SenatorialDistrictID)
-		fedConstID := int4ToPtr(sup.FederalConstituencyID)
-		stateConstID := int4ToPtr(sup.StateConstituencyID)
+		lgaID := utils.PtrFromPositive(sup.LgaID)
+		wardID := utils.PtrFromPositive(sup.WardID)
+		senDistID := utils.PtrFromPgInt4(sup.SenatorialDistrictID)
+		fedConstID := utils.PtrFromPgInt4(sup.FederalConstituencyID)
+		stateConstID := utils.PtrFromPgInt4(sup.StateConstituencyID)
 		zoneSlug := StateZoneSlug(sup.StateID)
 
 		runs = append(runs, scriptRunRecord{
@@ -834,20 +868,72 @@ func clampPercent(v int) int {
 	return v
 }
 
-func int4ToPtr(v pgtype.Int4) *int32 {
-	if !v.Valid || v.Int32 <= 0 {
-		return nil
+// Turn a percentage (e.g. 15% of 200 units = 30) into a whole number, rounded cleanly.
+func allocatePercentCount(total, pct int) int {
+	if total <= 0 || pct <= 0 {
+		return 0
 	}
-	val := v.Int32
-	return &val
+
+	if pct >= 100 {
+		return total
+	}
+
+	// Adding 50 before dividing by 100 rounds to the nearest whole number (e.g. 7.5 -> 8 instead of 7)
+	return (total*pct + 50) / 100
 }
 
-func int32PosPtr(v int32) *int32 {
-	if v <= 0 {
-		return nil
+// Pick the exact script type for every agent (rescued, abandoned, or smooth),
+// then shuffle them like a deck of cards so disruptions land in random places.
+func buildShuffledAgentKinds(rng *rand.Rand, total, disruptionPct, rescuedPct int) []string {
+	// Example with 100 agents, 15% disrupted, 50% rescued:
+	// 15 disrupted total -> 8 rescued, 7 abandoned, and 85 smooth/good
+	disruptedCount := allocatePercentCount(total, disruptionPct)
+	rescuedCount := allocatePercentCount(disruptedCount, rescuedPct)
+	abandonedCount := disruptedCount - rescuedCount
+
+	// Fill one slot per agent in order: rescued first, then abandoned, then smooth
+	kinds := make([]string, total)
+	idx := 0
+	for i := 0; i < rescuedCount; i++ {
+		kinds[idx] = ScriptKindAgentDisruptedRescued
+		idx++
 	}
-	val := v
-	return &val
+	for i := 0; i < abandonedCount; i++ {
+		kinds[idx] = ScriptKindAgentDisruptedAbandoned
+		idx++
+	}
+	for idx < total {
+		kinds[idx] = ScriptKindAgentGood
+		idx++
+	}
+
+	// Mix the slots randomly so bad days don't all cluster in the first state
+	rng.Shuffle(len(kinds), func(i, j int) {
+		kinds[i], kinds[j] = kinds[j], kinds[i]
+	})
+	return kinds
+}
+
+// Pick the exact script type for every supervisor (incident vs routine),
+// then shuffle them randomly across all states, LGAs, and wards.
+func buildShuffledSupervisorKinds(rng *rand.Rand, total, incidentPct int) []string {
+	incidentCount := allocatePercentCount(total, incidentPct)
+	kinds := make([]string, total)
+
+	// Fill the list with the incident slots first, then normal slots for the rest
+	for i := 0; i < total; i++ {
+		if i < incidentCount {
+			kinds[i] = ScriptKindSupervisorIncident
+		} else {
+			kinds[i] = ScriptKindSupervisorGood
+		}
+	}
+
+	// Mix the slots randomly so incidents aren't grouped in one tier or state
+	rng.Shuffle(len(kinds), func(i, j int) {
+		kinds[i], kinds[j] = kinds[j], kinds[i]
+	})
+	return kinds
 }
 
 func jitterCoord(rng *rand.Rand, v pgtype.Float8) *float64 {
