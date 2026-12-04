@@ -164,6 +164,8 @@ const (
 	RedisCronLockMarketingDeductionsPrefix = "cron:lock:marketing_deductions:"    // STRING: "cron:lock:marketing_deductions:<YYYY-MM-DD>" daily marketing deductions lock
 	RedisLockElectoralUnitsSync            = "bodies:lock:electoral_units_sync"   // STRING: distributed lock to prevent duplicate electoral units sync (24h in prod, 30m in dev)
 	RedisElectoralUnitsSyncStatus          = "bodies:status:electoral_units_sync" // STRING: holds current/last sync status JSON
+	RedisSimulationRunLockPrefix           = "simulation:lock:"                   // STRING: "simulation:lock:<egID>:party:<partyID>" prevents concurrent demo runs on same scope
+	RedisSimulationRunStatusPrefix         = "simulation:status:"                 // STRING: "simulation:status:<egID>:party:<partyID>" stores SimulationJobStatus JSON
 	//--END--
 
 	//--START-- for blocks
@@ -292,6 +294,8 @@ var AllRedisPrefixes = []string{
 	RedisCronLockMarketingDeductionsPrefix,
 	RedisLockElectoralUnitsSync,
 	RedisElectoralUnitsSyncStatus,
+	RedisSimulationRunLockPrefix,
+	RedisSimulationRunStatusPrefix,
 	RedisUserBlockedPartyIDs,
 	RedisCampaignGroupByID,
 	RedisCampaignGroupMembers,

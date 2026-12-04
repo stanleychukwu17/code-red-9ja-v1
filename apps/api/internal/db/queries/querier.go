@@ -422,6 +422,8 @@ type Querier interface {
 	ListReferredUsersWithDetails(ctx context.Context, arg ListReferredUsersWithDetailsParams) ([]ListReferredUsersWithDetailsRow, error)
 	ListRootAssetFolders(ctx context.Context) ([]AssetFolder, error)
 	ListSimulationAgentsByScope(ctx context.Context, arg ListSimulationAgentsByScopeParams) ([]ListSimulationAgentsByScopeRow, error)
+	ListSimulationAssetFoldersByPrefix(ctx context.Context, prefix string) ([]ListSimulationAssetFoldersByPrefixRow, error)
+	ListSimulationMediaAssetsByFolderIDs(ctx context.Context, folderIds []int32) ([]ListSimulationMediaAssetsByFolderIDsRow, error)
 	ListSimulationSupervisorsByScope(ctx context.Context, arg ListSimulationSupervisorsByScopeParams) ([]ListSimulationSupervisorsByScopeRow, error)
 	ListStateSupervisorPerformanceStats(ctx context.Context, arg ListStateSupervisorPerformanceStatsParams) ([]ListStateSupervisorPerformanceStatsRow, error)
 	ListSubFolders(ctx context.Context, parentID pgtype.Int4) ([]AssetFolder, error)

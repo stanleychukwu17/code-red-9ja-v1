@@ -94,6 +94,55 @@ type RunFullDayDemoResponse struct {
 	DurationMs              int64 `json:"duration_ms"`
 }
 
+type RunFullDayDemoJobPayload struct {
+	JobID   string                `json:"job_id"`
+	Request RunFullDayDemoRequest `json:"request"`
+}
+
+type SimulationJobStatus struct {
+	JobID                   string `json:"job_id"`
+	ElectionGroupID         int32  `json:"election_group_id"`
+	PartyID                 int16  `json:"party_id"`
+	Status                  string `json:"status"` // "queued", "running", "completed", "failed"
+	Phase                   string `json:"phase,omitempty"`
+	TotalUnits              int    `json:"total_units"`
+	UpdatesPlanned          int64  `json:"updates_planned"`
+	UpdatesCreated          int64  `json:"updates_created"`
+	MediaAttached           int64  `json:"media_attached"`
+	IssuesOpened            int64  `json:"issues_opened"`
+	IssuesResolved          int64  `json:"issues_resolved"`
+	AgentsSimulated         int    `json:"agents_simulated"`
+	SupervisorsSimulated    int    `json:"supervisors_simulated"`
+	AgentGoodCount          int    `json:"agent_good_count"`
+	AgentAbandonedCount     int    `json:"agent_abandoned_count"`
+	AgentRescuedCount       int    `json:"agent_rescued_count"`
+	SupervisorGoodCount     int    `json:"supervisor_good_count"`
+	SupervisorIncidentCount int    `json:"supervisor_incident_count"`
+	ResetDeletedUpdates     int64  `json:"reset_deleted_updates"`
+	DurationMs              int64  `json:"duration_ms"`
+	Error                   string `json:"error,omitempty"`
+	StartedAt               string `json:"started_at,omitempty"`
+	UpdatedAt               string `json:"updated_at"`
+	CompletedAt             string `json:"completed_at,omitempty"`
+}
+
+type TestFolderIndexSample struct {
+	ScenarioSlug string `json:"scenario_slug"`
+	Matched      bool   `json:"matched"`
+	FolderID     int32  `json:"folder_id,omitempty"`
+	MediaType    string `json:"media_type,omitempty"`
+	URL          string `json:"url,omitempty"`
+}
+
+type TestFolderIndexResponse struct {
+	RootPrefix  string                       `json:"root_prefix"`
+	ZoneSlug    string                       `json:"zone_slug"`
+	FolderCount int                          `json:"folder_count"`
+	TotalAssets int                          `json:"total_assets"`
+	Folders     []ResolvedMediaFolderSummary `json:"folders"`
+	SamplePicks []TestFolderIndexSample      `json:"sample_picks"`
+}
+
 const (
 	ScriptKindAgentGood               = "agent_good"
 	ScriptKindAgentDisruptedAbandoned = "agent_disrupted_abandoned"

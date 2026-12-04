@@ -246,8 +246,9 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	filesHandler := fileshandler.NewHandler(filesService, r2Svc, rdb, utilsInstance, usersService, partiesService, auditService)
 	mediaAssetsSvc := mediaassetsservice.NewMediaAssetsService(q, r2AssetsSvc)
 	mediaAssetsHandler := mediaassetshandler.NewHandler(mediaAssetsSvc, utilsInstance)
-	simulationSvc := simulationservice.NewService(pool)
-	simulationHandler := simulationhandler.NewHandler(simulationSvc, utilsInstance)
+	simulationSvc := simulationservice.NewService(pool, rdb)
+	processor.SetSimulationService(simulationSvc)
+	simulationHandler := simulationhandler.NewHandler(simulationSvc, distributor, utilsInstance)
 
 	// Callback triggered when an INEC result is scraped to enqueue background final result consensus calculation
 	notifier := func(ctx context.Context, electionID int32, puID int32) {
@@ -316,6 +317,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mainRouter.Post("/api/v1/seed/campaign-groups/sync", seedHandler.SyncCampaignGroups)               // Sync campaign groups endpoint
 	mainRouter.Post("/api/v1/seed/party-agent-applications", seedHandler.SeedPartyAgentApplications)   // Seed party agent applications endpoint
 	mainRouter.Post("/api/v1/seed/flush-redis", seedHandler.FlushRedis)                                // Flush Redis cache endpoint
+	mainRouter.Get("/api/v1/simulation/media-index/test", simulationHandler.TestMediaFolderIndex)    // Public folder index resolver test endpoint
 
 	// Banks
 	mainRouter.Get("/api/v1/banks", usersHandler.GetBanks)
@@ -550,6 +552,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		// election simulation (admin only)
 		r.Post("/api/v1/admin/simulation/updates/stats", simulationHandler.GetStats)
 		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunFullDayDemo)
+		r.Get("/api/v1/admin/simulation/updates/status", simulationHandler.GetJobStatus)
 		r.Post("/api/v1/admin/simulation/updates/reset", simulationHandler.ResetUpdates)
 		r.Post("/api/v1/admin/seed/approved-party-agents", seedHandler.SeedApprovedPartyAgents)
 	})

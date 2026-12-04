@@ -38,9 +38,11 @@ type TaskProcessor interface {
 	ProcessTaskCalculateAgentEarnings(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSendNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSendPartyNotification(ctx context.Context, task *asynq.Task) error
+	ProcessTaskRunSimulationDemo(ctx context.Context, task *asynq.Task) error
 	SetCampaignGroupsService(campaignGroupsService CampaignGroupsService)
 	SetEarningsService(earningsService EarningsService)
 	SetNotificationsService(notificationsService NotificationsService)
+	SetSimulationService(simulationService SimulationService)
 	ProcessDailyMarketingCampaignDeductions()
 	ProcessINECResultGrabberSync()
 }
@@ -57,6 +59,7 @@ type RedisTaskProcessor struct {
 	campaignGroupsService CampaignGroupsService
 	earningsService       EarningsService
 	notificationsService  NotificationsService
+	simulationService     SimulationService
 }
 
 func (redisTaskProcessor *RedisTaskProcessor) SetCampaignGroupsService(campaignGroupsService CampaignGroupsService) {
@@ -69,6 +72,10 @@ func (redisTaskProcessor *RedisTaskProcessor) SetEarningsService(earningsService
 
 func (redisTaskProcessor *RedisTaskProcessor) SetNotificationsService(notificationsService NotificationsService) {
 	redisTaskProcessor.notificationsService = notificationsService
+}
+
+func (redisTaskProcessor *RedisTaskProcessor) SetSimulationService(simulationService SimulationService) {
+	redisTaskProcessor.simulationService = simulationService
 }
 
 func NewRedisTaskProcessor(redisOpt asynq.RedisClientOpt, q *queries.Queries, pool *pgxpool.Pool, rdb *redis.Client, distributor TaskDistributor, cfg *config.Config, r2Svc *r2service.R2Service) TaskProcessor {
@@ -110,6 +117,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskCalculateAgentEarnings, redisTaskProcessor.ProcessTaskCalculateAgentEarnings)
 	mux.HandleFunc(TaskSendNotification, redisTaskProcessor.ProcessTaskSendNotification)
 	mux.HandleFunc(TaskSendPartyNotification, redisTaskProcessor.ProcessTaskSendPartyNotification)
+	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
 
 	// Daily Marketing Campaign Deductions & Auto-Completion Worker (runs every day at 00:05 AM)
 	// Recommended schedule: "5 0 * * *" (5 minutes past midnight) to process previous day's campaign allocations cleanly.

@@ -435,6 +435,8 @@ export const API_URL = {
   simulation: {
     stats: `${api}/admin/simulation/updates/stats`,
     runDemo: `${api}/admin/simulation/updates/run`,
+    jobStatus: (electionGroupId: number, partyId: number) =>
+      `${api}/admin/simulation/updates/status?election_group_id=${electionGroupId}&party_id=${partyId}`,
     resetUpdates: `${api}/admin/simulation/updates/reset`,
   },
   seed: {

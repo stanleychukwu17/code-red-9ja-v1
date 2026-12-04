@@ -2,34 +2,178 @@ package simulation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
 	"time"
 	"unicode/utf8"
 
+	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
+
+const (
+	simulationLockTTL   = 25 * time.Minute
+	simulationStatusTTL = 24 * time.Hour
+)
+
+var ErrSimulationAlreadyRunning = errors.New("a simulation demo is already running for this election group and party")
 
 type Service struct {
 	pool    *pgxpool.Pool
 	queries queries.Querier
+	rdb     *redis.Client
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
+func NewService(pool *pgxpool.Pool, rdb *redis.Client) *Service {
 	return &Service{
 		pool:    pool,
 		queries: queries.New(pool),
+		rdb:     rdb,
 	}
+}
+
+func simulationLockKey(egID int32, partyID int16) string {
+	return fmt.Sprintf("%s%d:party:%d", db.RedisSimulationRunLockPrefix, egID, partyID)
+}
+
+func simulationStatusKey(egID int32, partyID int16) string {
+	return fmt.Sprintf("%s%d:party:%d", db.RedisSimulationRunStatusPrefix, egID, partyID)
+}
+
+func (s *Service) isJobLocked(ctx context.Context, egID int32, partyID int16) bool {
+	if s.rdb == nil {
+		return false
+	}
+	n, err := s.rdb.Exists(ctx, simulationLockKey(egID, partyID)).Result()
+	return err == nil && n > 0
+}
+
+func (s *Service) releaseJobLock(ctx context.Context, egID int32, partyID int16) {
+	if s.rdb == nil {
+		return
+	}
+	_ = s.rdb.Del(ctx, simulationLockKey(egID, partyID)).Err()
+}
+
+func (s *Service) writeJobStatus(ctx context.Context, st *SimulationJobStatus) {
+	if s.rdb == nil || st == nil {
+		return
+	}
+	st.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	_ = s.rdb.Set(ctx, simulationStatusKey(st.ElectionGroupID, st.PartyID), raw, simulationStatusTTL).Err()
+}
+
+// GetJobStatus returns the latest queued/running/completed/failed simulation job status from Redis.
+func (s *Service) GetJobStatus(ctx context.Context, electionGroupID int32, partyID int16) (*SimulationJobStatus, error) {
+	if electionGroupID <= 0 || partyID <= 0 {
+		return nil, errors.New("election_group_id and party_id are required")
+	}
+	if s.rdb == nil {
+		return nil, nil
+	}
+	raw, err := s.rdb.Get(ctx, simulationStatusKey(electionGroupID, partyID)).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read simulation job status: %w", err)
+	}
+	var st SimulationJobStatus
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return nil, fmt.Errorf("decode simulation job status: %w", err)
+	}
+	return &st, nil
+}
+
+// QueueFullDayDemo acquires a per-scope lock, writes initial queued status, and dispatches the Asynq job.
+func (s *Service) QueueFullDayDemo(
+	ctx context.Context,
+	req RunFullDayDemoRequest,
+	enqueue func(context.Context, RunFullDayDemoJobPayload) error,
+) (*SimulationJobStatus, error) {
+	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
+		return nil, errors.New("election_group_id and party_id are required")
+	}
+	if enqueue == nil {
+		return nil, errors.New("task enqueue callback is required")
+	}
+
+	jobID := fmt.Sprintf("sim-%d-%d-%d", req.ElectionGroupID, req.PartyID, time.Now().UnixMilli())
+	err := s.rdb.SetArgs(ctx, simulationLockKey(req.ElectionGroupID, req.PartyID), jobID, redis.SetArgs{
+		Mode: "NX",
+		TTL:  simulationLockTTL,
+	}).Err()
+	if errors.Is(err, redis.Nil) {
+		return nil, ErrSimulationAlreadyRunning
+	}
+	if err != nil {
+		return nil, fmt.Errorf("acquire simulation lock: %w", err)
+	}
+
+	nowStr := time.Now().UTC().Format(time.RFC3339)
+	status := &SimulationJobStatus{
+		JobID:           jobID,
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         req.PartyID,
+		Status:          "queued",
+		Phase:           "queued",
+		UpdatedAt:       nowStr,
+	}
+	s.writeJobStatus(ctx, status)
+
+	if err := enqueue(ctx, RunFullDayDemoJobPayload{
+		JobID:   jobID,
+		Request: req,
+	}); err != nil {
+		s.releaseJobLock(context.Background(), req.ElectionGroupID, req.PartyID)
+		status.Status = "failed"
+		status.Phase = "failed"
+		status.Error = err.Error()
+		status.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+		s.writeJobStatus(context.Background(), status)
+		return nil, fmt.Errorf("enqueue simulation job: %w", err)
+	}
+
+	return status, nil
 }
 
 // ResetUpdates removes simulated/recorded updates and issues for the specified scope.
 // CRITICAL: Deletes polling_unit_with_issues_main BEFORE polling_unit_updates because
 // polling_unit_with_issues_main.update_id references polling_unit_updates(id) ON DELETE RESTRICT.
 func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*ResetUpdatesResponse, error) {
+	if req.ElectionGroupID <= 0 {
+		return nil, errors.New("election_group_id is required")
+	}
+	if req.PartyID <= 0 {
+		return nil, errors.New("party_id is required")
+	}
+	if s.isJobLocked(ctx, req.ElectionGroupID, req.PartyID) {
+		return nil, ErrSimulationAlreadyRunning
+	}
+
+	res, err := s.resetUpdatesTx(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	if s.rdb != nil {
+		_ = s.rdb.Del(ctx, simulationStatusKey(req.ElectionGroupID, req.PartyID)).Err()
+	}
+
+	return res, nil
+}
+
+func (s *Service) resetUpdatesTx(ctx context.Context, req ResetUpdatesRequest) (*ResetUpdatesResponse, error) {
 	started := time.Now()
 	if req.ElectionGroupID <= 0 {
 		return nil, errors.New("election_group_id is required")
@@ -127,7 +271,7 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		return nil, fmt.Errorf("load simulation script store: %w", err)
 	}
 
-	mediaIdx, err := LoadFolderIndex(ctx, s.pool, DefaultMediaRootPrefix)
+	mediaIdx, err := LoadFolderIndex(ctx, s.queries, DefaultMediaRootPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -151,36 +295,107 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 	}, nil
 }
 
+// TestMediaFolderIndex loads the R2 folder index and samples media resolution across all 12 scenario slugs.
+func (s *Service) TestMediaFolderIndex(ctx context.Context, rootPrefix, zoneSlug string) (*TestFolderIndexResponse, error) {
+	if rootPrefix == "" {
+		rootPrefix = DefaultMediaRootPrefix
+	}
+	if zoneSlug == "" {
+		zoneSlug = "south-east"
+	}
+
+	idx, err := LoadFolderIndex(ctx, s.queries, rootPrefix)
+	if err != nil {
+		return nil, err
+	}
+
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	canonicalSlugs := []string{
+		"just_arrived", "not_started", "active", "suspended",
+		"disrupted", "concluded", "counting_sorting", "results_declared",
+		"collation_centre", "field_monitoring", "logistics", "security",
+	}
+
+	samples := make([]TestFolderIndexSample, 0, len(canonicalSlugs))
+	for _, slug := range canonicalSlugs {
+		item := TestFolderIndexSample{ScenarioSlug: slug}
+		if picked, ok := idx.PickMedia(rng, slug, zoneSlug); ok && picked != nil {
+			item.Matched = true
+			item.FolderID = picked.FolderID
+			item.MediaType = picked.MediaType
+			item.URL = picked.URL
+		}
+		samples = append(samples, item)
+	}
+
+	return &TestFolderIndexResponse{
+		RootPrefix:  rootPrefix,
+		ZoneSlug:    zoneSlug,
+		FolderCount: len(idx.Summaries()),
+		TotalAssets: idx.TotalAssets(),
+		Folders:     idx.Summaries(),
+		SamplePicks: samples,
+	}, nil
+}
+
 // RunFullDayDemo replays full-day 07:30-17:30 scripted updates for assigned agents and supervisors.
-func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest) (*RunFullDayDemoResponse, error) {
-	// Track execution duration and validate required target election/party scope
+func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest, jobID string) (*RunFullDayDemoResponse, error) {
 	started := time.Now()
 	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {
 		return nil, errors.New("election_group_id and party_id are required")
 	}
 
+	defer s.releaseJobLock(context.Background(), req.ElectionGroupID, req.PartyID)
+
+	jobStatus := &SimulationJobStatus{
+		JobID:           jobID,
+		ElectionGroupID: req.ElectionGroupID,
+		PartyID:         req.PartyID,
+		Status:          "running",
+		Phase:           "starting",
+		StartedAt:       started.UTC().Format(time.RFC3339),
+	}
+	failJob := func(err error) (*RunFullDayDemoResponse, error) {
+		jobStatus.Status = "failed"
+		jobStatus.Phase = "failed"
+		jobStatus.Error = err.Error()
+		jobStatus.DurationMs = time.Since(started).Milliseconds()
+		jobStatus.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+		s.writeJobStatus(context.Background(), jobStatus)
+		return nil, err
+	}
+
+	s.writeJobStatus(ctx, jobStatus)
+
 	// Optionally clear existing updates/issues for this scope before replaying the demo
 	var resetDeletedUpdates int64
 	if req.ResetBeforeRun {
-		resetRes, err := s.ResetUpdates(ctx, ResetUpdatesRequest{
+		jobStatus.Phase = "resetting"
+		s.writeJobStatus(ctx, jobStatus)
+
+		resetRes, err := s.resetUpdatesTx(ctx, ResetUpdatesRequest{
 			ElectionGroupID: req.ElectionGroupID,
 			PartyID:         req.PartyID,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("reset scope before simulation: %w", err)
+			return failJob(fmt.Errorf("reset scope before simulation: %w", err))
 		}
 		resetDeletedUpdates = resetRes.DeletedUpdates
+		jobStatus.ResetDeletedUpdates = resetDeletedUpdates
 	}
 
-	// Load pre-generated DayScript cohorts (agent and supervisor timelines)
+	jobStatus.Phase = "loading_scope"
+	s.writeJobStatus(ctx, jobStatus)
+
+	// Load pre-generated DayScript cohorts and R2 media index
 	store, err := LoadScriptStore()
 	if err != nil {
-		return nil, fmt.Errorf("load script store: %w", err)
+		return failJob(fmt.Errorf("load script store: %w", err))
 	}
 
-	mediaIdx, err := LoadFolderIndex(ctx, s.pool, DefaultMediaRootPrefix)
+	mediaIdx, err := LoadFolderIndex(ctx, s.queries, DefaultMediaRootPrefix)
 	if err != nil {
-		return nil, err
+		return failJob(err)
 	}
 
 	baseClock := todayDemoStartClock()
@@ -194,47 +409,66 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 		ResetDeletedUpdates: resetDeletedUpdates,
 	}
 
-	var (
-		allUpdates      []preparedUpdate
-		allRuns         []scriptRunRecord
-		agentMilestones []agentMilestoneRecord
-		supMilestones   []supervisorMilestoneRecord
-	)
-
 	agents, err := s.queries.ListSimulationAgentsByScope(ctx, queries.ListSimulationAgentsByScopeParams{
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list simulation agents: %w", err)
+		return failJob(fmt.Errorf("list simulation agents: %w", err))
 	}
-
-	agentUpdates, agentRuns, aMilestones := buildAgentPlans(
-		rng, agents, store, mediaIdx, baseClock, disruptionPct, rescuedPct, resp,
-	)
-	allUpdates = append(allUpdates, agentUpdates...)
-	allRuns = append(allRuns, agentRuns...)
-	agentMilestones = append(agentMilestones, aMilestones...)
 
 	sups, err := s.queries.ListSimulationSupervisorsByScope(ctx, queries.ListSimulationSupervisorsByScopeParams{
 		ElectionGroupID: req.ElectionGroupID,
 		PartyID:         req.PartyID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list simulation supervisors: %w", err)
+		return failJob(fmt.Errorf("list simulation supervisors: %w", err))
 	}
 
-	supUpdates, supRuns, sMilestones := buildSupervisorPlans(
+	jobStatus.Phase = "planning"
+	s.writeJobStatus(ctx, jobStatus)
+
+	allUpdates := make([]preparedUpdate, 0, len(agents)*9+len(sups)*6)
+	allRuns := make([]scriptRunRecord, 0, len(agents)+len(sups))
+
+	agentUpdates, agentRuns, agentMilestones := buildAgentPlans(
+		rng, agents, store, mediaIdx, baseClock, disruptionPct, rescuedPct, resp,
+	)
+	allUpdates = append(allUpdates, agentUpdates...)
+	allRuns = append(allRuns, agentRuns...)
+
+	supUpdates, supRuns, supMilestones := buildSupervisorPlans(
 		rng, sups, store, mediaIdx, baseClock, supIncidentPct, resp,
 	)
 	allUpdates = append(allUpdates, supUpdates...)
 	allRuns = append(allRuns, supRuns...)
-	supMilestones = append(supMilestones, sMilestones...)
+
+	jobStatus.AgentsSimulated = resp.AgentsSimulated
+	jobStatus.SupervisorsSimulated = resp.SupervisorsSimulated
+	jobStatus.TotalUnits = resp.AgentsSimulated + resp.SupervisorsSimulated
+	jobStatus.AgentGoodCount = resp.AgentGoodCount
+	jobStatus.AgentAbandonedCount = resp.AgentAbandonedCount
+	jobStatus.AgentRescuedCount = resp.AgentRescuedCount
+	jobStatus.SupervisorGoodCount = resp.SupervisorGoodCount
+	jobStatus.SupervisorIncidentCount = resp.SupervisorIncidentCount
+	jobStatus.UpdatesPlanned = int64(len(allUpdates))
+	jobStatus.Phase = "persisting"
+	s.writeJobStatus(ctx, jobStatus)
 
 	if len(allUpdates) > 0 {
-		persisted, err := persistPlayback(ctx, s.pool, allUpdates, allRuns, agentMilestones, supMilestones)
+		lastProgressWrite := time.Now()
+		persisted, err := persistPlayback(ctx, s.pool, allUpdates, allRuns, agentMilestones, supMilestones, func(progress persistResult) {
+			jobStatus.UpdatesCreated = progress.UpdatesCreated
+			jobStatus.MediaAttached = progress.MediaAttached
+			jobStatus.IssuesOpened = progress.IssuesOpened
+			jobStatus.IssuesResolved = progress.IssuesResolved
+			if time.Since(lastProgressWrite) >= 400*time.Millisecond {
+				s.writeJobStatus(ctx, jobStatus)
+				lastProgressWrite = time.Now()
+			}
+		})
 		if err != nil {
-			return nil, err
+			return failJob(err)
 		}
 		resp.UpdatesCreated = persisted.UpdatesCreated
 		resp.MediaAttached = persisted.MediaAttached
@@ -243,6 +477,17 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest)
 	}
 
 	resp.DurationMs = time.Since(started).Milliseconds()
+
+	jobStatus.Status = "completed"
+	jobStatus.Phase = "completed"
+	jobStatus.UpdatesCreated = resp.UpdatesCreated
+	jobStatus.MediaAttached = resp.MediaAttached
+	jobStatus.IssuesOpened = resp.IssuesOpened
+	jobStatus.IssuesResolved = resp.IssuesResolved
+	jobStatus.DurationMs = resp.DurationMs
+	jobStatus.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+	s.writeJobStatus(context.Background(), jobStatus)
+
 	return resp, nil
 }
 

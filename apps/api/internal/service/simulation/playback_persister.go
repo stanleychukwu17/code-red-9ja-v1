@@ -86,6 +86,25 @@ type updateMatchKey struct {
 	CreatedUSec int64
 }
 
+type issueDedupKey struct {
+	UserID          int64
+	ElectionGroupID int32
+	IssueOptionID   int16
+}
+
+type pendingIssueOpen struct {
+	UpdateID int64
+	Update   *preparedUpdate
+}
+
+type pendingIssueResolve struct {
+	EndedAt         time.Time
+	Note            string
+	ElectionGroupID int32
+	UserID          int64
+	RoleType        string
+}
+
 func persistPlayback(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -93,6 +112,7 @@ func persistPlayback(
 	runs []scriptRunRecord,
 	agentMilestones []agentMilestoneRecord,
 	supMilestones []supervisorMilestoneRecord,
+	onProgress func(persistResult),
 ) (*persistResult, error) {
 	// Sort chronologically across all simulated units so cursor pagination (ORDER BY id DESC)
 	// reflects true 07:30 -> 17:30 election-day ordering.
@@ -106,39 +126,59 @@ func persistPlayback(
 		return updates[i].RoleType < updates[j].RoleType
 	})
 
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin simulation playback tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
 	res := &persistResult{}
 
+	// Commit each 2,000-row chunk in its own short transaction so large 48k+ PU runs
+	// do not hold a massive single WAL transaction or lock table rows for minutes.
 	for start := 0; start < len(updates); start += persistBatchSize {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		end := start + persistBatchSize
 		if end > len(updates) {
 			end = len(updates)
 		}
-		if err := persistUpdateChunk(ctx, tx, updates[start:end], res); err != nil {
+
+		if err := persistUpdateChunkTx(ctx, pool, updates[start:end], res); err != nil {
 			return nil, err
+		}
+		if onProgress != nil {
+			onProgress(*res)
 		}
 	}
 
-	if err := upsertScriptRuns(ctx, tx, runs); err != nil {
+	if err := upsertScriptRuns(ctx, pool, runs); err != nil {
 		return nil, err
 	}
-	if err := updateAgentMilestones(ctx, tx, agentMilestones); err != nil {
+	if err := updateAgentMilestones(ctx, pool, agentMilestones); err != nil {
 		return nil, err
 	}
-	if err := updateSupervisorMilestones(ctx, tx, supMilestones); err != nil {
+	if err := updateSupervisorMilestones(ctx, pool, supMilestones); err != nil {
 		return nil, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit simulation playback tx: %w", err)
 	}
 
 	return res, nil
+}
+
+func persistUpdateChunkTx(ctx context.Context, pool *pgxpool.Pool, chunk []preparedUpdate, res *persistResult) error {
+	if len(chunk) == 0 {
+		return nil
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin chunk tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := persistUpdateChunk(ctx, tx, chunk, res); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit chunk tx: %w", err)
+	}
+	return nil
 }
 
 func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, res *persistResult) error {
@@ -259,10 +299,12 @@ func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, 
 	}
 	rows.Close()
 
-	// Bulk insert media attachments with CopyFrom
-	var mediaRows [][]interface{}
-	issueBatch := &pgx.Batch{}
-	var batchOps []string // "open" or "resolve"
+	var (
+		mediaRows  [][]interface{}
+		issueOpens []pendingIssueOpen
+		resolves   []pendingIssueResolve
+	)
+	seenOpens := make(map[issueDedupKey]struct{})
 
 	for i := range chunk {
 		u := &chunk[i]
@@ -287,45 +329,28 @@ func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, 
 		}
 
 		if u.IssueCategoryID != nil && u.IssueOptionID != nil {
-			issueBatch.Queue(`
-				WITH main AS (
-					INSERT INTO polling_unit_with_issues_main (
-						update_id, role_type, election_group_id, party_id, user_id,
-						state_id, lga_id, ward_id, senatorial_district_id,
-						federal_constituency_id, state_assembly_constituency_id,
-						polling_unit_id, issue_category_id, issue_option_id,
-						is_active, time_issue_started
-					) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, true, $15)
-					ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true
-					DO UPDATE SET update_id = polling_unit_with_issues_main.update_id
-					RETURNING id
-				)
-				INSERT INTO polling_unit_with_issues_each (
-					update_id, main_issue_id, issue_category_id, issue_option_id, created_at
-				)
-				SELECT $1, main.id, $13, $14, $15 FROM main
-				ON CONFLICT (update_id, issue_option_id) DO NOTHING
-			`,
-				updateID, u.RoleType, u.ElectionGroupID, u.PartyID, u.UserID,
-				u.StateID, u.LgaID, u.WardID, u.SenatorialDistrictID,
-				u.FederalConstituencyID, u.StateAssemblyConstituencyID,
-				u.PollingUnitID, *u.IssueCategoryID, *u.IssueOptionID, u.CreatedAt,
-			)
-			batchOps = append(batchOps, "open")
+			dk := issueDedupKey{
+				UserID:          u.UserID,
+				ElectionGroupID: u.ElectionGroupID,
+				IssueOptionID:   *u.IssueOptionID,
+			}
+			if _, exists := seenOpens[dk]; !exists {
+				seenOpens[dk] = struct{}{}
+				issueOpens = append(issueOpens, pendingIssueOpen{
+					UpdateID: updateID,
+					Update:   u,
+				})
+			}
 		}
 
 		if u.ResolvePriorIssues {
-			issueBatch.Queue(`
-				UPDATE polling_unit_with_issues_main
-				SET is_active = false,
-				    time_issue_ended = $1,
-				    resolution_notes = $2
-				WHERE election_group_id = $3
-				  AND user_id = $4
-				  AND role_type = $5
-				  AND is_active = true
-			`, u.CreatedAt, u.ResolutionNote, u.ElectionGroupID, u.UserID, u.RoleType)
-			batchOps = append(batchOps, "resolve")
+			resolves = append(resolves, pendingIssueResolve{
+				EndedAt:         u.CreatedAt,
+				Note:            u.ResolutionNote,
+				ElectionGroupID: u.ElectionGroupID,
+				UserID:          u.UserID,
+				RoleType:        u.RoleType,
+			})
 		}
 	}
 
@@ -342,29 +367,150 @@ func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, 
 		res.MediaAttached += copied
 	}
 
-	if len(batchOps) > 0 {
-		br := tx.SendBatch(ctx, issueBatch)
-		for _, op := range batchOps {
-			ct, err := br.Exec()
-			if err != nil {
-				br.Close()
-				return fmt.Errorf("execute issue batch op (%s): %w", op, err)
-			}
-			if op == "open" {
-				res.IssuesOpened += ct.RowsAffected()
-			} else {
-				res.IssuesResolved += ct.RowsAffected()
-			}
+	if len(issueOpens) > 0 {
+		opened, err := bulkOpenIssues(ctx, tx, issueOpens)
+		if err != nil {
+			return err
 		}
-		if err := br.Close(); err != nil {
-			return fmt.Errorf("close issue batch: %w", err)
+		res.IssuesOpened += opened
+	}
+
+	if len(resolves) > 0 {
+		resolved, err := bulkResolveIssues(ctx, tx, resolves)
+		if err != nil {
+			return err
 		}
+		res.IssuesResolved += resolved
 	}
 
 	return nil
 }
 
-func upsertScriptRuns(ctx context.Context, tx pgx.Tx, runs []scriptRunRecord) error {
+func bulkOpenIssues(ctx context.Context, tx pgx.Tx, opens []pendingIssueOpen) (int64, error) {
+	m := len(opens)
+	updateIDs := make([]int64, m)
+	roleTypes := make([]string, m)
+	egIDs := make([]int32, m)
+	partyIDs := make([]int16, m)
+	userIDs := make([]int64, m)
+	stateIDs := make([]int16, m)
+	lgaIDs := make([]*int32, m)
+	wardIDs := make([]*int32, m)
+	senDistIDs := make([]*int32, m)
+	fedConstIDs := make([]*int32, m)
+	stateConstIDs := make([]*int32, m)
+	puIDs := make([]*int32, m)
+	issueCatIDs := make([]int16, m)
+	issueOptIDs := make([]int16, m)
+	createdAts := make([]time.Time, m)
+
+	for i, item := range opens {
+		u := item.Update
+		updateIDs[i] = item.UpdateID
+		roleTypes[i] = u.RoleType
+		egIDs[i] = u.ElectionGroupID
+		partyIDs[i] = u.PartyID
+		userIDs[i] = u.UserID
+		stateIDs[i] = u.StateID
+		lgaIDs[i] = u.LgaID
+		wardIDs[i] = u.WardID
+		senDistIDs[i] = u.SenatorialDistrictID
+		fedConstIDs[i] = u.FederalConstituencyID
+		stateConstIDs[i] = u.StateAssemblyConstituencyID
+		puIDs[i] = u.PollingUnitID
+		issueCatIDs[i] = *u.IssueCategoryID
+		issueOptIDs[i] = *u.IssueOptionID
+		createdAts[i] = u.CreatedAt
+	}
+
+	ct, err := tx.Exec(ctx, `
+		WITH src AS (
+			SELECT * FROM unnest(
+				$1::bigint[], $2::varchar[], $3::int[], $4::smallint[], $5::bigint[],
+				$6::smallint[], $7::int[], $8::int[], $9::int[], $10::int[],
+				$11::int[], $12::int[], $13::smallint[], $14::smallint[], $15::timestamptz[]
+			) AS t(
+				update_id, role_type, election_group_id, party_id, user_id,
+				state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id,
+				state_assembly_constituency_id, polling_unit_id, issue_category_id, issue_option_id, created_at
+			)
+		),
+		main AS (
+			INSERT INTO polling_unit_with_issues_main (
+				update_id, role_type, election_group_id, party_id, user_id,
+				state_id, lga_id, ward_id, senatorial_district_id,
+				federal_constituency_id, state_assembly_constituency_id,
+				polling_unit_id, issue_category_id, issue_option_id,
+				is_active, time_issue_started
+			)
+			SELECT
+				update_id, role_type, election_group_id, party_id, user_id,
+				state_id, lga_id, ward_id, senatorial_district_id,
+				federal_constituency_id, state_assembly_constituency_id,
+				polling_unit_id, issue_category_id, issue_option_id,
+				true, created_at
+			FROM src
+			ON CONFLICT (user_id, election_group_id, issue_option_id) WHERE is_active = true
+			DO UPDATE SET update_id = polling_unit_with_issues_main.update_id
+			RETURNING id, user_id, election_group_id, issue_option_id
+		)
+		INSERT INTO polling_unit_with_issues_each (
+			update_id, main_issue_id, issue_category_id, issue_option_id, created_at
+		)
+		SELECT src.update_id, main.id, src.issue_category_id, src.issue_option_id, src.created_at
+		FROM src
+		JOIN main
+		  ON main.user_id = src.user_id
+		 AND main.election_group_id = src.election_group_id
+		 AND main.issue_option_id = src.issue_option_id
+		ON CONFLICT (update_id, issue_option_id) DO NOTHING
+	`,
+		updateIDs, roleTypes, egIDs, partyIDs, userIDs,
+		stateIDs, lgaIDs, wardIDs, senDistIDs, fedConstIDs,
+		stateConstIDs, puIDs, issueCatIDs, issueOptIDs, createdAts,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("bulk open simulation issues: %w", err)
+	}
+	return ct.RowsAffected(), nil
+}
+
+func bulkResolveIssues(ctx context.Context, tx pgx.Tx, resolves []pendingIssueResolve) (int64, error) {
+	m := len(resolves)
+	endedAts := make([]time.Time, m)
+	notes := make([]string, m)
+	egIDs := make([]int32, m)
+	userIDs := make([]int64, m)
+	roleTypes := make([]string, m)
+
+	for i, r := range resolves {
+		endedAts[i] = r.EndedAt
+		notes[i] = r.Note
+		egIDs[i] = r.ElectionGroupID
+		userIDs[i] = r.UserID
+		roleTypes[i] = r.RoleType
+	}
+
+	ct, err := tx.Exec(ctx, `
+		UPDATE polling_unit_with_issues_main m
+		SET is_active = false,
+		    time_issue_ended = v.ended_at,
+		    resolution_notes = v.note
+		FROM unnest(
+			$1::timestamptz[], $2::text[], $3::int[], $4::bigint[], $5::varchar[]
+		) AS v(ended_at, note, election_group_id, user_id, role_type)
+		WHERE m.election_group_id = v.election_group_id
+		  AND m.user_id = v.user_id
+		  AND m.role_type = v.role_type
+		  AND m.is_active = true
+	`, endedAts, notes, egIDs, userIDs, roleTypes)
+	if err != nil {
+		return 0, fmt.Errorf("bulk resolve simulation issues: %w", err)
+	}
+	return ct.RowsAffected(), nil
+}
+
+func upsertScriptRuns(ctx context.Context, pool *pgxpool.Pool, runs []scriptRunRecord) error {
 	for start := 0; start < len(runs); start += persistBatchSize {
 		end := start + persistBatchSize
 		if end > len(runs) {
@@ -400,7 +546,7 @@ func upsertScriptRuns(ctx context.Context, tx pgx.Tx, runs []scriptRunRecord) er
 			totalSteps[i] = r.TotalSteps
 		}
 
-		if _, err := tx.Exec(ctx, `
+		if _, err := pool.Exec(ctx, `
 			INSERT INTO simulation_script_runs (
 				election_group_id, party_id, role_type, assignment_id,
 				user_id, state_id, polling_unit_id, script_id, script_kind,
@@ -436,7 +582,7 @@ func upsertScriptRuns(ctx context.Context, tx pgx.Tx, runs []scriptRunRecord) er
 	return nil
 }
 
-func updateAgentMilestones(ctx context.Context, tx pgx.Tx, records []agentMilestoneRecord) error {
+func updateAgentMilestones(ctx context.Context, pool *pgxpool.Pool, records []agentMilestoneRecord) error {
 	for start := 0; start < len(records); start += persistBatchSize {
 		end := start + persistBatchSize
 		if end > len(records) {
@@ -462,7 +608,7 @@ func updateAgentMilestones(ctx context.Context, tx pgx.Tx, records []agentMilest
 			lastUpdated[i] = r.LastUpdateAt
 		}
 
-		if _, err := tx.Exec(ctx, `
+		if _, err := pool.Exec(ctx, `
 			UPDATE polling_unit_assignments p
 			SET arrived_at = COALESCE(p.arrived_at, v.arrived_at),
 			    election_started_at = COALESCE(p.election_started_at, v.election_started_at),
@@ -481,7 +627,7 @@ func updateAgentMilestones(ctx context.Context, tx pgx.Tx, records []agentMilest
 	return nil
 }
 
-func updateSupervisorMilestones(ctx context.Context, tx pgx.Tx, records []supervisorMilestoneRecord) error {
+func updateSupervisorMilestones(ctx context.Context, pool *pgxpool.Pool, records []supervisorMilestoneRecord) error {
 	byRole := map[string][]supervisorMilestoneRecord{
 		"ward_election_supervisor":  nil,
 		"lga_election_supervisor":   nil,
@@ -532,7 +678,7 @@ func updateSupervisorMilestones(ctx context.Context, tx pgx.Tx, records []superv
 				WHERE s.election_group_id = v.election_group_id
 				  AND s.user_id = v.user_id
 			`, tbl)
-			if _, err := tx.Exec(ctx, q, egIDs, userIDs, arrived, completed); err != nil {
+			if _, err := pool.Exec(ctx, q, egIDs, userIDs, arrived, completed); err != nil {
 				return fmt.Errorf("update %s milestones: %w", tbl, err)
 			}
 		}

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"free9ja/api/internal/db/queries"
 )
 
 type DemoMediaAsset struct {
@@ -36,85 +36,44 @@ func newFolderMediaIndex() *FolderMediaIndex {
 	}
 }
 
-// normalizeScenarioSlug maps folder directory names (including numbered/role-prefixed folders
-// like "1-just-arrived" or "10-supervisor-field-monitoring") and aliases to canonical status slugs.
-func normalizeScenarioSlug(raw string) string {
-	s := strings.ToLower(strings.TrimSpace(raw))
-	s = strings.ReplaceAll(s, "-", "_")
-	s = strings.ReplaceAll(s, " ", "_")
-
-	// Strip optional leading numeric ordering prefix (e.g. "1_", "10_", "12_")
-	if idx := strings.IndexByte(s, '_'); idx > 0 {
-		allDigits := true
-		for i := 0; i < idx; i++ {
-			if s[i] < '0' || s[i] > '9' {
-				allDigits = false
-				break
-			}
-		}
-		if allDigits {
-			s = s[idx+1:]
-		}
-	}
-
-	// Strip optional "supervisor_" prefix (e.g. "supervisor_logistics" -> "logistics")
-	s = strings.TrimPrefix(s, "supervisor_")
-
-	switch s {
-	case "arriving", "just_arrived", "arrival":
-		return "just_arrived"
-	case "not_started", "setup", "preparation":
-		return "not_started"
-	case "active", "voting", "accreditation":
-		return "active"
-	case "suspended", "paused", "pause":
-		return "suspended"
-	case "disrupted", "disruption", "violence", "emergency":
-		return "disrupted"
-	case "concluded", "closed", "close_of_polls":
-		return "concluded"
-	case "counting", "counting_sorting", "sorting":
-		return "counting_sorting"
-	case "declared", "results_declared", "result_declared":
-		return "results_declared"
-	case "collation", "collation_centre", "collation_center":
-		return "collation_centre"
-	case "monitoring", "field_monitoring", "inspection":
-		return "field_monitoring"
-	case "logistics":
-		return "logistics"
-	case "security":
-		return "security"
-	default:
-		return s
-	}
+// Fixed list of scenario folder names and their matching status slugs
+var scenarioFolderSlugs = map[string]string{
+	"1-just-arrived":                 "just_arrived",
+	"2-not-started":                  "not_started",
+	"3-active":                       "active",
+	"4-suspended":                    "suspended",
+	"5-disrupted":                    "disrupted",
+	"6-concluded":                    "concluded",
+	"7-counting-sorting":             "counting_sorting",
+	"8-results-declared":             "results_declared",
+	"9-supervisor-collation-centre":  "collation_centre",
+	"10-supervisor-field-monitoring": "field_monitoring",
+	"11-supervisor-logistics":        "logistics",
+	"12-supervisor-security":         "security",
 }
 
-// normalizeZoneSlug normalizes geopolitical zone folder names into hyphenated slugs.
-func normalizeZoneSlug(raw string) string {
-	z := strings.ToLower(strings.TrimSpace(raw))
-	z = strings.ReplaceAll(z, "_", "-")
-	z = strings.ReplaceAll(z, " ", "-")
-	return z
+type zoneMediaTarget struct {
+	zoneSlug  string
+	mediaType string
 }
 
-// mapLeafDirToMediaType converts a leaf directory name into a supported
-// polling_unit_update_media.media_type ('image', 'video', 'audio').
-func mapLeafDirToMediaType(leaf string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(leaf)) {
-	case "images", "image", "photos", "photo", "pics":
-		return "image", true
-	case "videos", "video", "clips", "clip":
-		return "video", true
-	case "audios", "audio", "voice", "voices", "voice_notes", "voicenotes":
-		return "audio", true
-	default:
-		return "", false
-	}
+// Fixed list of "{zone}-{media}" folder names and their zone + media type
+var zoneMediaTargets = map[string]zoneMediaTarget{
+	"north-central-images": {"north-central", "image"},
+	"north-central-videos": {"north-central", "video"},
+	"north-east-images":    {"north-east", "image"},
+	"north-east-videos":    {"north-east", "video"},
+	"north-west-images":    {"north-west", "image"},
+	"north-west-videos":    {"north-west", "video"},
+	"south-east-images":    {"south-east", "image"},
+	"south-east-videos":    {"south-east", "video"},
+	"south-south-images":   {"south-south", "image"},
+	"south-south-videos":   {"south-south", "video"},
+	"south-west-images":    {"south-west", "image"},
+	"south-west-videos":    {"south-west", "video"},
 }
 
-// normalizeRootPrefix trims whitespace and surrounding slashes from an R2 root prefix,
-// returning an empty string or a normalized prefix ending with "/".
+// Clean up the root folder name so it ends with "/"
 func normalizeRootPrefix(root string) string {
 	clean := strings.Trim(strings.TrimSpace(root), "/")
 	if clean == "" {
@@ -123,63 +82,61 @@ func normalizeRootPrefix(root string) string {
 	return clean + "/"
 }
 
-// parseFolderSegments parses `{root}/{scenario}/{zone}/{media_dir}` or `{root}/{scenario}/{media_dir}`.
+// Match a folder path like "election-demo/1-just-arrived/north-central-images/" against our fixed maps.
 func parseFolderSegments(r2Prefix, rootPrefix string) (scenarioSlug, zoneSlug, mediaType string, supported bool, ok bool) {
-	rel := r2Prefix
-	if rootPrefix != "" {
-		if !strings.HasPrefix(rel, rootPrefix) {
-			return "", "", "", false, false
-		}
-		rel = strings.TrimPrefix(rel, rootPrefix)
-	}
-	rel = strings.Trim(rel, "/")
-	if rel == "" {
+	// Skip folders outside the expected root (e.g. rootPrefix = "election-demo/")
+	if !strings.HasPrefix(r2Prefix, rootPrefix) {
 		return "", "", "", false, false
 	}
 
+	// Strip the root prefix and trailing slash, leaving only the relative folder path:
+	// e.g. r2Prefix = "election-demo/1-just-arrived/north-central-images/"
+	//   -> rel   = "1-just-arrived/north-central-images"
+	//   -> parts = ["1-just-arrived", "north-central-images"]
+	rel := strings.Trim(strings.TrimPrefix(r2Prefix, rootPrefix), "/")
 	parts := strings.Split(rel, "/")
-	switch len(parts) {
-	case 2:
-		// e.g. arriving/images
-		mt, isSupported := mapLeafDirToMediaType(parts[1])
-		return normalizeScenarioSlug(parts[0]), "general", mt, isSupported, true
-	case 3:
-		// e.g. arriving/south-east/images
-		mt, isSupported := mapLeafDirToMediaType(parts[2])
-		return normalizeScenarioSlug(parts[0]), normalizeZoneSlug(parts[1]), mt, isSupported, true
-	default:
-		// Handle deeper nesting where the leaf is still a recognized media directory
-		if len(parts) > 3 {
-			mt, isSupported := mapLeafDirToMediaType(parts[len(parts)-1])
-			if isSupported {
-				return normalizeScenarioSlug(parts[0]), normalizeZoneSlug(parts[1]), mt, true, true
-			}
-		}
+	if len(parts) != 2 {
+		// Ignore root-only or parent-only folders like "election-demo/1-just-arrived/" (len 1)
 		return "", "", "", false, false
 	}
+
+	// parts[0] is the numbered scenario folder, e.g. "1-just-arrived" or "10-supervisor-field-monitoring"
+	// scenario is its mapped canonical status slug, e.g. "just_arrived" or "field_monitoring"
+	scenario, hasScenario := scenarioFolderSlugs[parts[0]]
+	if !hasScenario {
+		return "", "", "", false, false
+	}
+
+	// parts[1] is the "{zone}-{media}" leaf folder, e.g. "north-central-images" or "south-east-videos"
+	// target is the resolved zone + media pair, e.g. zoneMediaTarget{zoneSlug: "north-central", mediaType: "image"}
+	target, hasTarget := zoneMediaTargets[parts[1]]
+	if !hasTarget {
+		// Skip folders that aren't in our fixed zone+media list
+		return "", "", "", false, false
+	}
+
+	return scenario, target.zoneSlug, target.mediaType, true, true
 }
 
 // LoadFolderIndex queries asset_folders and media_assets in bulk to build a
 // fast in-memory resolver keyed by folder_id.
-func LoadFolderIndex(ctx context.Context, pool *pgxpool.Pool, rootPrefix string) (*FolderMediaIndex, error) {
-	idx := newFolderMediaIndex()
+func LoadFolderIndex(ctx context.Context, q queries.Querier, rootPrefix string) (*FolderMediaIndex, error) {
+	// Clean up the root folder name (e.g. "election-demo/") and fail if it's empty
 	normRoot := normalizeRootPrefix(rootPrefix)
-
-	var query string
-	var args []interface{}
-	if normRoot != "" {
-		query = `SELECT id, r2_prefix FROM asset_folders WHERE r2_prefix LIKE $1 ORDER BY r2_prefix ASC`
-		args = []interface{}{normRoot + "%"}
-	} else {
-		query = `SELECT id, r2_prefix FROM asset_folders ORDER BY r2_prefix ASC`
+	if normRoot == "" {
+		return nil, fmt.Errorf("media root prefix is required")
 	}
 
-	rows, err := pool.Query(ctx, query, args...)
+	// Create the empty lookup index we'll fill with folders and their media files
+	folderIndex := newFolderMediaIndex()
+
+	// Load all folders inside this root folder from the database
+	folderRows, err := q.ListSimulationAssetFoldersByPrefix(ctx, normRoot+"%")
 	if err != nil {
 		return nil, fmt.Errorf("failed to query asset_folders: %w", err)
 	}
-	defer rows.Close()
 
+	// Holds the scenario, zone, and media type we extract from each folder path
 	type parsedFolder struct {
 		id           int32
 		r2Prefix     string
@@ -189,104 +146,98 @@ func LoadFolderIndex(ctx context.Context, pool *pgxpool.Pool, rootPrefix string)
 		supported    bool
 	}
 
-	var parsed []parsedFolder
+	// Keep the matched folder info and their IDs so we can load all media files in one query next
+	var matchedFolders []parsedFolder
 	var folderIDs []int32
 
-	for rows.Next() {
-		var id int32
-		var r2Prefix string
-		if err := rows.Scan(&id, &r2Prefix); err != nil {
-			return nil, fmt.Errorf("failed to scan asset_folder: %w", err)
-		}
-
-		scenario, zone, mt, supported, ok := parseFolderSegments(r2Prefix, normRoot)
+	// Extract scenario, zone, and media type from each folder path, skipping unrecognized paths
+	for _, row := range folderRows {
+		// Split the folder path into scenario, zone, and media type; skip if it doesn't match
+		scenario, zone, mediaTyp, supported, ok := parseFolderSegments(row.R2Prefix, normRoot)
 		if !ok {
 			continue
 		}
 
-		parsed = append(parsed, parsedFolder{
-			id:           id,
-			r2Prefix:     r2Prefix,
+		// Save the folder info so we can group its media files later
+		matchedFolders = append(matchedFolders, parsedFolder{
+			id:           row.ID,
+			r2Prefix:     row.R2Prefix,
 			scenarioSlug: scenario,
 			zoneSlug:     zone,
-			mediaType:    mt,
+			mediaType:    mediaTyp,
 			supported:    supported,
 		})
-		folderIDs = append(folderIDs, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating asset_folders: %w", err)
+
+		// Save the folder ID so we can fetch all its files in one batch
+		folderIDs = append(folderIDs, row.ID)
 	}
 
+	// if no folders, we can folderIndex which will mostly likely be an empty index
 	if len(folderIDs) == 0 {
-		return idx, nil
+		return folderIndex, nil
 	}
 
 	// Bulk load all assets belonging to matched folder IDs
-	assetRows, err := pool.Query(ctx, `
-		SELECT id, folder_id, public_url, file_type, duration_seconds, file_size_bytes
-		FROM media_assets
-		WHERE folder_id = ANY($1::int[])
-	`, folderIDs)
+	assetRows, err := q.ListSimulationMediaAssetsByFolderIDs(ctx, folderIDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query media_assets by folder_ids: %w", err)
 	}
-	defer assetRows.Close()
 
-	for assetRows.Next() {
-		var id, folderID int32
-		var publicURL, fileType string
+	// Group each media file under its folder ID
+	for _, a := range assetRows {
+		// Grab video/audio length if it has one
 		var durSec *int32
-		var sizeBytes int64
-		if err := assetRows.Scan(&id, &folderID, &publicURL, &fileType, &durSec, &sizeBytes); err != nil {
-			return nil, fmt.Errorf("failed to scan media_asset: %w", err)
+		if a.DurationSeconds.Valid {
+			v := a.DurationSeconds.Int32
+			durSec = &v
 		}
 
-		idx.assetsByFolderID[folderID] = append(idx.assetsByFolderID[folderID], DemoMediaAsset{
-			ID:              id,
+		folderID := a.FolderID.Int32
+		folderIndex.assetsByFolderID[folderID] = append(folderIndex.assetsByFolderID[folderID], DemoMediaAsset{
+			ID:              a.ID,
 			FolderID:        folderID,
-			URL:             publicURL,
-			MediaType:       fileType,
+			URL:             a.PublicUrl,
+			MediaType:       a.FileType,
 			DurationSeconds: durSec,
-			FileSizeBytes:   sizeBytes,
+			FileSizeBytes:   a.FileSizeBytes,
 		})
 	}
-	if err := assetRows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating media_assets: %w", err)
-	}
 
-	for _, pf := range parsed {
-		assets := idx.assetsByFolderID[pf.id]
+	// Build a summary for each folder and register usable ones for picking media
+	for _, folder := range matchedFolders {
+		// Get all files we loaded for this folder
+		assets := folderIndex.assetsByFolderID[folder.id]
 		count := len(assets)
-		displayType := pf.mediaType
-		if !pf.supported {
+		displayType := folder.mediaType
+		if !folder.supported {
 			displayType = "unsupported"
 		}
 
-		idx.summaries = append(idx.summaries, ResolvedMediaFolderSummary{
-			FolderID:     pf.id,
-			R2Prefix:     pf.r2Prefix,
-			ScenarioSlug: pf.scenarioSlug,
-			ZoneSlug:     pf.zoneSlug,
+		// Save folder stats (name, zone, type, file count) for the admin preview UI
+		folderIndex.summaries = append(folderIndex.summaries, ResolvedMediaFolderSummary{
+			FolderID:     folder.id,
+			R2Prefix:     folder.r2Prefix,
+			ScenarioSlug: folder.scenarioSlug,
+			ZoneSlug:     folder.zoneSlug,
 			MediaType:    displayType,
 			AssetCount:   count,
 		})
 
-		if !pf.supported || count == 0 {
+		if !folder.supported || count == 0 {
 			continue
 		}
 
 		// Ensure asset MediaType matches the folder's supported type ('image', 'video', 'audio')
 		for i := range assets {
-			assets[i].MediaType = pf.mediaType
+			assets[i].MediaType = folder.mediaType
 		}
-		idx.assetsByFolderID[pf.id] = assets
-		idx.totalAssets += count
+		folderIndex.assetsByFolderID[folder.id] = assets
+		folderIndex.totalAssets += count
 
-		idx.registerFolder(pf.scenarioSlug, pf.zoneSlug, pf.mediaType, pf.id)
+		folderIndex.registerFolder(folder.scenarioSlug, folder.zoneSlug, folder.mediaType, folder.id)
 	}
 
-	return idx, nil
+	return folderIndex, nil
 }
 
 func (idx *FolderMediaIndex) registerFolder(scenarioSlug, zoneSlug, mediaType string, folderID int32) {

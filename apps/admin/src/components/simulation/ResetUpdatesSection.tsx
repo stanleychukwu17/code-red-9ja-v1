@@ -36,6 +36,7 @@ export function ResetUpdatesSection({
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      queryClient.invalidateQueries({ queryKey: ["simulationJobStatus"] });
       toast.success(
         `Wiped ${data.deleted_updates} updates, ${data.deleted_issues} issues, and ${data.deleted_runs} script runs in ${data.duration_ms}ms`,
       );

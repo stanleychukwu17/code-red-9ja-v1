@@ -21,7 +21,18 @@ export type SimulationStatsResponse = {
   media_folders: ResolvedMediaFolderSummary[];
 };
 
-export type RunFullDayDemoResponse = {
+export type SimulationJobStatus = {
+  job_id: string;
+  election_group_id: number;
+  party_id: number;
+  status: "queued" | "running" | "completed" | "failed";
+  phase?: string;
+  total_units: number;
+  updates_planned: number;
+  updates_created: number;
+  media_attached: number;
+  issues_opened: number;
+  issues_resolved: number;
   agents_simulated: number;
   supervisors_simulated: number;
   agent_good_count: number;
@@ -29,12 +40,12 @@ export type RunFullDayDemoResponse = {
   agent_rescued_count: number;
   supervisor_good_count: number;
   supervisor_incident_count: number;
-  updates_created: number;
-  media_attached: number;
-  issues_opened: number;
-  issues_resolved: number;
   reset_deleted_updates: number;
   duration_ms: number;
+  error?: string;
+  started_at?: string;
+  updated_at: string;
+  completed_at?: string;
 };
 
 export type ResetUpdatesResponse = {
@@ -66,6 +77,27 @@ export const getSimulationStats = createServerFn({ method: "POST" })
     }
   });
 
+export const getSimulationJobStatus = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      election_group_id: number;
+      party_id: number;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      return await apiFetchJson<{ success: boolean; data?: SimulationJobStatus | null; message?: string }>(
+        API_URL.simulation.jobStatus(data.election_group_id, data.party_id),
+        { method: "GET" },
+      );
+    } catch (error: any) {
+      return {
+        success: false,
+        message: error?.message || "Failed to load simulation job status",
+      };
+    }
+  });
+
 export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
@@ -79,7 +111,7 @@ export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     try {
-      return await apiFetchJson<{ success: boolean; data?: RunFullDayDemoResponse; message?: string }>(API_URL.simulation.runDemo, {
+      return await apiFetchJson<{ success: boolean; data?: SimulationJobStatus; message?: string }>(API_URL.simulation.runDemo, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -87,7 +119,7 @@ export const runFullDayDemoSimulation = createServerFn({ method: "POST" })
     } catch (error: any) {
       return {
         success: false,
-        message: error?.message || "Failed to run full-day demo simulation",
+        message: error?.message || "Failed to queue full-day demo simulation",
       };
     }
   });

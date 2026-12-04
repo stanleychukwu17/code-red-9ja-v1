@@ -1,8 +1,20 @@
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { runFullDayDemoSimulation, type RunFullDayDemoResponse } from "#/lib/server/simulation";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  getSimulationJobStatus,
+  runFullDayDemoSimulation,
+  type SimulationJobStatus,
+} from "#/lib/server/simulation";
 import { SimulationScopeCoverage } from "#/components/simulation/SimulationScopeCoverage";
-import { AlertTriangle, CheckCircle2, Play, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Play,
+  ShieldAlert,
+  Sparkles,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 
 type DemoRunnerSectionProps = {
@@ -11,8 +23,19 @@ type DemoRunnerSectionProps = {
   onRunningChange: (running: boolean) => void;
 };
 
+const PHASE_LABELS: Record<string, string> = {
+  queued: "Queued in background worker...",
+  starting: "Initializing simulation job...",
+  resetting: "Clearing previous scope updates...",
+  loading_scope: "Loading 30k scripts & R2 media index...",
+  planning: "Generating chronological storylines...",
+  persisting: "Writing updates, media & issues to Postgres...",
+  completed: "Full-Day Simulation Completed",
+  failed: "Simulation Failed",
+};
+
 /**
- * Configures script mix percentages and runs a full-day scripted demo simulation.
+ * Configures script mix percentages, enqueues the full-day Asynq job, and polls live progress.
  */
 export function DemoRunnerSection({
   electionGroupId,
@@ -25,15 +48,57 @@ export function DemoRunnerSection({
   const [rescuedSharePct, setRescuedSharePct] = useState<number>(50);
   const [supervisorIncidentPct, setSupervisorIncidentPct] = useState<number>(25);
   const [resetBeforeRun, setResetBeforeRun] = useState<boolean>(false);
-  const [lastResult, setLastResult] = useState<RunFullDayDemoResponse | null>(null);
 
-  // Only allow running when a valid election group and party are selected
+  // Only allow running/polling when a valid election group and party are selected
   const scopeEnabled = electionGroupId > 0 && partyId > 0;
 
-  // Trigger full-day scripted demo simulation across the selected scope and parameters
+  // Poll Redis-backed job status while queued or running
+  const statusQuery = useQuery({
+    queryKey: ["simulationJobStatus", electionGroupId, partyId],
+    enabled: scopeEnabled,
+    queryFn: async () => {
+      const res = await getSimulationJobStatus({
+        data: {
+          election_group_id: electionGroupId,
+          party_id: partyId,
+        },
+      });
+      if (!res?.success) {
+        throw new Error(res?.message || "Failed to load simulation status");
+      }
+      return (res.data ?? null) as SimulationJobStatus | null;
+    },
+    refetchInterval: (query) => {
+      const s = query.state.data?.status;
+      return s === "queued" || s === "running" ? 1500 : false;
+    },
+  });
+
+  const jobStatus = statusQuery.data ?? null;
+  const isJobActive = jobStatus?.status === "queued" || jobStatus?.status === "running";
+
+  // Notify parent when background job starts/stops, and refresh coverage on completion
+  const prevStatusRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    onRunningChange(isJobActive);
+
+    const prev = prevStatusRef.current;
+    const curr = jobStatus?.status;
+    if ((prev === "queued" || prev === "running") && jobStatus?.status === "completed") {
+      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      toast.success(
+        `Simulated ${(jobStatus.agents_simulated + jobStatus.supervisors_simulated).toLocaleString()} units (${jobStatus.updates_created.toLocaleString()} updates) in ${(jobStatus.duration_ms / 1000).toFixed(2)}s`,
+      );
+    } else if ((prev === "queued" || prev === "running") && jobStatus?.status === "failed") {
+      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      toast.error(jobStatus.error || "Simulation job failed");
+    }
+    prevStatusRef.current = curr;
+  }, [isJobActive, jobStatus, onRunningChange, queryClient]);
+
+  // Enqueue full-day scripted demo simulation on the Asynq worker
   const runMutation = useMutation({
     mutationFn: async () => {
-      onRunningChange(true);
       const res = await runFullDayDemoSimulation({
         data: {
           election_group_id: electionGroupId,
@@ -45,26 +110,31 @@ export function DemoRunnerSection({
         },
       });
       if (!res?.success || !res.data) {
-        throw new Error(res?.message || "Simulation failed");
+        throw new Error(res?.message || "Failed to enqueue simulation");
       }
       return res.data;
     },
-    onSuccess: (data) => {
-      // Save run summary, refresh cached scope stats, and notify the admin
-      setLastResult(data);
-      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
-      toast.success(
-        `Simulated ${(data.agents_simulated + data.supervisors_simulated).toLocaleString()} units (${data.updates_created.toLocaleString()} updates) in ${(data.duration_ms / 1000).toFixed(2)}s`,
+    onSuccess: (queuedStatus) => {
+      queryClient.setQueryData(
+        ["simulationJobStatus", electionGroupId, partyId],
+        queuedStatus,
       );
+      toast.info("Full-day simulation queued in background worker.");
     },
     onError: (err: any) => {
-      toast.error(err?.message || "Failed to run full-day demo simulation");
-    },
-    onSettled: () => {
-      // Always release parent running lock when mutation finishes
-      onRunningChange(false);
+      toast.error(err?.message || "Failed to queue full-day demo simulation");
     },
   });
+
+  const progressPct =
+    jobStatus && jobStatus.updates_planned > 0
+      ? Math.min(
+        100,
+        Math.round(
+          (jobStatus.updates_created / jobStatus.updates_planned) * 100,
+        ),
+      )
+      : 0;
 
   return (
     <div className="rounded-xl border border-c-15 bg-white p-6 space-y-6">
@@ -154,6 +224,7 @@ export function DemoRunnerSection({
           <input
             type="checkbox"
             checked={resetBeforeRun}
+            disabled={isJobActive}
             onChange={(e) => setResetBeforeRun(e.target.checked)}
             className="size-4 rounded border-c-20"
           />
@@ -162,19 +233,97 @@ export function DemoRunnerSection({
 
         <button
           type="button"
-          disabled={!scopeEnabled || runMutation.isPending}
+          disabled={!scopeEnabled || isJobActive || runMutation.isPending}
           onClick={() => runMutation.mutate()}
           className="inline-flex items-center gap-2 rounded-lg bg-c-100 px-5 py-2.5 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
-          <Play className="size-4" />
+          {isJobActive || runMutation.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Play className="size-4" />
+          )}
           <span>
-            {runMutation.isPending ? "Playing Full-Day Scripts..." : "Run Full-Day Demo"}
+            {runMutation.isPending
+              ? "Queueing Job..."
+              : isJobActive
+                ? "Running in Background..."
+                : "Run Full-Day Demo"}
           </span>
         </button>
       </div>
 
-      {/* Last Run Summary */}
-      {lastResult && (
+      {/* Live Job Progress (queued / running) */}
+      {jobStatus && isJobActive && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-sky-950">
+              <Loader2 className="size-4 animate-spin text-sky-700" />
+              <span>
+                {PHASE_LABELS[jobStatus.phase || jobStatus.status] ||
+                  "Running background simulation..."}
+              </span>
+            </div>
+            {jobStatus.updates_planned > 0 && (
+              <span className="text-[12px] font-semibold text-sky-900 tabular-nums">
+                {jobStatus.updates_created.toLocaleString()} /{" "}
+                {jobStatus.updates_planned.toLocaleString()} updates ({progressPct}%)
+              </span>
+            )}
+          </div>
+
+          <div className="h-2 w-full overflow-hidden rounded-full bg-sky-100">
+            <div
+              className="h-full bg-sky-600 transition-all duration-300"
+              style={{
+                width: `${jobStatus.updates_planned > 0 ? progressPct : 12}%`,
+              }}
+            />
+          </div>
+
+          {jobStatus.total_units > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12px]">
+              <div className="rounded bg-white/80 px-3 py-2 border border-sky-200">
+                <div className="text-c-50">Units Planned</div>
+                <div className="text-[14px] font-semibold text-c-100 tabular-nums">
+                  {jobStatus.total_units.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded bg-white/80 px-3 py-2 border border-sky-200">
+                <div className="text-c-50">Updates Written</div>
+                <div className="text-[14px] font-semibold text-c-100 tabular-nums">
+                  {jobStatus.updates_created.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded bg-white/80 px-3 py-2 border border-sky-200">
+                <div className="text-c-50">Media Attached</div>
+                <div className="text-[14px] font-semibold text-c-100 tabular-nums">
+                  {jobStatus.media_attached.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded bg-white/80 px-3 py-2 border border-sky-200">
+                <div className="text-c-50">Issues Opened</div>
+                <div className="text-[14px] font-semibold text-c-100 tabular-nums">
+                  {jobStatus.issues_opened.toLocaleString()}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Failed Job Alert */}
+      {jobStatus && jobStatus.status === "failed" && (
+        <div className="rounded-lg border border-red-200 bg-red-50/70 p-4 flex items-start gap-2.5 text-[13px] text-red-900">
+          <XCircle className="size-4 shrink-0 mt-0.5 text-red-600" />
+          <div>
+            <div className="font-semibold">Simulation job failed</div>
+            <div className="text-red-700 mt-0.5">{jobStatus.error}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Completed Job Summary */}
+      {jobStatus && jobStatus.status === "completed" && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-900">
@@ -182,7 +331,7 @@ export function DemoRunnerSection({
               <span>Full-Day Simulation Completed</span>
             </div>
             <span className="text-[12px] font-medium text-emerald-800">
-              {(lastResult.duration_ms / 1000).toFixed(2)}s
+              {(jobStatus.duration_ms / 1000).toFixed(2)}s
             </span>
           </div>
 
@@ -190,25 +339,25 @@ export function DemoRunnerSection({
             <div className="rounded bg-white/80 px-3 py-2 border border-emerald-200">
               <div className="text-c-50">Updates Created</div>
               <div className="text-[15px] font-semibold text-c-100 tabular-nums">
-                {lastResult.updates_created.toLocaleString()}
+                {jobStatus.updates_created.toLocaleString()}
               </div>
             </div>
             <div className="rounded bg-white/80 px-3 py-2 border border-emerald-200">
               <div className="text-c-50">Media Attached</div>
               <div className="text-[15px] font-semibold text-c-100 tabular-nums">
-                {lastResult.media_attached.toLocaleString()}
+                {jobStatus.media_attached.toLocaleString()}
               </div>
             </div>
             <div className="rounded bg-white/80 px-3 py-2 border border-emerald-200">
               <div className="text-c-50">Issues Opened</div>
               <div className="text-[15px] font-semibold text-c-100 tabular-nums">
-                {lastResult.issues_opened.toLocaleString()}
+                {jobStatus.issues_opened.toLocaleString()}
               </div>
             </div>
             <div className="rounded bg-white/80 px-3 py-2 border border-emerald-200">
               <div className="text-c-50">Issues Rescued / Resolved</div>
               <div className="text-[15px] font-semibold text-c-100 tabular-nums">
-                {lastResult.issues_resolved.toLocaleString()}
+                {jobStatus.issues_resolved.toLocaleString()}
               </div>
             </div>
           </div>
@@ -216,25 +365,25 @@ export function DemoRunnerSection({
           <div className="flex flex-wrap gap-2 text-[11px]">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 font-medium text-emerald-900">
               <CheckCircle2 className="size-3" />
-              Agent Smooth: {lastResult.agent_good_count.toLocaleString()}
+              Agent Smooth: {jobStatus.agent_good_count.toLocaleString()}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900">
               <ShieldAlert className="size-3" />
               Disrupted &amp; Rescued:{" "}
-              {lastResult.agent_rescued_count.toLocaleString()}
+              {jobStatus.agent_rescued_count.toLocaleString()}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 font-medium text-red-900">
               <AlertTriangle className="size-3" />
               Disrupted &amp; Abandoned:{" "}
-              {lastResult.agent_abandoned_count.toLocaleString()}
+              {jobStatus.agent_abandoned_count.toLocaleString()}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 font-medium text-sky-900">
               Supervisor Routine:{" "}
-              {lastResult.supervisor_good_count.toLocaleString()}
+              {jobStatus.supervisor_good_count.toLocaleString()}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-1 font-medium text-purple-900">
               Supervisor Incident:{" "}
-              {lastResult.supervisor_incident_count.toLocaleString()}
+              {jobStatus.supervisor_incident_count.toLocaleString()}
             </span>
           </div>
         </div>

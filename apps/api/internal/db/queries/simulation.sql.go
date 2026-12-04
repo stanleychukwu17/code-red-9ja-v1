@@ -173,6 +173,80 @@ func (q *Queries) ListSimulationAgentsByScope(ctx context.Context, arg ListSimul
 	return items, nil
 }
 
+const listSimulationAssetFoldersByPrefix = `-- name: ListSimulationAssetFoldersByPrefix :many
+SELECT id, r2_prefix
+FROM asset_folders
+WHERE r2_prefix LIKE $1::text
+ORDER BY r2_prefix ASC
+`
+
+type ListSimulationAssetFoldersByPrefixRow struct {
+	ID       int32  `json:"id"`
+	R2Prefix string `json:"r2_prefix"`
+}
+
+func (q *Queries) ListSimulationAssetFoldersByPrefix(ctx context.Context, prefix string) ([]ListSimulationAssetFoldersByPrefixRow, error) {
+	rows, err := q.db.Query(ctx, listSimulationAssetFoldersByPrefix, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSimulationAssetFoldersByPrefixRow
+	for rows.Next() {
+		var i ListSimulationAssetFoldersByPrefixRow
+		if err := rows.Scan(&i.ID, &i.R2Prefix); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSimulationMediaAssetsByFolderIDs = `-- name: ListSimulationMediaAssetsByFolderIDs :many
+SELECT id, folder_id, public_url, file_type, duration_seconds, file_size_bytes
+FROM media_assets
+WHERE folder_id = ANY($1::int[])
+`
+
+type ListSimulationMediaAssetsByFolderIDsRow struct {
+	ID              int32       `json:"id"`
+	FolderID        pgtype.Int4 `json:"folder_id"`
+	PublicUrl       string      `json:"public_url"`
+	FileType        string      `json:"file_type"`
+	DurationSeconds pgtype.Int4 `json:"duration_seconds"`
+	FileSizeBytes   int64       `json:"file_size_bytes"`
+}
+
+func (q *Queries) ListSimulationMediaAssetsByFolderIDs(ctx context.Context, folderIds []int32) ([]ListSimulationMediaAssetsByFolderIDsRow, error) {
+	rows, err := q.db.Query(ctx, listSimulationMediaAssetsByFolderIDs, folderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSimulationMediaAssetsByFolderIDsRow
+	for rows.Next() {
+		var i ListSimulationMediaAssetsByFolderIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FolderID,
+			&i.PublicUrl,
+			&i.FileType,
+			&i.DurationSeconds,
+			&i.FileSizeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSimulationSupervisorsByScope = `-- name: ListSimulationSupervisorsByScope :many
 SELECT
   'ward_election_supervisor'::varchar AS role_type,

@@ -161,3 +161,14 @@ WHERE ses.election_group_id = sqlc.arg('election_group_id')
       AND ssr.role_type = 'state_election_supervisor'
   )
 ORDER BY state_id, role_type, user_id;
+
+-- name: ListSimulationAssetFoldersByPrefix :many
+SELECT id, r2_prefix
+FROM asset_folders
+WHERE r2_prefix LIKE sqlc.arg('prefix')::text
+ORDER BY r2_prefix ASC;
+
+-- name: ListSimulationMediaAssetsByFolderIDs :many
+SELECT id, folder_id, public_url, file_type, duration_seconds, file_size_bytes
+FROM media_assets
+WHERE folder_id = ANY(sqlc.arg('folder_ids')::int[]);
