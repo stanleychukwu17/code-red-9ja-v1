@@ -126,23 +126,6 @@ type SimulationJobStatus struct {
 	CompletedAt             string `json:"completed_at,omitempty"`
 }
 
-type TestFolderIndexSample struct {
-	ScenarioSlug string `json:"scenario_slug"`
-	Matched      bool   `json:"matched"`
-	FolderID     int32  `json:"folder_id,omitempty"`
-	MediaType    string `json:"media_type,omitempty"`
-	URL          string `json:"url,omitempty"`
-}
-
-type TestFolderIndexResponse struct {
-	RootPrefix  string                       `json:"root_prefix"`
-	ZoneSlug    string                       `json:"zone_slug"`
-	FolderCount int                          `json:"folder_count"`
-	TotalAssets int                          `json:"total_assets"`
-	Folders     []ResolvedMediaFolderSummary `json:"folders"`
-	SamplePicks []TestFolderIndexSample      `json:"sample_picks"`
-}
-
 const (
 	ScriptKindAgentGood               = "agent_good"
 	ScriptKindAgentDisruptedAbandoned = "agent_disrupted_abandoned"

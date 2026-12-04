@@ -40,23 +40,28 @@ func NewService(pool *pgxpool.Pool, rdb *redis.Client) *Service {
 	}
 }
 
+// simulationLockKey builds the Redis key used to prevent concurrent simulation runs for a given election group and party.
 func simulationLockKey(egID int32, partyID int16) string {
 	return fmt.Sprintf("%s%d:party:%d", db.RedisSimulationRunLockPrefix, egID, partyID)
 }
 
+// simulationStatusKey builds the Redis key where the latest SimulationJobStatus JSON is stored.
 func simulationStatusKey(egID int32, partyID int16) string {
 	return fmt.Sprintf("%s%d:party:%d", db.RedisSimulationRunStatusPrefix, egID, partyID)
 }
 
+// isJobLocked reports whether a simulation run lock currently exists in Redis for the given scope.
 func (s *Service) isJobLocked(ctx context.Context, egID int32, partyID int16) bool {
 	n, err := s.rdb.Exists(ctx, simulationLockKey(egID, partyID)).Result()
 	return err == nil && n > 0
 }
 
+// releaseJobLock deletes the Redis simulation run lock for the given election group and party.
 func (s *Service) releaseJobLock(ctx context.Context, egID int32, partyID int16) {
 	_ = s.rdb.Del(ctx, simulationLockKey(egID, partyID)).Err()
 }
 
+// writeJobStatus updates UpdatedAt and persists the serialized SimulationJobStatus to Redis with a TTL.
 func (s *Service) writeJobStatus(ctx context.Context, st *SimulationJobStatus) {
 	st.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	raw, err := json.Marshal(st)
@@ -282,7 +287,7 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		return nil, errors.New("election_group_id and party_id are required")
 	}
 
-	store, err := LoadScriptStore()
+	scriptsStore, err := LoadScriptStore()
 	if err != nil {
 		return nil, fmt.Errorf("load simulation script store: %w", err)
 	}
@@ -306,52 +311,9 @@ func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*Si
 		AssignedSupervisors: int64(stats.AssignedSupervisors),
 		SimulatedUnits:      stats.SimulatedUnits,
 		ExistingUpdates:     stats.ExistingUpdates,
-		ScriptCounts:        store.CountByKind(),
+		ScriptCounts:        scriptsStore.CountByKind(),
 		TotalMediaAssets:    mediaIdx.TotalAssets(),
 		MediaFolders:        mediaIdx.Summaries(),
-	}, nil
-}
-
-// TestMediaFolderIndex loads the R2 folder index and samples media resolution across all 12 scenario slugs.
-func (s *Service) TestMediaFolderIndex(ctx context.Context, rootPrefix, zoneSlug string) (*TestFolderIndexResponse, error) {
-	if rootPrefix == "" {
-		rootPrefix = DefaultMediaRootPrefix
-	}
-	if zoneSlug == "" {
-		zoneSlug = "south-east"
-	}
-
-	idx, err := LoadFolderIndex(ctx, s.queries, rootPrefix)
-	if err != nil {
-		return nil, err
-	}
-
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	canonicalSlugs := []string{
-		"just_arrived", "not_started", "active", "suspended",
-		"disrupted", "concluded", "counting_sorting", "results_declared",
-		"collation_centre", "field_monitoring", "logistics", "security",
-	}
-
-	samples := make([]TestFolderIndexSample, 0, len(canonicalSlugs))
-	for _, slug := range canonicalSlugs {
-		item := TestFolderIndexSample{ScenarioSlug: slug}
-		if picked, ok := idx.PickMedia(rng, slug, zoneSlug); ok && picked != nil {
-			item.Matched = true
-			item.FolderID = picked.FolderID
-			item.MediaType = picked.MediaType
-			item.URL = picked.URL
-		}
-		samples = append(samples, item)
-	}
-
-	return &TestFolderIndexResponse{
-		RootPrefix:  rootPrefix,
-		ZoneSlug:    zoneSlug,
-		FolderCount: len(idx.Summaries()),
-		TotalAssets: idx.TotalAssets(),
-		Folders:     idx.Summaries(),
-		SamplePicks: samples,
 	}, nil
 }
 
@@ -412,7 +374,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 	s.writeJobStatus(ctx, jobStatus)
 
 	// Load pre-generated DayScript cohorts and R2 media index
-	store, err := LoadScriptStore()
+	scriptsStore, err := LoadScriptStore()
 	if err != nil {
 		return failJob(fmt.Errorf("load script store: %w", err))
 	}
@@ -464,7 +426,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 	agentUpdates, agentRuns, agentMilestones := buildAgentPlans(buildAgentPlansParams{
 		randomizer:        randomizer,
 		agents:            agents,
-		store:             store,
+		scriptsStore:      scriptsStore,
 		mediaIdx:          mediaIdx,
 		baseClock:         baseClock,
 		disruptionPercent: disruptionPercent,
@@ -475,7 +437,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 	allRuns = append(allRuns, agentRuns...)
 
 	supUpdates, supRuns, supMilestones := buildSupervisorPlans(
-		randomizer, sups, store, mediaIdx, baseClock, supervisorIncidentPercent, resp,
+		randomizer, sups, scriptsStore, mediaIdx, baseClock, supervisorIncidentPercent, resp,
 	)
 	allUpdates = append(allUpdates, supUpdates...)
 	allRuns = append(allRuns, supRuns...)
@@ -537,7 +499,7 @@ func todayDemoStartClock() time.Time {
 type buildAgentPlansParams struct {
 	randomizer        *rand.Rand
 	agents            []queries.ListSimulationAgentsByScopeRow
-	store             *ScriptStore
+	scriptsStore      *ScriptStore
 	mediaIdx          *FolderMediaIndex
 	baseClock         time.Time
 	disruptionPercent int
@@ -545,80 +507,83 @@ type buildAgentPlansParams struct {
 	resp              *RunFullDayDemoResponse
 }
 
-func buildAgentPlans(p buildAgentPlansParams) ([]preparedUpdate, []scriptRunRecord, []agentMilestoneRecord) {
-	updates := make([]preparedUpdate, 0, len(p.agents)*8)
-	runs := make([]scriptRunRecord, 0, len(p.agents))
-	milestones := make([]agentMilestoneRecord, 0, len(p.agents))
+// buildAgentPlans assigns story types and scripts to each polling agent and expands their timelines into updates, script runs, and milestones.
+func buildAgentPlans(params buildAgentPlansParams) ([]preparedUpdate, []scriptRunRecord, []agentMilestoneRecord) {
+	updates := make([]preparedUpdate, 0, len(params.agents)*8)
+	runs := make([]scriptRunRecord, 0, len(params.agents))
+	milestones := make([]agentMilestoneRecord, 0, len(params.agents))
 
 	// Pick and shuffle each agent's story type (good, rescued, or abandoned) to match the exact percentages
-	agentKinds := buildShuffledAgentKinds(p.randomizer, len(p.agents), p.disruptionPercent, p.rescuedPercent)
+	agentStories := buildShuffledAgentStoryTypes(params.randomizer, len(params.agents), params.disruptionPercent, params.rescuedPercent)
 
-	for i := range p.agents {
-		a := &p.agents[i]
-		kind := agentKinds[i]
+	// Assign a script to each polling agent, track its run and milestones, and expand its steps into updates
+	for i := range params.agents {
+		agent := &params.agents[i]
+		storyType := agentStories[i]
 
-		script, ok := p.store.PickKind(p.randomizer, kind)
-		if !ok || len(script.Steps) == 0 {
+		// Pick a random pre-written story script matching this agent's assigned storyType
+		agentStory, ok := params.scriptsStore.PickKind(params.randomizer, storyType)
+		if !ok || len(agentStory.Steps) == 0 {
 			continue
 		}
 
-		p.resp.AgentsSimulated++
-		switch kind {
+		// Increment simulated agent total and per-story-type breakdown counters for the job summary
+		params.resp.AgentsSimulated++
+		switch storyType {
 		case ScriptKindAgentGood:
-			p.resp.AgentGoodCount++
+			params.resp.AgentGoodCount++
 		case ScriptKindAgentDisruptedRescued:
-			p.resp.AgentRescuedCount++
+			params.resp.AgentRescuedCount++
 		case ScriptKindAgentDisruptedAbandoned:
-			p.resp.AgentAbandonedCount++
+			params.resp.AgentAbandonedCount++
 		}
 
-		assignID := a.AssignmentID
-		puID := a.PollingUnitID
-		lgaID := a.LgaID
-		wardID := a.WardID
-		senDistID := utils.PtrFromPgInt4(a.SenatorialDistrictID)
-		fedConstID := utils.PtrFromPgInt4(a.FederalConstituencyID)
-		stateConstID := utils.PtrFromPgInt4(a.StateConstituencyID)
-		zoneSlug := StateZoneSlug(a.StateID)
+		// Extract local geographic/constituency IDs and geopolitical zone slug for updates and media lookup
+		assignID := agent.AssignmentID
+		puID := agent.PollingUnitID
+		lgaID := agent.LgaID
+		wardID := agent.WardID
+		senDistID := utils.PtrFromPgInt4(agent.SenatorialDistrictID)
+		fedConstID := utils.PtrFromPgInt4(agent.FederalConstituencyID)
+		stateConstID := utils.PtrFromPgInt4(agent.StateConstituencyID)
+		zoneSlug := StateZoneSlug(agent.StateID)
 
+		// Record this agent's completed script assignment for simulation_script_runs tracking
 		runs = append(runs, scriptRunRecord{
-			ElectionGroupID: a.ElectionGroupID,
-			PartyID:         a.PartyID,
+			ElectionGroupID: agent.ElectionGroupID,
+			PartyID:         agent.PartyID,
 			RoleType:        "polling_agent",
 			AssignmentID:    &assignID,
-			UserID:          a.UserID,
-			StateID:         a.StateID,
+			UserID:          agent.UserID,
+			StateID:         agent.StateID,
 			PollingUnitID:   &puID,
-			ScriptID:        int32(script.ID),
-			ScriptKind:      script.Kind,
-			CurrentStep:     int32(len(script.Steps)),
-			TotalSteps:      int32(len(script.Steps)),
+			ScriptID:        int32(agentStory.ID),
+			StoryType:       agentStory.Kind,
+			CurrentStep:     int32(len(agentStory.Steps)),
+			TotalSteps:      int32(len(agentStory.Steps)),
 		})
 
-		ms := agentMilestoneRecord{AssignmentID: a.AssignmentID}
+		// Track this agent's assignment milestone timestamps, open-issue state, and previous step time for strict ordering
+		milestone := agentMilestoneRecord{AssignmentID: agent.AssignmentID}
 		hasOpenIssue := false
-		var prevTS time.Time
+		var prevTimestamp time.Time
 
-		for _, st := range script.Steps {
-			ts := stepTimestamp(p.randomizer, p.baseClock, st.OffsetMin, prevTS)
-			prevTS = ts
+		// Expand each script step into a chronological update with media, issue transitions, GPS, and milestones
+		for _, storyStep := range agentStory.Steps {
+			stepTime := stepTimestamp(params.randomizer, params.baseClock, storyStep.OffsetMin, prevTimestamp)
+			prevTimestamp = stepTime
 
-			var mediaAsset *DemoMediaAsset
-			if st.HasMedia {
-				if picked, ok := p.mediaIdx.PickMedia(p.randomizer, st.StatusSlug, zoneSlug); ok {
-					mediaAsset = picked
-				}
-			}
+			mediaAssets := pickStepMedia(params.randomizer, params.mediaIdx, storyStep.HasMedia, storyStep.StatusSlug, zoneSlug)
 
 			var optID *int16
-			if st.StatusOptionID != nil {
-				v := *st.StatusOptionID
+			if storyStep.StatusOptionID != nil {
+				v := *storyStep.StatusOptionID
 				optID = &v
 			}
 			var issueCatID, issueOptID *int16
-			if st.IssueCategoryID != nil && st.IssueOptionID != nil {
-				c := *st.IssueCategoryID
-				o := *st.IssueOptionID
+			if storyStep.IssueCategoryID != nil && storyStep.IssueOptionID != nil {
+				c := *storyStep.IssueCategoryID
+				o := *storyStep.IssueOptionID
 				issueCatID = &c
 				issueOptID = &o
 				hasOpenIssue = true
@@ -626,80 +591,80 @@ func buildAgentPlans(p buildAgentPlansParams) ([]preparedUpdate, []scriptRunReco
 
 			resolveNow := false
 			resolutionNote := ""
-			if hasOpenIssue && (st.StatusCategoryID == 4 && kind == ScriptKindAgentDisruptedRescued || st.StatusCategoryID == 6) {
+			if hasOpenIssue && (storyStep.StatusCategoryID == 4 && storyType == ScriptKindAgentDisruptedRescued || storyStep.StatusCategoryID == 6) {
 				resolveNow = true
 				hasOpenIssue = false
-				if kind == ScriptKindAgentDisruptedRescued {
+				if storyType == ScriptKindAgentDisruptedRescued {
 					resolutionNote = "Unit stabilized after Ward Supervisor and task force intervention"
 				} else {
 					resolutionNote = "Issue resolved before conclusion of polling"
 				}
 			}
 
-			title := truncateUTF8(RenderScriptText(st.Title, a.PuCode, a.PuName, a.WardName, a.LgaName, a.StateName, "", "", ""), 255)
-			msg := RenderScriptText(st.Message, a.PuCode, a.PuName, a.WardName, a.LgaName, a.StateName, "", "", "")
+			title := truncateUTF8(RenderScriptText(storyStep.Title, agent.PuCode, agent.PuName, agent.WardName, agent.LgaName, agent.StateName, "", "", ""), 255)
+			msg := RenderScriptText(storyStep.Message, agent.PuCode, agent.PuName, agent.WardName, agent.LgaName, agent.StateName, "", "", "")
 
-			lat := jitterCoord(p.randomizer, a.Latitude)
-			lng := jitterCoord(p.randomizer, a.Longitude)
+			lat := jitterCoord(params.randomizer, agent.Latitude)
+			lng := jitterCoord(params.randomizer, agent.Longitude)
 			var acc *float64
 			if lat != nil && lng != nil {
-				v := 8.0 + p.randomizer.Float64()*14.0
+				v := 8.0 + params.randomizer.Float64()*14.0
 				acc = &v
 			}
 
-			tsCopy := ts
-			switch st.StatusCategoryID {
+			stepTimeCopy := stepTime
+			switch storyStep.StatusCategoryID {
 			case 1:
-				if ms.ArrivedAt == nil {
-					ms.ArrivedAt = &tsCopy
+				if milestone.ArrivedAt == nil {
+					milestone.ArrivedAt = &stepTimeCopy
 				}
 			case 3:
-				if ms.ElectionStartedAt == nil {
-					ms.ElectionStartedAt = &tsCopy
+				if milestone.ElectionStartedAt == nil {
+					milestone.ElectionStartedAt = &stepTimeCopy
 				}
 			case 6:
-				if ms.ElectionEndedAt == nil {
-					ms.ElectionEndedAt = &tsCopy
+				if milestone.ElectionEndedAt == nil {
+					milestone.ElectionEndedAt = &stepTimeCopy
 				}
 			case 8:
-				if ms.CompletedAt == nil {
-					ms.CompletedAt = &tsCopy
+				if milestone.CompletedAt == nil {
+					milestone.CompletedAt = &stepTimeCopy
 				}
 			}
-			ms.LastUpdateAt = &tsCopy
+			milestone.LastUpdateAt = &stepTimeCopy
 
 			updates = append(updates, preparedUpdate{
 				AssignmentID:                &assignID,
-				ElectionGroupID:             a.ElectionGroupID,
-				PartyID:                     a.PartyID,
+				ElectionGroupID:             agent.ElectionGroupID,
+				PartyID:                     agent.PartyID,
 				RoleType:                    "polling_agent",
-				UserID:                      a.UserID,
-				StateID:                     a.StateID,
+				UserID:                      agent.UserID,
+				StateID:                     agent.StateID,
 				LgaID:                       &lgaID,
 				WardID:                      &wardID,
 				SenatorialDistrictID:        senDistID,
 				FederalConstituencyID:       fedConstID,
 				StateAssemblyConstituencyID: stateConstID,
 				PollingUnitID:               &puID,
-				StatusCategoryID:            st.StatusCategoryID,
+				StatusCategoryID:            storyStep.StatusCategoryID,
 				StatusOptionID:              optID,
 				HasIssues:                   issueOptID != nil,
-				IsEmergency:                 st.IsEmergency,
+				IsEmergency:                 storyStep.IsEmergency,
 				IssueCategoryID:             issueCatID,
 				IssueOptionID:               issueOptID,
 				ResolvePriorIssues:          resolveNow,
 				ResolutionNote:              resolutionNote,
 				Title:                       title,
 				Message:                     msg,
-				Media:                       mediaAsset,
+				Media:                       mediaAssets,
 				Latitude:                    lat,
 				Longitude:                   lng,
 				AccuracyMeters:              acc,
-				CreatedAt:                   ts,
+				CreatedAt:                   stepTime,
 			})
 		}
 
-		milestones = append(milestones, ms)
+		milestones = append(milestones, milestone)
 	}
 
 	return updates, runs, milestones
@@ -708,7 +673,7 @@ func buildAgentPlans(p buildAgentPlansParams) ([]preparedUpdate, []scriptRunReco
 func buildSupervisorPlans(
 	rng *rand.Rand,
 	sups []queries.ListSimulationSupervisorsByScopeRow,
-	store *ScriptStore,
+	scriptsStore *ScriptStore,
 	mediaIdx *FolderMediaIndex,
 	baseClock time.Time,
 	supIncidentPct int,
@@ -718,13 +683,13 @@ func buildSupervisorPlans(
 	runs := make([]scriptRunRecord, 0, len(sups))
 	milestones := make([]supervisorMilestoneRecord, 0, len(sups))
 
-	supKinds := buildShuffledSupervisorKinds(rng, len(sups), supIncidentPct)
+	supStoryTypes := buildShuffledSupervisoryStoryTypes(rng, len(sups), supIncidentPct)
 
 	for i := range sups {
 		sup := &sups[i]
-		kind := supKinds[i]
+		kind := supStoryTypes[i]
 
-		script, ok := store.PickKind(rng, kind)
+		script, ok := scriptsStore.PickKind(rng, kind)
 		if !ok || len(script.Steps) == 0 {
 			continue
 		}
@@ -743,6 +708,7 @@ func buildSupervisorPlans(
 		stateConstID := utils.PtrFromPgInt4(sup.StateConstituencyID)
 		zoneSlug := StateZoneSlug(sup.StateID)
 
+		// Record this supervisor's completed script assignment for simulation_script_runs tracking
 		runs = append(runs, scriptRunRecord{
 			ElectionGroupID: sup.ElectionGroupID,
 			PartyID:         sup.PartyID,
@@ -752,7 +718,7 @@ func buildSupervisorPlans(
 			StateID:         sup.StateID,
 			PollingUnitID:   nil,
 			ScriptID:        int32(script.ID),
-			ScriptKind:      script.Kind,
+			StoryType:       script.Kind,
 			CurrentStep:     int32(len(script.Steps)),
 			TotalSteps:      int32(len(script.Steps)),
 		})
@@ -769,12 +735,7 @@ func buildSupervisorPlans(
 			ts := stepTimestamp(rng, baseClock, st.OffsetMin, prevTS)
 			prevTS = ts
 
-			var mediaAsset *DemoMediaAsset
-			if st.HasMedia {
-				if picked, ok := mediaIdx.PickMedia(rng, st.StatusSlug, zoneSlug); ok {
-					mediaAsset = picked
-				}
-			}
+			mediaAssets := pickStepMedia(rng, mediaIdx, st.HasMedia, st.StatusSlug, zoneSlug)
 
 			var optID *int16
 			if st.StatusOptionID != nil {
@@ -838,7 +799,7 @@ func buildSupervisorPlans(
 				ResolutionNote:              resolutionNote,
 				Title:                       title,
 				Message:                     msg,
-				Media:                       mediaAsset,
+				Media:                       mediaAssets,
 				CreatedAt:                   ts,
 			})
 		}
@@ -849,9 +810,35 @@ func buildSupervisorPlans(
 	return updates, runs, milestones
 }
 
+// pickStepMedia selects 1 (60%), 2 (25%), 3 (10%), or 4 (5%) distinct media attachments at runtime
+// so multi-image carousel cards appear naturally in the Control Center feed.
+func pickStepMedia(randomizer *rand.Rand, mediaIdx *FolderMediaIndex, hasMedia bool, statusSlug, zoneSlug string) []DemoMediaAsset {
+	if !hasMedia {
+		return nil
+	}
+
+	roll := randomizer.Intn(100)
+	desired := 1
+	switch {
+	case roll >= 95:
+		desired = 4
+	case roll >= 85:
+		desired = 3
+	case roll >= 60:
+		desired = 2
+	}
+
+	return mediaIdx.PickMediaBatch(randomizer, statusSlug, zoneSlug, desired)
+}
+
+// stepTimestamp computes a step's timestamp from baseClock + offsetMin with 0-44s random jitter,
+// clamping forward by 1s if needed so steps remain strictly chronological after prev.
 func stepTimestamp(rng *rand.Rand, baseClock time.Time, offsetMin int, prev time.Time) time.Time {
+	// Add 0-44 seconds of random jitter so concurrent agents don't post on the exact same second
 	jitter := time.Duration(rng.Intn(45)) * time.Second
 	ts := baseClock.Add(time.Duration(offsetMin)*time.Minute + jitter).Truncate(time.Second)
+
+	// Guarantee strict monotonic ordering even if jitter pushes a step onto/before the previous step
 	if !prev.IsZero() && !ts.After(prev) {
 		ts = prev.Add(time.Second)
 	}
@@ -884,7 +871,7 @@ func allocatePercentCount(total, pct int) int {
 
 // Pick the exact script type for every agent (rescued, abandoned, or smooth),
 // then shuffle them like a deck of cards so disruptions land in random places.
-func buildShuffledAgentKinds(rng *rand.Rand, total, disruptionPct, rescuedPct int) []string {
+func buildShuffledAgentStoryTypes(rng *rand.Rand, total, disruptionPct, rescuedPct int) []string {
 	// Example with 100 agents, 15% disrupted, 50% rescued:
 	// 15 disrupted total -> 8 rescued, 7 abandoned, and 85 smooth/good
 	disruptedCount := allocatePercentCount(total, disruptionPct)
@@ -892,48 +879,48 @@ func buildShuffledAgentKinds(rng *rand.Rand, total, disruptionPct, rescuedPct in
 	abandonedCount := disruptedCount - rescuedCount
 
 	// Fill one slot per agent in order: rescued first, then abandoned, then smooth
-	kinds := make([]string, total)
+	storyTypes := make([]string, total)
 	idx := 0
 	for i := 0; i < rescuedCount; i++ {
-		kinds[idx] = ScriptKindAgentDisruptedRescued
+		storyTypes[idx] = ScriptKindAgentDisruptedRescued
 		idx++
 	}
 	for i := 0; i < abandonedCount; i++ {
-		kinds[idx] = ScriptKindAgentDisruptedAbandoned
+		storyTypes[idx] = ScriptKindAgentDisruptedAbandoned
 		idx++
 	}
 	for idx < total {
-		kinds[idx] = ScriptKindAgentGood
+		storyTypes[idx] = ScriptKindAgentGood
 		idx++
 	}
 
 	// Mix the slots randomly so bad days don't all cluster in the first state
-	rng.Shuffle(len(kinds), func(i, j int) {
-		kinds[i], kinds[j] = kinds[j], kinds[i]
+	rng.Shuffle(len(storyTypes), func(i, j int) {
+		storyTypes[i], storyTypes[j] = storyTypes[j], storyTypes[i]
 	})
-	return kinds
+	return storyTypes
 }
 
 // Pick the exact script type for every supervisor (incident vs routine),
 // then shuffle them randomly across all states, LGAs, and wards.
-func buildShuffledSupervisorKinds(rng *rand.Rand, total, incidentPct int) []string {
+func buildShuffledSupervisoryStoryTypes(rng *rand.Rand, total, incidentPct int) []string {
 	incidentCount := allocatePercentCount(total, incidentPct)
-	kinds := make([]string, total)
+	storyTypes := make([]string, total)
 
 	// Fill the list with the incident slots first, then normal slots for the rest
 	for i := 0; i < total; i++ {
 		if i < incidentCount {
-			kinds[i] = ScriptKindSupervisorIncident
+			storyTypes[i] = ScriptKindSupervisorIncident
 		} else {
-			kinds[i] = ScriptKindSupervisorGood
+			storyTypes[i] = ScriptKindSupervisorGood
 		}
 	}
 
 	// Mix the slots randomly so incidents aren't grouped in one tier or state
-	rng.Shuffle(len(kinds), func(i, j int) {
-		kinds[i], kinds[j] = kinds[j], kinds[i]
+	rng.Shuffle(len(storyTypes), func(i, j int) {
+		storyTypes[i], storyTypes[j] = storyTypes[j], storyTypes[i]
 	})
-	return kinds
+	return storyTypes
 }
 
 func jitterCoord(rng *rand.Rand, v pgtype.Float8) *float64 {

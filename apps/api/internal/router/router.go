@@ -317,7 +317,6 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mainRouter.Post("/api/v1/seed/campaign-groups/sync", seedHandler.SyncCampaignGroups)               // Sync campaign groups endpoint
 	mainRouter.Post("/api/v1/seed/party-agent-applications", seedHandler.SeedPartyAgentApplications)   // Seed party agent applications endpoint
 	mainRouter.Post("/api/v1/seed/flush-redis", seedHandler.FlushRedis)                                // Flush Redis cache endpoint
-	mainRouter.Get("/api/v1/simulation/media-index/test", simulationHandler.TestMediaFolderIndex)    // Public folder index resolver test endpoint
 
 	// Banks
 	mainRouter.Get("/api/v1/banks", usersHandler.GetBanks)

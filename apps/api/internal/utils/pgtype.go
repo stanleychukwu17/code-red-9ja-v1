@@ -202,14 +202,6 @@ func PgInt4FromPositive[T ~int | ~int16 | ~int32 | ~int64](id T) pgtype.Int4 {
 	return pgtype.Int4{}
 }
 
-// PtrFromPositive returns a pointer to id if > 0, otherwise nil.
-func PtrFromPositive[T ~int | ~int16 | ~int32 | ~int64](id T) *T {
-	if id > 0 {
-		return &id
-	}
-	return nil
-}
-
 // PgInt8FromPositive converts an integer to a valid pgtype.Int8 if > 0, otherwise null.
 func PgInt8FromPositive[T ~int | ~int16 | ~int32 | ~int64](id T) pgtype.Int8 {
 	if id > 0 {

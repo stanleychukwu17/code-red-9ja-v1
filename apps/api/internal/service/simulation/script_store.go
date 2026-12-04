@@ -16,8 +16,8 @@ var scriptDataFS embed.FS
 
 // ScriptStore holds the in-memory index of pre-generated simulation scripts.
 type ScriptStore struct {
-	byID   map[int]*DayScript
-	byKind map[string][]*DayScript
+	byID        map[int]*DayScript
+	byStoryType map[string][]*DayScript
 }
 
 var (
@@ -36,8 +36,8 @@ func LoadScriptStore() (*ScriptStore, error) {
 		}
 
 		store := &ScriptStore{
-			byID:   make(map[int]*DayScript, 30000),
-			byKind: make(map[string][]*DayScript, 5),
+			byID:        make(map[int]*DayScript, 30000),
+			byStoryType: make(map[string][]*DayScript, 5),
 		}
 
 		for _, entry := range entries {
@@ -55,7 +55,7 @@ func LoadScriptStore() (*ScriptStore, error) {
 			for i := range scripts {
 				script := &scripts[i]
 				store.byID[script.ID] = script
-				store.byKind[script.Kind] = append(store.byKind[script.Kind], script)
+				store.byStoryType[script.Kind] = append(store.byStoryType[script.Kind], script)
 			}
 		}
 
@@ -87,33 +87,32 @@ func readGzippedScripts(filePath string) ([]DayScript, error) {
 
 // Get returns the script with the given numeric ID.
 func (s *ScriptStore) Get(id int) (*DayScript, bool) {
-	if s == nil {
-		return nil, false
-	}
 	script, ok := s.byID[id]
 	return script, ok
 }
 
-// PickKind selects a random script of the given kind using rng.
-func (s *ScriptStore) PickKind(rng *rand.Rand, kind string) (*DayScript, bool) {
-	if s == nil || rng == nil {
-		return nil, false
-	}
-	list := s.byKind[kind]
+// PickKind selects a random script of the given story type using rng.
+// Example return value:
+//
+//	&DayScript{
+//		ID:     42,
+//		ForWho: "agent",
+//		Kind:   "agent_good",
+//		Steps:  []ScriptStep{{StepNum: 1, OffsetMin: 12, StatusSlug: "just_arrived", ...}, ...},
+//	}, true
+func (s *ScriptStore) PickKind(rng *rand.Rand, storyType string) (*DayScript, bool) {
+	list := s.byStoryType[storyType]
 	if len(list) == 0 {
 		return nil, false
 	}
 	return list[rng.Intn(len(list))], true
 }
 
-// CountByKind returns a snapshot of loaded script counts grouped by kind.
+// CountByKind returns a snapshot of loaded script counts grouped by story type.
 func (s *ScriptStore) CountByKind() map[string]int {
-	counts := make(map[string]int, len(s.byKind))
-	if s == nil {
-		return counts
-	}
-	for kind, list := range s.byKind {
-		counts[kind] = len(list)
+	counts := make(map[string]int, len(s.byStoryType))
+	for storyType, list := range s.byStoryType {
+		counts[storyType] = len(list)
 	}
 	return counts
 }

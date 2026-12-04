@@ -26,23 +26,6 @@ func NewHandler(service *simulationservice.Service, distributor worker.TaskDistr
 	}
 }
 
-// TestMediaFolderIndex is a public test endpoint to inspect resolved R2 folders and sample media picks.
-func (h *Handler) TestMediaFolderIndex(w http.ResponseWriter, r *http.Request) {
-	root := r.URL.Query().Get("root")
-	zone := r.URL.Query().Get("zone")
-
-	res, err := h.service.TestMediaFolderIndex(r.Context(), root, zone)
-	if err != nil {
-		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	h.utils.RespondJSON(w, http.StatusOK, map[string]interface{}{
-		"success": true,
-		"data":    res,
-	})
-}
-
 // GetStats returns assigned unit counts, active simulation script runs, and resolved media asset counts.
 func (h *Handler) GetStats(w http.ResponseWriter, r *http.Request) {
 	// Parse and validate simulation scope parameters

@@ -35,7 +35,7 @@ type preparedUpdate struct {
 	ResolutionNote              string
 	Title                       string
 	Message                     string
-	Media                       *DemoMediaAsset
+	Media                       []DemoMediaAsset
 	Latitude                    *float64
 	Longitude                   *float64
 	AccuracyMeters              *float64
@@ -51,7 +51,7 @@ type scriptRunRecord struct {
 	StateID         int16
 	PollingUnitID   *int32
 	ScriptID        int32
-	ScriptKind      string
+	StoryType       string
 	CurrentStep     int32
 	TotalSteps      int32
 }
@@ -231,7 +231,7 @@ func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, 
 		isEmergencyArr[i] = u.IsEmergency
 		titles[i] = u.Title
 		messages[i] = u.Message
-		hasMediaArr[i] = u.Media != nil
+		hasMediaArr[i] = len(u.Media) > 0
 		latitudes[i] = u.Latitude
 		longitudes[i] = u.Longitude
 		accuracies[i] = u.AccuracyMeters
@@ -317,13 +317,13 @@ func persistUpdateChunk(ctx context.Context, tx pgx.Tx, chunk []preparedUpdate, 
 			continue
 		}
 
-		if u.Media != nil {
+		for _, m := range u.Media {
 			mediaRows = append(mediaRows, []interface{}{
 				updateID,
-				u.Media.MediaType,
-				u.Media.URL,
-				u.Media.DurationSeconds,
-				u.Media.FileSizeBytes,
+				m.MediaType,
+				m.URL,
+				m.DurationSeconds,
+				m.FileSizeBytes,
 				u.CreatedAt,
 			})
 		}
@@ -541,7 +541,7 @@ func upsertScriptRuns(ctx context.Context, pool *pgxpool.Pool, runs []scriptRunR
 			stateIDs[i] = r.StateID
 			puIDs[i] = r.PollingUnitID
 			scriptIDs[i] = r.ScriptID
-			scriptKinds[i] = r.ScriptKind
+			scriptKinds[i] = r.StoryType
 			currSteps[i] = r.CurrentStep
 			totalSteps[i] = r.TotalSteps
 		}

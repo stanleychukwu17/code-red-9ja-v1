@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"sort"
 	"strings"
 
 	"free9ja/api/internal/db/queries"
@@ -234,81 +233,99 @@ func LoadFolderIndex(ctx context.Context, q queries.Querier, rootPrefix string) 
 		folderIndex.assetsByFolderID[folder.id] = assets
 		folderIndex.totalAssets += count
 
+		// Index this folder ID under (scenarioSlug, zoneSlug, mediaType) for random lookup during playback.
+		// Example outcome in folderIndex.folderMap:
+		//   folderMap["just_arrived"]["south-west"]["image"] = []int32{104}
 		folderIndex.registerFolder(folder.scenarioSlug, folder.zoneSlug, folder.mediaType, folder.id)
 	}
 
 	return folderIndex, nil
 }
 
-func (idx *FolderMediaIndex) registerFolder(scenarioSlug, zoneSlug, mediaType string, folderID int32) {
-	if idx.folderMap[scenarioSlug] == nil {
-		idx.folderMap[scenarioSlug] = make(map[string]map[string][]int32)
-	}
-	if idx.folderMap[scenarioSlug][zoneSlug] == nil {
-		idx.folderMap[scenarioSlug][zoneSlug] = make(map[string][]int32)
-	}
-	idx.folderMap[scenarioSlug][zoneSlug][mediaType] = append(idx.folderMap[scenarioSlug][zoneSlug][mediaType], folderID)
-}
-
-func (idx *FolderMediaIndex) Summaries() []ResolvedMediaFolderSummary {
-	return idx.summaries
-}
-
-func (idx *FolderMediaIndex) TotalAssets() int {
-	return idx.totalAssets
-}
-
-// PickMedia selects one random non-empty folder ID across (images, videos, audios)
-// for the given (statusSlug, zoneSlug) and returns a random asset from that folder.
-// Falls back to ("general") and then any other zone under the same statusSlug.
-func (idx *FolderMediaIndex) PickMedia(rng *rand.Rand, statusSlug string, zoneSlug string) (*DemoMediaAsset, bool) {
-	if idx == nil {
-		return nil, false
+// registerFolder appends folderID to the nested (scenarioSlug -> zoneSlug -> mediaType) lookup map, initializing inner maps as needed.
+func (folderIndex *FolderMediaIndex) registerFolder(scenarioSlug, zoneSlug, mediaType string, folderID int32) {
+	// Ensure the scenario-level map exists before indexing by zone
+	if folderIndex.folderMap[scenarioSlug] == nil {
+		folderIndex.folderMap[scenarioSlug] = make(map[string]map[string][]int32)
 	}
 
-	zones, ok := idx.folderMap[statusSlug]
+	// Ensure the zone-level map exists before appending by mediaType
+	if folderIndex.folderMap[scenarioSlug][zoneSlug] == nil {
+		folderIndex.folderMap[scenarioSlug][zoneSlug] = make(map[string][]int32)
+	}
+
+	// Append the folder ID to the slice for this (scenario, zone, mediaType)
+	folderIndex.folderMap[scenarioSlug][zoneSlug][mediaType] = append(folderIndex.folderMap[scenarioSlug][zoneSlug][mediaType], folderID)
+}
+
+// Summaries returns the resolved media folder metadata and asset counts for UI preview.
+func (folderIndex *FolderMediaIndex) Summaries() []ResolvedMediaFolderSummary {
+	return folderIndex.summaries
+}
+
+// TotalAssets returns the total count of supported media assets indexed across all folders.
+func (folderIndex *FolderMediaIndex) TotalAssets() int {
+	return folderIndex.totalAssets
+}
+
+// PickMediaBatch returns up to count distinct random assets across non-empty folders
+// for the given (statusSlug, zoneSlug).
+func (folderIndex *FolderMediaIndex) PickMediaBatch(randomizer *rand.Rand, statusSlug string, zoneSlug string, count int) []DemoMediaAsset {
+	if count <= 0 {
+		return nil
+	}
+
+	// Look up all geopolitical zone folders indexed under this status scenario.
+	// Example `zones` value:
+	//   map[string]map[string][]int32{
+	//     "south-west": {"image": {104}, "video": {105}},
+	//     "north-west": {"image": {112}, "video": {113}},
+	//   }
+	zones, ok := folderIndex.folderMap[statusSlug]
 	if !ok || len(zones) == 0 {
-		return nil, false
+		return nil
 	}
 
-	// 1. Exact zone match
-	if candidateIDs := idx.collectNonEmptyFolders(zones[zoneSlug]); len(candidateIDs) > 0 {
-		return idx.pickFromFolderIDs(rng, candidateIDs)
+	// Collect only non-empty folder IDs belonging to this exact zoneSlug (no cross-zone fallback)
+	candidateIDs := folderIndex.collectNonEmptyFolders(zones[zoneSlug])
+	if len(candidateIDs) == 0 {
+		return nil
 	}
 
-	// 2. General zone fallback under same scenario
-	if candidateIDs := idx.collectNonEmptyFolders(zones["general"]); len(candidateIDs) > 0 {
-		return idx.pickFromFolderIDs(rng, candidateIDs)
-	}
-
-	// 3. Deterministic cross-zone fallback under same scenario
-	otherZones := make([]string, 0, len(zones))
-	for z := range zones {
-		if z != zoneSlug && z != "general" {
-			otherZones = append(otherZones, z)
+	if count == 1 {
+		if single, ok := folderIndex.pickFromFolderIDs(randomizer, candidateIDs); ok {
+			return []DemoMediaAsset{*single}
 		}
-	}
-	sort.Strings(otherZones)
-
-	var allCandidateIDs []int32
-	for _, z := range otherZones {
-		allCandidateIDs = append(allCandidateIDs, idx.collectNonEmptyFolders(zones[z])...)
-	}
-	if len(allCandidateIDs) > 0 {
-		return idx.pickFromFolderIDs(rng, allCandidateIDs)
+		return nil
 	}
 
-	return nil, false
+	picked := make([]DemoMediaAsset, 0, count)
+	seen := make(map[int32]struct{}, count)
+	maxAttempts := count * 6
+	for attempt := 0; attempt < maxAttempts && len(picked) < count; attempt++ {
+		item, ok := folderIndex.pickFromFolderIDs(randomizer, candidateIDs)
+		if !ok {
+			break
+		}
+		if _, exists := seen[item.ID]; exists {
+			continue
+		}
+		seen[item.ID] = struct{}{}
+		picked = append(picked, *item)
+	}
+	return picked
 }
 
-func (idx *FolderMediaIndex) collectNonEmptyFolders(byMediaType map[string][]int32) []int32 {
+// collectNonEmptyFolders gathers all folder IDs across supported media types ("image", "video", "audio")
+// that contain at least one indexed asset.
+func (folderIndex *FolderMediaIndex) collectNonEmptyFolders(byMediaType map[string][]int32) []int32 {
 	if len(byMediaType) == 0 {
 		return nil
 	}
 	var ids []int32
 	for _, mt := range []string{"image", "video", "audio"} {
 		for _, fid := range byMediaType[mt] {
-			if len(idx.assetsByFolderID[fid]) > 0 {
+			if len(folderIndex.assetsByFolderID[fid]) > 0 {
 				ids = append(ids, fid)
 			}
 		}
@@ -316,15 +333,19 @@ func (idx *FolderMediaIndex) collectNonEmptyFolders(byMediaType map[string][]int
 	return ids
 }
 
-func (idx *FolderMediaIndex) pickFromFolderIDs(rng *rand.Rand, folderIDs []int32) (*DemoMediaAsset, bool) {
+// pickFromFolderIDs uniformly chooses a folder from folderIDs and then returns a random asset inside that folder.
+func (folderIndex *FolderMediaIndex) pickFromFolderIDs(randomizer *rand.Rand, folderIDs []int32) (*DemoMediaAsset, bool) {
 	if len(folderIDs) == 0 {
 		return nil, false
 	}
-	chosenFolderID := folderIDs[rng.Intn(len(folderIDs))]
-	assets := idx.assetsByFolderID[chosenFolderID]
+
+	// Pick a random candidate folder, then select a random asset from it
+	chosenFolderID := folderIDs[randomizer.Intn(len(folderIDs))]
+	assets := folderIndex.assetsByFolderID[chosenFolderID]
 	if len(assets) == 0 {
 		return nil, false
 	}
-	chosen := assets[rng.Intn(len(assets))]
+
+	chosen := assets[randomizer.Intn(len(assets))]
 	return &chosen, true
 }
