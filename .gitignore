@@ -58,3 +58,4 @@ terraform.tfvars.json
 
 # Custom
 todos*.txt
+election-demo/

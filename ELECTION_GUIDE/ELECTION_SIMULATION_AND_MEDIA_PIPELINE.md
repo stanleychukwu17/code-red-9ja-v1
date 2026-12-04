@@ -1,212 +1,158 @@
-# National Election Digital Twin & Simulation Architecture (v2)
+# National Election Digital Twin & Simulation Architecture (v3)
 
-This blueprint defines the upgraded simulation engine, unified Polling Agent + Supervisor script matrix, Cloudflare R2 / `media_assets` tag taxonomy, AI prompt catalog, and static pre-extracted 2023 INEC Form EC8A / EC8B / EC8C / EC8D data pipeline for **Free9ja**.
+This blueprint documents the live-built **Free9ja** Election Simulation Engine, pre-generated 30k full-day storyline scripts, Asynq/Redis async runner, flattened `election-demo/` folder-ID media resolution, geopolitical prompt catalogs, and Phase 2 result-upload (`EC8A` / `EC8B` / `EC8C` / `EC8D`) roadmap.
+
+> **Companion Prompt Catalogs:**
+> - [IMAGE_PROMPTS_BY_ZONE.md](./IMAGE_PROMPTS_BY_ZONE.md) — 72 zone-specific smartphone photo prompts (`12` numbered scenario folders × `6` geopolitical zones)
+> - [VIDEO_PROMPTS_BY_ZONE.md](./VIDEO_PROMPTS_BY_ZONE.md) — 72 zone-specific vertical `9:16` handheld phone video prompts (`12` numbered scenario folders × `6` geopolitical zones)
 
 ---
 
-## 1. System Vision & Mental Model (v2)
+## 1. System Vision & Mental Model (v3)
 
 ```mermaid
 flowchart TD
-    subgraph S1["1. Offline Asset Prep (One-Time)"]
-        SYNTH["~4,000 Synthetic Media Assets\n(Images, 9:16 Videos, Voice Notes)"]
-        SCRAPED["Scraped 2023 INEC EC8As\n(Pre-Extracted Once Offline)"]
-        COLL_SHEETS["Programmatic EC8B / EC8C / EC8D\nCollation Sheet Renders"]
-        R2_DB["Cloudflare R2 + Postgres\n(asset_folders & media_assets GIN tags)"]
+    subgraph S1["1. Synthetic Media & Asset Sync (Cloudflare R2 + Postgres)"]
+        MEDIA["Generated Images & Videos\n(election-demo/1..12/{zone}-images & -videos)"]
+        EC8A_POOL["Scraped 2023 INEC EC8As\n(Phase 2: Pre-Extracted Offline Once)"]
+        R2_SYNC["R2 Sync -> asset_folders & media_assets\n(Resolved by folder_id, Strict Zone Match)"]
     end
 
-    subgraph S2["2. Scenario & Script Engine"]
-        ROLES["Unified Role Timelines\n(Polling Agents + Ward/LGA/State Supervisors)"]
-        CADENCE["18-Slot Schedule (08:00-17:00)\n+ Counting & Collation (17:00-20:00)"]
-        ANOMALY["10% Scripted Rigging & Disruption\n(Mismatches, Ghost Results, Over-Voting)"]
+    subgraph S2["2. Embedded 30k Storyline Engine (Go API)"]
+        GEN["CLI Generator (scripts/simulation/generator)\n30k Full-Day Chronological Scripts"]
+        EMBED["Embedded data/*.json.gz Pools\n(agent_good, disrupted_rescued/abandoned, supervisor)"]
+        RESOLVER["asset_resolver.go\n(Exact Zone Lookup, Multi-Asset Dedup)"]
     end
 
-    subgraph S3["3. Lean Digital Twin Engine (Direct DB / Zero Live External Calls)"]
-        UPDATES["Updates Writer\n(polling_unit_updates, media, issues)"]
-        RESULTS["Dual Result Writer\n(polling_unit_results + inec_polling_unit_results)"]
-        COLL_WRITE["Collation Writer\n(collation_results: EC8B, EC8C, EC8D)"]
+    subgraph S3["3. Async Playback Runner (Asynq + Redis + Postgres)"]
+        UI["apps/admin Simulation Console\n(TargetScope, DemoRunner, ResetUpdates)"]
+        WORKER["Asynq TaskProcessSimulationFullDay\n(No Retries, Redis Lock & Progress Polling)"]
+        PERSIST["playback_persister.go (Batch 2000)\n(updates, media, issues_main/each, script_runs)"]
     end
 
-    subgraph S4["4. Live Free9ja War Room"]
-        FEED["Situation Room Feed & Emergency Alerts"]
-        MAP["National Heatmap & Geo Turnout"]
-        MISMATCH["INEC Mismatch & Control Center Dispute Queue"]
-        RECON["Bottom-Up EC8A vs EC8B/EC8C/EC8D Reconciliation"]
+    subgraph S4["4. Live Free9ja War Room & Phase 2 Results"]
+        FEED["Situation Room Live Field Updates & Issues"]
+        MAP["National / State Heatmap & Health Check"]
+        RESULTS["Phase 2: Dual EC8A Insert (10% Anomalies)\n+ EC8B/EC8C/EC8D Collation Reconciliation"]
     end
 
-    SYNTH --> R2_DB
-    SCRAPED --> R2_DB
-    COLL_SHEETS --> R2_DB
-    R2_DB --> S2
-    ROLES --> CADENCE --> ANOMALY
-    ANOMALY --> S3
-    UPDATES --> FEED
-    UPDATES --> MAP
-    RESULTS --> MISMATCH
-    COLL_WRITE --> RECON
+    MEDIA --> R2_SYNC
+    EC8A_POOL --> R2_SYNC
+    GEN --> EMBED --> WORKER
+    R2_SYNC --> RESOLVER --> WORKER
+    UI --> WORKER --> PERSIST
+    PERSIST --> FEED
+    PERSIST --> MAP
+    EC8A_POOL --> RESULTS
 ```
 
 > [!IMPORTANT]
 > **The Two-Beat Executive Pitch Playbook**
 > - **Beat 1 — Live Phone & Gemini OCR Moment (Separate)**: Demo one real agent on stage using `/give-update` and `/upload-result` to showcase the offline IndexedDB outbox, WebP compression, GPS check, R2 presigned upload, live Gemini EC8A extraction, earnings, and notifications.
-> - **Beat 2 — Dynamic Digital Twin Replay (This Pipeline)**: Dynamically scale simulated Polling Agents and Ward/LGA/State Supervisors to match the pitch scope (e.g., **~6,000 PUs** when showcasing a single state up to all **~176,000+ PUs** nationwide across 36 States + FCT), running purely against Postgres + static Cloudflare R2 URLs. Zero live INEC scraping, zero live Gemini OCR calls, and zero earnings/notification fan-out overhead during the live pitch.
+> - **Beat 2 — Dynamic Digital Twin Replay (Built Engine)**: Dynamically scale assigned Polling Agents and Ward/LGA/State Supervisors via `SeedApprovedPartyAgents` (e.g. **12-State Showcase / 2 per Zone**, **~6,000 PUs** for a single state, or full **~176,000+ PUs** nationwide), then trigger the async full-day simulation purely against Postgres + static Cloudflare R2 URLs. Zero live INEC scraping, zero live Gemini OCR calls, and zero earnings/notification fan-out overhead during the live pitch.
 
 ---
 
-## 2. Unified Role Taxonomy & 18-Slot Election Day Timeline
+## 2. Embedded 30k Full-Day Storyline Architecture
 
-All updates now flow through the unified `polling_unit_updates` pipeline (`20260702115000_polling_unit_updates.sql` and `update-options.ts`), supporting both **Polling Unit Agents** (`for_who = 'agent'`) and **Supervisors** (`for_who = 'supervisor'`).
+Instead of generating isolated single-wave updates, the engine assigns every simulated Polling Agent and Supervisor a complete chronological **DayScript** (`apps/api/internal/service/simulation/script_store.go`), generated via `apps/api/scripts/simulation/generator/main.go` and embedded directly into the Go binary via `//go:embed data/*.json.gz`.
 
-### 2.1. Deterministic Status & Issue IDs
+### 2.1. The 5 Embedded Storyline Pools
+
+| Story Pool (`Kind`) | Target Role (`ForWho`) | Story Arc |
+| :--- | :--- | :--- |
+| `agent_good` | `agent` | Arrival (`1: just_arrived`) -> Setup (`2: not_started`) -> Voting (`3: active`) -> Queue cutoff (`6: concluded`) -> Counting (`7: counting_sorting`) -> Declaration (`8: results_declared`) |
+| `agent_disrupted_rescued` | `agent` | Starts normally, encounters `4: suspended` / `5: disrupted` with open issue (`is_emergency`), later resolves prior issue (`ResolvePriorIssues = true` with `ResolutionNote`), concludes & declares |
+| `agent_disrupted_abandoned` | `agent` | Encounters severe security/violence/material disruption (`5: disrupted`, `is_emergency = true`), leaves unit active-issue unresolved without counting/declaration |
+| `supervisor_good` | `supervisor` | RAC dispatch (`11: logistics`) -> Field checks (`10: field_monitoring`) -> Collation Centre (`9: collation_centre`, options `37–41`) |
+| `supervisor_incident` | `supervisor` | Encounters `11: logistics` / `12: security` or `9: collation_centre` objection (`40`, issue `25`/`29`/`32`/`37`) with emergency flags |
+
+### 2.2. Runtime Placeholder Rendering & `simulation_script_runs`
+- Titles (`>= 2` meaningful words) and messages dynamically substitute `{pu_code}`, `{pu_name}`, `{ward}`, `{lga}`, `{state}`, `{area}`, `{tier}`, and `{form}` (`RenderScriptText`).
+- Playback progress and assigned `script_id` / `script_kind` per unit are persisted in `simulation_script_runs` (`20261203152000_simulation_script_runs.sql`, unique on `(election_group_id, user_id, role_type)`).
+- Every step carries a deterministic `offset_min` from election start so updates appear in realistic chronological order across the day.
+
+### 2.3. Unified Deterministic Status & Issue IDs
 
 | Role Scope | `role_type` | Status Categories (`id: slug`) | Status Option IDs | Issue Option IDs |
 | :--- | :--- | :--- | :--- | :--- |
 | **Polling Agent** | `polling_agent` | `1: just_arrived`<br/>`2: not_started`<br/>`3: active`<br/>`4: suspended`<br/>`5: disrupted`<br/>`6: concluded`<br/>`7: counting_sorting`<br/>`8: results_declared` | `1–6` (Not Started)<br/>`7–12` (Active)<br/>`13–17` (Suspended)<br/>`18–22` (Disrupted)<br/>`23–26` (Concluded)<br/>`27–31` (Counting)<br/>`32–36` (Declared) | Violence: `1–7`<br/>Technical/BVAS: `8–11`<br/>Logistics: `12–16`<br/>Malpractice: `17–24` |
 | **Supervisors** | `ward_election_supervisor`<br/>`lga_election_supervisor`<br/>`state_election_supervisor` | `9: collation_centre`<br/>`10: field_monitoring`<br/>`11: logistics`<br/>`12: security` | `37–42` (Collation)<br/>`43–47` (Field)<br/>`48–51` (Logistics)<br/>`52–55` (Security) | Violence: `25–28`<br/>Technical: `29–31`<br/>Logistics: `32–35`<br/>Malpractice: `36–40` |
 
-### 2.2. The 18-Slot Schedule + Collation Window
-
-Matching `update_schedule_config` (`target_updates_count: 18`, `start_time: "08:00"`, `end_time: "17:00"`, `interval_minutes: 30`) plus evening declaration & collation:
-
-| Window | Slots | Agent Behaviour (`polling_agent`) | Supervisor Behaviour (`ward`/`lga`/`state`) |
-| :--- | :--- | :--- | :--- |
-| **07:30 – 08:30** | Slots 1–2 | `1: just_arrived` -> `2: not_started` (options `1–5`: RAC delivery, setup, early queue) | `11: logistics` (`48`, `50`: RAC distribution monitoring; issues `32`, `34`) |
-| **08:30 – 12:30** | Slots 3–10 | `3: active` (`7–11`: peaceful voting, queues, slow BVAS); ~8% enter `4: suspended` (`13–16`) | `10: field_monitoring` (`43–46`: routine inspection, agent support) |
-| **12:30 – 14:30** | Slots 11–14 | Peak midday updates; ~3% hotspot PUs hit `5: disrupted` (`18–21`) with `is_emergency = TRUE` | `12: security` (`52–54`) & `11: logistics` (`49`: widespread BVAS failure, issue `29`) |
-| **14:30 – 17:00** | Slots 15–18 | `6: concluded` (`23–25`) -> `7: counting_sorting` (`27–30`: public sorting/tallying, darkness) | `9: collation_centre` (`37–38`: arrived at collation centre, receiving EC8A/B/C) |
-| **17:00 – 20:00** | Post-Slot | `8: results_declared` (`32–35`) + `polling_unit_results` EC8A upload | `9: collation_centre` (`39–41`: collation in progress, objections, EC8B/C/D signed) + `collation_results` upload |
-
-### 2.3. Update Payload Integrity Rules
-- **Headline (`title`)**: Must be a **meaningful, context-specific headline directly related to the update's status, issue, and location** (e.g., `"BVAS facial failure at PU 018"`, `"Smooth morning voting in Ikeja Ward 4"`, `"URGENT: Ballot box snatched at PU 011"`) — never generic filler — while also satisfying the `>= 2` word client validation in `give-update/index.tsx`.
-- **Assignment Linkage**: Populate `assignment_id` for `polling_agent` rows; keep `assignment_id = NULL` for all supervisor rows.
-- **Emergency Flag (`is_emergency`)**: Set `TRUE` on critical incidents (e.g., issue options `1–3`, `5`, `18`, `20`, `25`, `26`, `37` or status `5: disrupted` / `12: security`).
-- **GPS Jitter**: Generate `latitude`, `longitude`, and `accuracy_meters` (`5–25m`) by applying a realistic `±15m–60m` jitter around each Polling Unit's real coordinates (with ~2% intentional out-of-range anomalies for realism).
-- **Stateful Issues (`polling_unit_with_issues`)**: When a PU opens an issue (`is_active = TRUE`), resolve ~60% of `technical`/`logistics` issues in a later slot (`is_active = FALSE`, `time_issue_ended`, `resolution_notes`) while leaving critical disruptions active.
+### 2.4. Stateful Issues Split Schema & Reset Safety
+- `polling_unit_with_issues_main`: One active issue per `(user_id, election_group_id, issue_option_id)`. `update_id` uses `ON DELETE RESTRICT`.
+- `polling_unit_with_issues_each`: Links every follow-up update post to `main_issue_id` (`ON DELETE CASCADE`).
+- **Reset Behavior (`ResetUpdates`)**: Deletes `polling_unit_with_issues_main` **before** `polling_unit_updates`, clears `simulation_script_runs`, resets assignment/supervisor tracking timestamps, and asynchronously runs `VACUUM ANALYZE` on all 5 simulation tables (`polling_unit_updates`, `polling_unit_update_media`, `polling_unit_with_issues_main`, `polling_unit_with_issues_each`, `simulation_script_runs`).
 
 ---
 
-## 3. The 10% High-Impact Anomaly & Rigging Matrix
+## 3. Async Runner, Redis Progress & Admin UI
 
-To ensure any state or LGA a party executive inspects immediately reveals actionable intelligence, **90%** of Polling Units run clean while **10%** execute scripted anomaly scenarios matching `apps/api/internal/constants/results.go`:
+### 3.1. Admin Endpoints (`apps/api/internal/router/router.go`)
+- `POST /api/v1/admin/seed/approved-party-agents` — Seeds approved polling agents & supervisors directly for a chosen election group, party, and states (with `only_unassigned_pus` and `max_per_state` options) and enrolls them into campaign/team groups.
+- `POST /api/v1/admin/simulation/updates/stats` — Returns assigned agents/supervisors, simulated units, existing updates, embedded `script_counts`, and resolved `media_folders` / `total_media_assets` under `DefaultMediaRootPrefix = "election-demo"`.
+- `POST /api/v1/admin/simulation/updates/run` — Acquires a per-`(election_group_id, party_id)` Redis lock (`simulationLockTTL = 25m`), initializes `SimulationJobStatus` in Redis, and enqueues `TaskProcessSimulationFullDay` via Asynq (with `MaxRetry(0)`).
+- `GET /api/v1/admin/simulation/updates/status` — Returns live `SimulationJobStatus` phases (`queued`, `starting`, `resetting`, `loading_scope`, `planning`, `persisting`, `completed`, `failed`).
+- `POST /api/v1/admin/simulation/updates/reset` — Wipes simulated updates, issues, and script runs for the scoped election group + party.
 
-| Share | Scenario Type | `polling_unit_results` (Agent) | `inec_polling_unit_results` (INEC) | Resulting Signal in `election_polling_unit_final_results` / `collation_results` |
-| :--- | :--- | :--- | :--- | :--- |
-| **90%** | **Clean Concluded Match** | `pu_outcome = 'concluded'`, `status = 'ai_verified'`, real R2 EC8A image + pre-extracted numbers | Identical static EC8A image URL + identical numbers | `matches_inec = TRUE`, `all_agents_matched = TRUE` |
-| **~4%** | **INEC Vote / Tally Tampering** | Real pre-extracted EC8A scores & image | Tampered party scores (`+120` shifted to rival, or altered `votes_cast` / `ballot_papers_issued`) | `matches_inec = FALSE`, `inec_mismatch_codes = ['party_votes_mismatch']` (or `['vote_totals_mismatch']`, `['ballot_accounting_mismatch']`) |
-| **~3%** | **Ghost Result on Disrupted PU** | `pu_outcome = 'disrupted'`, `disruption_code` (`violence_thugs`, `materials_snatched`, `bvas_failure`, `officials_absent`, `inec_official_cancelled_election`) + video/audio proof + `is_emergency = TRUE` update | INEC table still contains a full result for the disrupted PU | `pu_outcome = 'disrupted'`, `matches_inec = FALSE`, `inec_mismatch_codes = ['disrupted_pu_has_inec_result']` |
-| **~2%** | **Arithmetic / Over-Voting Dispute** | `status = 'disputed'`, `dispute_codes` (`over_voting`, `vote_arithmetic_mismatch`, `used_ballots_mismatch`, `party_sum_mismatch`, `accredited_exceeds_registered`) | Matching or slightly differing INEC record | Populates Control Center Dispute Queue with `disputed_reason` |
-| **~1%** | **Collation Sheet Alteration** | Clean `EC8A` PU results underneath | Supervisor submits `EC8B` / `EC8C` / `EC8D` in `collation_results` with altered candidate totals (`issue_option_id = 37`) | Side-by-side reconciliation flags variance between summed `EC8A` rollups and `collation_results` |
+### 3.2. Modular Admin Console (`apps/admin/src/components/simulation/`)
+- `TargetScopeSection.tsx`: Selects Election Group, Party, States (with **12-State Showcase / 2 per Zone** preset), `Max PUs per State`, `Only Unassigned PUs`, and triggers `SeedApprovedPartyAgents`.
+- `SimulationScopeCoverage.tsx`: Displays live agent/supervisor coverage, script pool counts, and expandable resolved `election-demo/` folders.
+- `DemoRunnerSection.tsx`: Controls `DisruptionRatePct`, `RescuedSharePct`, `SupervisorIncidentPct`, and `ResetBeforeRun`, then polls live Asynq/Redis progress every `1.5s`.
+- `ResetUpdatesSection.tsx`: Two-step scope wipe confirmation.
+- **Asset Explorer Batching**: `CreateAssetFolderDialog.tsx` and `AssetFolderSection.tsx` support batch folder creation and natural sorting (`1-just-arrived` .. `12-supervisor-security`) so creating all 144 R2 folders takes seconds.
 
 ---
 
-## 4. Cloudflare R2 Folder Layout & Folder-ID Media Resolution
+## 4. Cloudflare R2 Folder Layout (`election-demo/`) & Strict Regional Matching (`north` / `south`)
 
-Drop any external `manifest.json`. Store and curate all demo media files and scraped EC8A/collation sheets directly in **Cloudflare R2** and index them in Postgres `asset_folders` and `media_assets` via `SyncFromR2` (`20260926110000_asset_folders_and_media_assets.sql`).
+Media resolution (`apps/api/internal/service/simulation/asset_resolver.go`) resolves media strictly by `asset_folders.id` under **`DefaultMediaRootPrefix = "election-demo"`** — with **strict exact-region matching (`north` vs. `south`, no cross-region fallback)** and deduplicated multi-asset picks.
 
-> [!NOTE]
-> `SyncFromR2` automatically populates `asset_folders` (`id`, `r2_prefix`) and sets `media_assets.folder_id`. The Give-Updates simulation engine resolves media by **folder ID** across `{root}/{scenario_slug}/{zone_slug}/{images|videos|audios}/` (e.g., `demo/arriving/south-east/images/`, `demo/arriving/south-east/videos/`, `demo/arriving/south-east/audios/`), picking randomly among whichever of those 3 media folders exist for that scenario and geopolitical zone. *(Note: `polling_unit_update_media.media_type` only allows `'image' | 'video' | 'audio'`, so non-media folders like `documents/` are ignored for update attachments.)*
+### 4.1. Exact 12 Numbered Scenario Folders × 4 `{region}-{media}` Leaf Folders (48 Folders)
 
-### 4.1. R2 Directory Hierarchy (Folder-ID Driven)
 ```text
-r2://<bucket>/demo/
-├── <scenario_slug>/                  <-- arriving (just_arrived), not_started, active, suspended, disrupted,
-│   │                                     concluded, counting_sorting, results_declared, collation_centre,
-│   │                                     field_monitoring, logistics, security
-│   └── <zone_slug>/                  <-- north-west, north-east, north-central, south-west, south-east, south-south (or general)
-│       ├── images/                   <-- Resolved via asset_folders.id (media_type = 'image')
-│       ├── videos/                   <-- Resolved via asset_folders.id (media_type = 'video')
-│       └── audios/                   <-- Resolved via asset_folders.id (media_type = 'audio')
-├── ec8a/
-│   └── 2023_scraped/                 <-- Real 2023 INEC EC8A scans (paired offline with extracted JSON)
-└── collation/
-    ├── ec8b/                         <-- Programmatically rendered Ward sheets
-    ├── ec8c/                         <-- Programmatically rendered LGA sheets
-    └── ec8d/                         <-- Programmatically rendered State sheets
+r2://<bucket>/election-demo/
+├── 1-just-arrived/                  -> statusSlug: just_arrived
+├── 2-not-started/                   -> statusSlug: not_started
+├── 3-active/                        -> statusSlug: active
+├── 4-suspended/                     -> statusSlug: suspended
+├── 5-disrupted/                     -> statusSlug: disrupted
+├── 6-concluded/                     -> statusSlug: concluded
+├── 7-counting-sorting/              -> statusSlug: counting_sorting
+├── 8-results-declared/              -> statusSlug: results_declared
+├── 9-supervisor-collation-centre/   -> statusSlug: collation_centre
+├── 10-supervisor-field-monitoring/  -> statusSlug: field_monitoring
+├── 11-supervisor-logistics/         -> statusSlug: logistics
+└── 12-supervisor-security/          -> statusSlug: security
+    │
+    │   Each scenario folder contains these exact 4 leaf folders:
+    ├── north-images/                (20 Northern states + FCT)
+    ├── north-videos/
+    ├── south-images/                (17 Southern states)
+    └── south-videos/
 ```
 
-### 4.2. Stateful Issues Split Schema (`20260702115000_polling_unit_updates.sql`)
-- `polling_unit_with_issues_main`: One active issue per `(user_id, election_group_id, issue_option_id)` (`update_id` uses `ON DELETE RESTRICT`, so resets delete `polling_unit_with_issues_main` before `polling_unit_updates`).
-- `polling_unit_with_issues_each`: Per-update issue occurrence links (`update_id`, `main_issue_id`, `issue_category_id`, `issue_option_id`).
+### 4.2. Gemini / Nano Banana Weighted Prompt CLI (`promptgen`)
+- **CLI Generator**: `apps/api/scripts/simulation/promptgen/main.go` generates clean natural-language `9:16` smartphone prompts (zero Midjourney flags) weighted by scenario frequency:
+  - `3-active`: `600` prompts per region (`1,200` total)
+  - Other 7 agent folders: `180` prompts per region (`2,520` total)
+  - 4 supervisor folders: `100` prompts per region (`800` total)
+  - **Total**: `4,520` unique prompts (`1` per line in each `prompt.txt`), configurable via `-active`, `-agent`, and `-supervisor` flags.
+
+> [!NOTE]
+> - **No Cross-Region Fallback**: A Polling Unit in Northern Nigeria only resolves from `north-images` / `north-videos`; Southern PUs only resolve from `south-images` / `south-videos`.
+> - **Audio Voice Notes (Optional Future Addition)**: `zoneMediaTargets` in `asset_resolver.go` currently indexes `-images` and `-videos`. To add voice notes later, add `north-audios` / `south-audios` entries to `zoneMediaTargets`.
+> - **6-Zone Reference Catalogs**: Detailed per-zone creative references remain in [IMAGE_PROMPTS_BY_ZONE.md](./IMAGE_PROMPTS_BY_ZONE.md) and [VIDEO_PROMPTS_BY_ZONE.md](./VIDEO_PROMPTS_BY_ZONE.md).
 
 ---
 
-## 5. AI Prompt Catalog Templates (Images, Videos, Voice Notes & Text)
+## 5. Phase 2: Result Upload (`EC8A` / `EC8B` / `EC8C` / `EC8D`) & 10% Anomaly Matrix
 
-> [!WARNING]
-> **CRITICAL RULE FOR EC8A FORMS:** Do **NOT** generate Form EC8A images with Midjourney, Flux, or any image generator. Gemini's verification pipeline flags synthetic forms (`result_is_ai_generated` / `ai_generated_image`), and party executives inspecting zoomed-in result sheets expect real INEC ink and serial stamps. Use real scraped 2023 EC8A scans in `demo/ec8a/2023_scraped/` exclusively for PU results.
-
-### 5.1. Image Prompts (Flux.1 / Midjourney v6)
-*Style rule: Always specify budget Android smartphone optics (Tecno Camon / Infinix), harsh West African daylight or fluorescent hall lighting, natural dust, and `9:16` or `4:5` mobile framing.*
-
-1. **Agent — Morning Setup (`role:agent`, `status:not_started`, `time:morning`)**
-   ```text
-   Candid smartphone photo taken on an Infinix phone at 7:45 AM in a Nigerian public primary school courtyard in {state_region}. Blue INEC ballot boxes and collapsed cardboard voting cubicles beside a plastic folding table. Two young NYSC ad-hoc staff in green INEC reflective vests organizing voter register sheets while early voters sit on wooden benches under a mango tree. Harsh morning sunlight, raw unedited mobile photo --ar 9:16 --v 6.0 --style raw
-   ```
-2. **Agent — Peaceful Active Voting (`role:agent`, `status:active`, `time:midday`)**
-   ```text
-   Candid eye-level mobile phone photo of an orderly queue of Nigerian voters standing in a dusty open compound polling unit in {state_region}. Everyday casual clothing, ankara wraps, polo shirts, sun umbrellas. INEC canopy banner visible in background, security officer in black police uniform standing calmly near the entrance. Natural midday glare, slight motion blur, authentic smartphone camera --ar 9:16 --v 6.0 --style raw
-   ```
-3. **Agent — BVAS Malfunction (`role:agent`, `status:suspended`, `issue:technical`, `time:midday`)**
-   ```text
-   Close-up handheld smartphone photo over a voter's shoulder showing an INEC BVAS biometric tablet held by a female NYSC presiding officer in green vest. Screen displays accreditation retry prompt. Anxious Nigerian voters leaning in around the wooden desk in a crowded outdoor polling unit. Authentic daylight, unpolished phone camera grain --ar 9:16 --v 6.0 --style raw
-   ```
-4. **Agent — Security Disruption (`role:agent`, `status:disrupted`, `issue:violence`, `emergency:true`)**
-   ```text
-   Shaky urgent smartphone photo from a distance at a chaotic Nigerian outdoor polling unit. Overturned plastic chairs on red earth, scattered papers, people hurrying away toward a school building gate, billowing dust. Authentic low-res mobile compression and motion blur, documentary journalism style --ar 9:16 --v 6.0 --style raw
-   ```
-5. **Agent — Dusk Ballot Counting (`role:agent`, `status:counting_sorting`, `time:dusk`)**
-   ```text
-   Raw mobile phone photo taken at twilight in an open Nigerian school veranda. Crowd of citizens and party agents holding smartphone flashlights over a wooden table covered with stacked paper ballot piles. Presiding officer holding a thumbprinted ballot high for public verification. Warm dusk shadows, smartphone flash glare, realistic noise --ar 9:16 --v 6.0 --style raw
-   ```
-6. **Supervisor — Ward/LGA Collation Centre (`role:supervisor`, `status:collation_centre`, `time:night`, `setting:collation_hall`)**
-   ```text
-   Candid handheld smartphone photo inside a brightly lit Nigerian local government town hall at night used as an INEC collation centre. Long rows of folding tables stacked with brown INEC result envelopes and EC8B sheets, fluorescent ceiling tubes, armed police officers standing by the doorway, tired party agents watching from plastic chairs. Realistic mobile camera look --ar 9:16 --v 6.0 --style raw
-   ```
-7. **Supervisor — Collation Dispute / Objection (`role:supervisor`, `status:collation_centre`, `issue:malpractice`, `time:night`)**
-   ```text
-   Handheld vertical phone photo inside a crowded Nigerian collation hall at night. Party supervisors in suits and casual shirts standing up and pointing toward a collation officer's table while holding paper copies of result sheets. Tense heated discussion, fluorescent lighting, authentic smartphone photojournalism --ar 9:16 --v 6.0 --style raw
-   ```
-
-### 5.2. Video Prompts (Kling AI / Luma Dream Machine / Runway Gen-3)
-*Generate 5–8 second `9:16` vertical clips with realistic handheld shake.*
-
-- **Agent — Queue Pan (`status:active`)**: `Vertical 9:16 handheld phone video slowly panning down a long peaceful line of Nigerian voters standing under trees at a primary school polling unit, people fanning themselves with voter cards, natural ambient sunlight, slight camera shake.`
-- **Agent — BVAS Tension (`status:suspended`, `issue:technical`)**: `Vertical 9:16 shaky mobile video of voters crowding an INEC table, an official tapping a handheld BVAS tablet repeatedly while gesturing calmly to impatient voters, realistic smartphone footage.`
-- **Agent — Rain Suspension (`status:suspended`, `time:afternoon`)**: `Vertical 9:16 phone footage looking out from a school veranda into sudden heavy tropical rain soaking an empty dirt compound as INEC staff rush plastic ballot boxes under cover.`
-- **Agent — Counting Cheer (`status:counting_sorting`, `time:dusk`)**: `Vertical 9:16 low-light smartphone video lit by phone torches, INEC officer reading ballot papers aloud beside a table as crowd raises hands and claps, natural night grain.`
-- **Supervisor — Collation Hall Pan (`role:supervisor`, `status:collation_centre`, `time:night`)**: `Vertical 9:16 handheld phone pan across a busy fluorescent-lit Nigerian LGA collation hall at 11 PM, collation officers sorting brown envelopes while party supervisors and police watch.`
-
-### 5.3. Audio Voice Note Scripts (ElevenLabs / Kokoro + Background Ambience)
-*Mix voice tracks with subtle field ambience (wind, distant chatter, generator hum, hall echo, or whistles) and export as `.mp3` / `.ogg` (or `.m4a` once added to `DetectFileType`).*
-
-| Zone / Accent | Role & Tags | Script Text |
-| :--- | :--- | :--- |
-| **South-South (Warri/PH Pidgin)** | `role:agent`, `status:not_started`, `issue:logistics`, `time:morning` | *"Morning Chairman! I dey PU 004, Ward 2 now. Time don reach 8:15, INEC bus just land from RAC with materials. Dem dey mount canopy now, queue don long well-well. Once BVAS start I go drop update."* |
-| **North-West (Hausa-English)** | `role:agent`, `status:suspended`, `issue:technical`, `time:midday` | *"Salam alaikum, State Coordinator. Update from Sabon Gari Ward, PU 018. Accreditation started smoothly, but the BVAS battery has gone down and facial capture is failing for elderly voters. We are waiting for the RAC technician."* |
-| **South-West (Lagos/Ibadan)** | `role:agent`, `status:disrupted`, `issue:violence`, `emergency:true` | *"Emergency alert! Some hoodlums just stormed PU 011 right now trying to scatter the queue and carry the ballot box! Security men are pushing them back, everybody is scattered. Please send backup to this ward immediately!"* |
-| **South-East (Enugu/Anambra)** | `role:agent`, `status:counting_sorting`, `time:dusk` | *"Good evening oga. Voting has closed at PU 007. We are using phone torchlights to do the sorting and counting right now. Everything is transparent and all party agents are standing right beside the table."* |
-| **North-Central (Supervisor)** | `role:supervisor`, `status:collation_centre`, `issue:malpractice`, `time:night` | *"Control room, Ward Supervisor reporting from the LGA Collation Centre. Three EC8A totals we received from the field do not match the figures the collation officer just read onto the EC8B sheet. We are raising a formal objection right now."* |
-
-### 5.4. Structured Text Update Templates
-Every simulated update uses a parameterized template producing a `>= 2` word `title` and detailed `message`:
-
-- **Agent — Peaceful Active**:
-  - `title`: `"Smooth accreditation in {pu_name}"`
-  - `message`: `"Accreditation and voting are proceeding peacefully at {pu_code} ({pu_name}). Queue is moving steadily with {turnout_desc} turnout and security personnel on ground."`
-- **Agent — Emergency Disruption**:
-  - `title`: `"URGENT: Voting disrupted at {pu_code}"`
-  - `message`: `"Voting halted at {pu_name} due to {issue_name}. INEC officials and voters have moved to safety. Immediate security intervention requested."` (`is_emergency: true`)
-- **Supervisor — Collation Objection**:
-  - `title`: `"Collation discrepancy at {ward_or_lga_name}"`
-  - `message`: `"Monitoring {collation_type} collation for {ward_or_lga_name}. Flagged variance between field agent EC8A copies and official collation tallies; duplicate sheet demanded."`
-
----
-
-## 6. Static Scraped EC8A + Dual-Insert + Programmatic EC8B/EC8C/EC8D Pipeline
+Once media assets and full-day updates are finalized, Phase 2 extends the simulation engine to **end-of-day result uploads and collation reconciliation** without live Gemini OCR or live INEC scraping.
 
 ```mermaid
 flowchart LR
-    RAW_2023["Scraped 2023 INEC EC8As\n(Uploaded to R2 demo/ec8a/)"] --> OFFLINE_OCR["One-Time Offline Gemini OCR\n(Extract Boxes #1-#8 + Party Votes)"]
+    RAW_2023["Scraped 2023 INEC EC8As\n(R2 Static Pool)"] --> OFFLINE_OCR["One-Time Offline Gemini OCR\n(Extract Boxes #1-#8 + Party Votes)"]
     OFFLINE_OCR --> POOL["Static Pre-Extracted EC8A Pool\n(R2 URL + Verified JSON)"]
     
     POOL --> CLEAN["90% Clean PUs:\nIdentical URL + Identical Scores"]
@@ -220,42 +166,24 @@ flowchart LR
     GEN_COLL --> COLL_TBL["collation_results\n(EC8B, EC8C, EC8D + ~1% Variance)"]
 ```
 
-### Step-by-Step Execution
-1. **Curate Static EC8A Pool in R2**: Sync scraped 2023 EC8A scans into `demo/ec8a/2023_scraped/` via your Media Assets explorer.
-2. **One-Time Offline Pre-Extraction**: Run Gemini OCR **once offline** across your curated EC8A pool (e.g., 300–1,000 clear EC8As) and save a static mapping of `(r2_url, registered_voters, accredited_voters, ballot_accounting_boxes, candidate_results)`.
-   - *Why this matters*: When any clean PU is inspected during the pitch, the zoomed-in EC8A handwriting matches the exact dashboard numbers—without making a single live Gemini API call during the demo.
-3. **Dual Fake-Insert (Zero Live Gemini)**:
-   - **Clean PUs (90%)**: Insert the **same** static `result_sheet_image_url` and pre-extracted numbers into both `polling_unit_results` (`status = 'ai_verified'`) + `polling_unit_result_scores` **and** `inec_polling_unit_results` (`status = 'ai_verified'`) + `inec_polling_unit_result_scores`.
-   - **Anomaly PUs (10%)**: Apply the scripted perturbations from Section 3 (tampered INEC party counts, ghost INEC results on `disrupted` PUs, or arithmetic/over-voting disputes).
-4. **Final Result Reconciliation**: Populate `election_polling_unit_final_results` directly (or invoke your pure-Go/SQL `CalculateFinalResult` comparison logic with zero external API calls) so `matches_inec`, `inec_mismatch_codes`, and `dispute_codes` populate immediately on the Control Center dashboard.
-5. **Programmatic `EC8B` / `EC8C` / `EC8D` Sheet Rendering**:
-   - Aggregate the inserted PU results by Ward (`EC8B`), LGA (`EC8C`), and State (`EC8D`).
-   - Render realistic scanned-paper images (HTML/Canvas or Go `gg`/Chromedp template with handwritten-style fonts, red INEC stamp, serial number, and signatures) and upload them to `demo/collation/{ec8b,ec8c,ec8d}/`.
-   - Have simulated `ward_election_supervisor`, `lga_election_supervisor`, and `state_election_supervisor` accounts insert them into `collation_results` (injecting ~1% altered collation totals so your Control Center reconciliation view shines).
+### 5.1. The 10% High-Impact Anomaly & Rigging Matrix (`internal/constants/results.go`)
+
+| Share | Scenario Type | `polling_unit_results` (Agent) | `inec_polling_unit_results` (INEC) | Resulting Signal |
+| :--- | :--- | :--- | :--- | :--- |
+| **90%** | **Clean Concluded Match** | `pu_outcome = 'concluded'`, `status = 'ai_verified'`, real R2 EC8A image + pre-extracted numbers | Identical static EC8A image URL + identical numbers | `matches_inec = TRUE`, `all_agents_matched = TRUE` |
+| **~4%** | **INEC Vote / Tally Tampering** | Real pre-extracted EC8A scores & image | Tampered party scores or altered `votes_cast` / `ballot_papers_issued` | `matches_inec = FALSE`, `inec_mismatch_codes` (`party_votes_mismatch`, `vote_totals_mismatch`, `ballot_accounting_mismatch`) |
+| **~3%** | **Ghost Result on Disrupted PU** | `pu_outcome = 'disrupted'` (`violence_thugs`, `materials_snatched`, `bvas_failure`, etc.) — paired with `agent_disrupted_abandoned` units | INEC table still contains a full result for that PU | `matches_inec = FALSE`, `inec_mismatch_codes = ['disrupted_pu_has_inec_result']` |
+| **~2%** | **Arithmetic / Over-Voting Dispute** | `status = 'disputed'`, `dispute_codes` (`over_voting`, `vote_arithmetic_mismatch`, `used_ballots_mismatch`, `party_sum_mismatch`, `accredited_exceeds_registered`) | Matching or slightly differing INEC record | Populates Control Center Dispute Queue |
+| **~1%** | **Collation Sheet Alteration** | Clean `EC8A` PU results underneath | Supervisor submits `EC8B` / `EC8C` / `EC8D` in `collation_results` with altered totals | Flags variance between summed `EC8A` rollups and `collation_results` |
+
+> [!WARNING]
+> **NEVER AI-Generate EC8A Sheets:** Do **NOT** use Midjourney, Flux, or any image generator for close-up Form EC8A sheets (`8-results-declared` or `/upload-result`). Gemini's verification flags `result_is_ai_generated` / `ai_generated_image`, and executives expect real INEC ink and serial stamps. Always use real scraped 2023 EC8A scans paired with one-time offline extracted JSON.
 
 ---
 
-## 7. Lean Simulation Engine Scope & Package Layout
-
-### 7.1. Proposed Go Package Structure (`apps/api/internal/simulation/`)
-```text
-apps/api/internal/simulation/
-├── orchestrator.go      <-- Replay clock (15-min full day or interactive phase stepping)
-├── scenario_picker.go   <-- Assigns clean vs. 10% anomaly/disruption scripts per PU/Ward
-├── asset_resolver.go    <-- Queries Postgres media_assets using GIN tag arrays
-├── update_writer.go     <-- Batch-inserts polling_unit_updates, media, and issues
-├── result_writer.go     <-- Dual-inserts PU & INEC results + final reconciliation
-└── collation_writer.go  <-- Inserts supervisor EC8B, EC8C, EC8D collation_results
-```
-
-### 7.2. Explicit Exclusions for Demo Lean Mode
-To keep dynamic-scale playback (from ~6k PUs for a state showcase up to ~176k PUs nationwide) instantaneous and DB/Redis clean:
-- **Skip `DistributeTaskExtractPUResultAI`**: Results are inserted pre-verified (`ai_verified` or `disputed`) using offline pre-extracted data.
-- **Skip `inec_grabber_service` live scraping**: INEC records are fake-inserted alongside agent records from the static pool.
-- **Skip `CalculateAgentEarnings`**: Avoids crediting thousands of fake wallets during demos.
+## 6. Explicit Lean Exclusions (No Bottlenecks During Live Pitch)
+To keep 2,000-row batch persistence and full-state / national playback fast and Postgres/Redis clean:
+- **Skip `DistributeTaskExtractPUResultAI`**: Results in Phase 2 will be inserted pre-verified (`ai_verified` or `disputed`) from the offline pre-extracted pool.
+- **Skip `inec_grabber_service` live scraping**: INEC records are dual-inserted alongside agent records.
+- **Skip `CalculateAgentEarnings`**: Avoids crediting thousands of simulated wallets during demos.
 - **Skip `SendNotification` / `SendPartyNotification`**: Avoids flooding notification tables and Redis queues during bulk replay.
-
-### 7.3. Pitch Replay Controls
-- **Dynamic Scope Selector**: The orchestrator accepts a target election scope (`state`, `lga`, `senatorial`, or `nationwide`) to dynamically scale active simulated agents (e.g., ~6,000 PUs for a single state pitch vs. all ~176,000+ PUs for a national presidential pitch).
-- **Accelerated Clock Mode**: Replay the full 08:00–20:00 timeline in ~10–15 minutes (e.g., 1 simulated hour every 45 seconds) so executives watch the map turn green, emergency incidents flare up, and EC8A/EC8B/EC8C results roll in live.
-- **Spotlight Phase / Incident Trigger**: Admin trigger to jump directly to a phase (e.g., *"Start Afternoon Counting"* or *"Inject 10% INEC Mismatches in Rivers & Kano"*) on demand during Q&A.

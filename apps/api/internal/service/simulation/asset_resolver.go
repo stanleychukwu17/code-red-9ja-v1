@@ -56,20 +56,12 @@ type zoneMediaTarget struct {
 	mediaType string
 }
 
-// Fixed list of "{zone}-{media}" folder names and their zone + media type
+// Fixed list of "{region}-{media}" folder names and their region + media type
 var zoneMediaTargets = map[string]zoneMediaTarget{
-	"north-central-images": {"north-central", "image"},
-	"north-central-videos": {"north-central", "video"},
-	"north-east-images":    {"north-east", "image"},
-	"north-east-videos":    {"north-east", "video"},
-	"north-west-images":    {"north-west", "image"},
-	"north-west-videos":    {"north-west", "video"},
-	"south-east-images":    {"south-east", "image"},
-	"south-east-videos":    {"south-east", "video"},
-	"south-south-images":   {"south-south", "image"},
-	"south-south-videos":   {"south-south", "video"},
-	"south-west-images":    {"south-west", "image"},
-	"south-west-videos":    {"south-west", "video"},
+	"north-images": {"north", "image"},
+	"north-videos": {"north", "video"},
+	"south-images": {"south", "image"},
+	"south-videos": {"south", "video"},
 }
 
 // Clean up the root folder name so it ends with "/"
@@ -89,9 +81,9 @@ func parseFolderSegments(r2Prefix, rootPrefix string) (scenarioSlug, zoneSlug, m
 	}
 
 	// Strip the root prefix and trailing slash, leaving only the relative folder path:
-	// e.g. r2Prefix = "election-demo/1-just-arrived/north-central-images/"
-	//   -> rel   = "1-just-arrived/north-central-images"
-	//   -> parts = ["1-just-arrived", "north-central-images"]
+	// e.g. r2Prefix = "election-demo/1-just-arrived/north-images/"
+	//   -> rel   = "1-just-arrived/north-images"
+	//   -> parts = ["1-just-arrived", "north-images"]
 	rel := strings.Trim(strings.TrimPrefix(r2Prefix, rootPrefix), "/")
 	parts := strings.Split(rel, "/")
 	if len(parts) != 2 {
@@ -106,8 +98,8 @@ func parseFolderSegments(r2Prefix, rootPrefix string) (scenarioSlug, zoneSlug, m
 		return "", "", "", false, false
 	}
 
-	// parts[1] is the "{zone}-{media}" leaf folder, e.g. "north-central-images" or "south-east-videos"
-	// target is the resolved zone + media pair, e.g. zoneMediaTarget{zoneSlug: "north-central", mediaType: "image"}
+	// parts[1] is the "{region}-{media}" leaf folder, e.g. "north-images" or "south-videos"
+	// target is the resolved region + media pair, e.g. zoneMediaTarget{zoneSlug: "north", mediaType: "image"}
 	target, hasTarget := zoneMediaTargets[parts[1]]
 	if !hasTarget {
 		// Skip folders that aren't in our fixed zone+media list
@@ -235,7 +227,7 @@ func LoadFolderIndex(ctx context.Context, q queries.Querier, rootPrefix string) 
 
 		// Index this folder ID under (scenarioSlug, zoneSlug, mediaType) for random lookup during playback.
 		// Example outcome in folderIndex.folderMap:
-		//   folderMap["just_arrived"]["south-west"]["image"] = []int32{104}
+		//   folderMap["just_arrived"]["south"]["image"] = []int32{104}
 		folderIndex.registerFolder(folder.scenarioSlug, folder.zoneSlug, folder.mediaType, folder.id)
 	}
 
@@ -275,11 +267,11 @@ func (folderIndex *FolderMediaIndex) PickMediaBatch(randomizer *rand.Rand, statu
 		return nil
 	}
 
-	// Look up all geopolitical zone folders indexed under this status scenario.
+	// Look up all regional folders indexed under this status scenario.
 	// Example `zones` value:
 	//   map[string]map[string][]int32{
-	//     "south-west": {"image": {104}, "video": {105}},
-	//     "north-west": {"image": {112}, "video": {113}},
+	//     "south": {"image": {104}, "video": {105}},
+	//     "north": {"image": {112}, "video": {113}},
 	//   }
 	zones, ok := folderIndex.folderMap[statusSlug]
 	if !ok || len(zones) == 0 {

@@ -1,25 +1,20 @@
 package simulation
 
 // StateZoneSlug maps a Nigerian c_states.id (from 20260418180438_insert_states.sql)
-// to its canonical geopolitical zone folder slug.
-// Note: We map directly from c_states.id rather than c_zones_nigeria because
-// c_zones_nigeria has an off-by-1 shift on several states after Enugu.
+// to its regional media bucket ("north" or "south").
+// Note: Mapped directly from c_states.id rather than c_zones_nigeria.
 func StateZoneSlug(stateID int16) string {
 	switch stateID {
-	case 1, 4, 11, 14, 17: // Abia, Anambra, Ebonyi, Enugu, Imo
-		return "south-east"
-	case 3, 6, 9, 10, 12, 33: // Akwa Ibom, Bayelsa, Cross River, Delta, Edo, Rivers
-		return "south-south"
-	case 13, 25, 28, 29, 30, 31: // Ekiti, Lagos, Ogun, Ondo, Osun, Oyo
-		return "south-west"
-	case 7, 15, 23, 24, 26, 27, 32: // Benue, FCT, Kogi, Kwara, Nasarawa, Niger, Plateau
-		return "north-central"
-	case 2, 5, 8, 16, 35, 36: // Adamawa, Bauchi, Borno, Gombe, Taraba, Yobe
-		return "north-east"
-	case 18, 19, 20, 21, 22, 34, 37: // Jigawa, Kaduna, Kano, Katsina, Kebbi, Sokoto, Zamfara
-		return "north-west"
+	case 2, 5, 7, 8, 15, 16, 18, 19, 20, 21, 22, 23, 24, 26, 27, 32, 34, 35, 36, 37:
+		// Adamawa, Bauchi, Benue, Borno, FCT, Gombe, Jigawa, Kaduna, Kano, Katsina,
+		// Kebbi, Kogi, Kwara, Nasarawa, Niger, Plateau, Sokoto, Taraba, Yobe, Zamfara
+		return "north"
+	case 1, 3, 4, 6, 9, 10, 11, 12, 13, 14, 17, 25, 28, 29, 30, 31, 33:
+		// Abia, Akwa Ibom, Anambra, Bayelsa, Cross River, Delta, Ebonyi, Edo, Ekiti,
+		// Enugu, Imo, Lagos, Ogun, Ondo, Osun, Oyo, Rivers
+		return "south"
 	default:
-		return "general"
+		return "north"
 	}
 }
 
