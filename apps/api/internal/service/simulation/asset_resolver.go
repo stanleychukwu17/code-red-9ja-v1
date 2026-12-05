@@ -32,6 +32,7 @@ func newFolderMediaIndex() *FolderMediaIndex {
 	return &FolderMediaIndex{
 		folderMap:        make(map[string]map[string]map[string][]int32),
 		assetsByFolderID: make(map[int32][]DemoMediaAsset),
+		summaries:        []ResolvedMediaFolderSummary{},
 	}
 }
 

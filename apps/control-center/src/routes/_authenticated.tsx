@@ -204,7 +204,7 @@ function ControlCenterShell() {
 
       <div className="flex flex-col flex-1 w-full min-w-0 min-h-screen">
         {/* Top Situation Room Operational Command Bar */}
-        <div className="sticky top-0 z-30 w-full overflow-x-auto bg-sidebar-softer/30">
+        <div className="relative z-30 w-full no-scrollbar overflow-x-auto bg-sidebar-softer/30 border-b border-sidebar-mobile">
           <header className="h-21 py-2 min-w-550 px-6 flex items-center justify-between gap-4">
             {/* Left: Active Party Pill & Global Operational Filters */}
             <div className="flex items-end gap-3 shrink-0">

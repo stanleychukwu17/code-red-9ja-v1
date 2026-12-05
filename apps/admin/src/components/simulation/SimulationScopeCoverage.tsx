@@ -109,7 +109,7 @@ export function SimulationScopeCoverage({
             <span className="text-[11px] font-medium text-c-50">
               Synced Media Assets
             </span>
-            {stats && stats.media_folders.length > 0 && (
+            {stats && (stats.media_folders?.length ?? 0) > 0 && (
               <button
                 type="button"
                 onClick={() => setShowFolders((v) => !v)}
@@ -127,7 +127,7 @@ export function SimulationScopeCoverage({
       </div>
 
       {/* Optional folder breakdown preview */}
-      {showFolders && stats && stats.media_folders.length > 0 && (
+      {showFolders && stats && (stats.media_folders?.length ?? 0) > 0 && (
         <div className="max-h-48 overflow-y-auto rounded-lg border border-c-15 bg-c-5/40 p-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
             {stats.media_folders.map((f) => (

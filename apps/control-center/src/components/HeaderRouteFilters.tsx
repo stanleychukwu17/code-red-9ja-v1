@@ -10,7 +10,7 @@ import { ResultsUploadedFilters } from "./header-route-filters/ResultsUploadedFi
 export function HeaderRouteFilters() {
   const { pathname } = useLocation();
 
-  if (pathname.endsWith("/live-field-updates")) {
+  if (pathname.includes("/live-field-updates")) {
     return <LiveFieldUpdatesFilters />;
   }
 

@@ -162,10 +162,10 @@ INSERT INTO polling_unit_status_categories (id, for_who, name, slug, description
   (6, 'agent', 'Concluded', 'concluded', 'Queue officially closed; voting finished for all voters', 'blue', 6),
   (7, 'agent', 'Counting & Sorting', 'counting_sorting', 'Ballot boxes opened; sorting and public counting underway', 'purple', 7),
   (8, 'agent', 'Results Declared', 'results_declared', 'Official EC8A result announced, signed, and pasted', 'teal', 8),
-  (9, 'supervisor', 'Collation Centre', 'collation_centre', 'RAC or Collation Centre activities', 'purple', 10),
-  (10, 'supervisor', 'Field Monitoring', 'field_monitoring', 'General inspection across polling units', 'blue', 11),
-  (11, 'supervisor', 'Logistics', 'logistics', 'Material shortages, BVAS, or deployment', 'amber', 12),
-  (12, 'supervisor', 'Security', 'security', 'Violence, intimidation, or disruptions', 'red', 13)
+  (9, 'supervisor', 'Collation Centre', 'collation_centre', 'RAC or Collation Centre activities, verification, and result declaration', 'purple', 10),
+  (10, 'supervisor', 'Field Monitoring', 'field_monitoring', 'General inspection, agent coverage, and voting progress across polling units', 'blue', 11),
+  (11, 'supervisor', 'Logistics', 'logistics', 'Material shortages, BVAS, power, connectivity, or deployment issues', 'amber', 12),
+  (12, 'supervisor', 'Security', 'security', 'Violence, intimidation, access denial, or disruptions at PUs and collation centres', 'red', 13)
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed initial status options with fixed deterministic IDs
@@ -214,27 +214,52 @@ INSERT INTO polling_unit_status_options (id, status_category_id, name, sort_orde
   (36, 8, 'Other declaration detail', 5),
 
   (37, 9, 'Arrived at collation centre', 1),
-  (38, 9, 'Receiving results (EC8A/B/C/D)', 2),
-  (39, 9, 'Collation in progress', 3),
-  (40, 9, 'Result disputed / objections', 4),
-  (41, 9, 'Collation concluded (EC8B/C/E signed)', 5),
-  (42, 9, 'Other collation update', 6),
+  (56, 9, 'INEC collation officials and security on ground', 2),
+  (57, 9, 'Party agents accredited and seated at collation centre', 3),
+  (58, 9, 'RAC material dispatch to polling units underway', 4),
+  (38, 9, 'Receiving results (EC8A/B/C/D)', 5),
+  (59, 9, 'Verifying EC8A sheets against BVAS / IReV uploads', 6),
+  (39, 9, 'Collation in progress', 7),
+  (40, 9, 'Result disputed / objections', 8),
+  (60, 9, 'Recount or review of contested polling unit results', 9),
+  (61, 9, 'Collation temporarily adjourned or paused', 10),
+  (41, 9, 'Collation concluded (EC8B/C/E signed)', 11),
+  (62, 9, 'Final totals announced and EC8B/C/E copies issued', 12),
+  (42, 9, 'Other collation update', 13),
 
   (43, 10, 'Routine PU inspection', 1),
-  (44, 10, 'Low voter turnout / quiet', 2),
-  (45, 10, 'Smooth voting process', 3),
-  (46, 10, 'Agent support / replacement', 4),
-  (47, 10, 'Other field observation', 5),
+  (63, 10, 'Confirming PU opening and INEC arrival across ward/LGA', 2),
+  (64, 10, 'Verifying party agent check-in and coverage', 3),
+  (45, 10, 'Smooth voting process', 4),
+  (65, 10, 'High voter turnout / long queues observed', 5),
+  (44, 10, 'Low voter turnout / quiet', 6),
+  (66, 10, 'Checking BVAS accreditation speed and uptime', 7),
+  (46, 10, 'Agent support / replacement', 8),
+  (67, 10, 'Monitoring ballot sorting and public counting', 9),
+  (68, 10, 'Collecting and verifying signed EC8A copies', 10),
+  (69, 10, 'Escalated on-site field issue resolved', 11),
+  (47, 10, 'Other field observation', 12),
 
-  (48, 11, 'Material shortage (ballots, EC8A)', 1),
-  (49, 11, 'Widespread BVAS device failure', 2),
-  (50, 11, 'Late arrival of INEC officials', 3),
-  (51, 11, 'Other logistics issue', 4),
+  (50, 11, 'Late arrival of INEC officials', 1),
+  (70, 11, 'Delayed dispatch of sensitive materials from RAC', 2),
+  (48, 11, 'Material shortage (ballots, EC8A)', 3),
+  (71, 11, 'Missing or incomplete EC8A / EC8B / EC8C forms', 4),
+  (49, 11, 'Widespread BVAS device failure', 5),
+  (72, 11, 'BVAS replacement device or backup battery deployed', 6),
+  (73, 11, 'Network / IReV upload outage across multiple units', 7),
+  (74, 11, 'Power, lighting, or generator outage at PU or collation centre', 8),
+  (51, 11, 'Other logistics issue', 9),
 
   (52, 12, 'Violence / thuggery', 1),
-  (53, 12, 'Ballot / BVAS snatching', 2),
-  (54, 12, 'Voter / agent intimidation', 3),
-  (55, 12, 'Other security incident', 4)
+  (75, 12, 'Armed hoodlums disrupting polling unit or collation centre', 2),
+  (53, 12, 'Ballot / BVAS snatching', 3),
+  (54, 12, 'Voter / agent intimidation', 4),
+  (76, 12, 'Party supervisor or agent denied access to collation centre', 5),
+  (77, 12, 'Security personnel absent or overwhelmed at post', 6),
+  (78, 12, 'INEC officials or sensitive materials under threat / evacuated', 7),
+  (79, 12, 'Security escort requested for result sheet transit', 8),
+  (80, 12, 'Security agencies restoring order and securing perimeter', 9),
+  (55, 12, 'Other security incident', 10)
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed initial issue categories with fixed deterministic IDs
