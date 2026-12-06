@@ -156,6 +156,7 @@ const (
 	RedisLgaSupervisorAssignment        = "supervisor:lga:"                       // STRING: "supervisor:lga:<userID>:eg:<electionGroupID>" stores cached JSON of LGA supervisor assignment; cached for 7 days.
 	RedisWardSupervisorAssignment       = "supervisor:ward:"                      // STRING: "supervisor:ward:<userID>:eg:<electionGroupID>" stores cached JSON of ward supervisor assignment; cached for 7 days.
 	RedisPUResultSubmitted              = "pu_result:submitted:"                  // STRING: "pu_result:submitted:<electionID>:<puID>:<userID>" stores "1" when user has already submitted for an election & PU; cached for 7 days.
+	RedisControlCenterAccess            = "control_center:access:"                // STRING: "control_center:access:<userID>:party:<partyID>:eg:<electionGroupID>" stores cached JSON of user's control center access; cached for 7 days.
 	//--END--
 
 	//--START-- for background worker & cron distributed locks
@@ -289,6 +290,7 @@ var AllRedisPrefixes = []string{
 	RedisLgaSupervisorAssignment,
 	RedisWardSupervisorAssignment,
 	RedisPUResultSubmitted,
+	RedisControlCenterAccess,
 	RedisCronLockINECGrabberSync,
 	RedisINECGrabberElectionsList,
 	RedisCronLockMarketingDeductionsPrefix,

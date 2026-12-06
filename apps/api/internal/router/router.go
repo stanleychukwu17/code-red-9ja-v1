@@ -66,6 +66,7 @@ import (
 	bodiesservice "free9ja/api/internal/service/bodies"
 	campaigngroupsservice "free9ja/api/internal/service/campaign_groups"
 	collationresults "free9ja/api/internal/service/collation_results"
+	controlcenterservice "free9ja/api/internal/service/control_center"
 	earningsservice "free9ja/api/internal/service/earnings"
 	electiongroupsservice "free9ja/api/internal/service/election_groups"
 	electionstats "free9ja/api/internal/service/election_stats"
@@ -189,6 +190,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pageVerificationsService := pageverificationsservice.NewPageVerificationsService(q, rdb, usersService, partiesService, auditService)
 	filesService := filesservice.NewFilesService(q, r2Svc, distributor)
 	campaignGroupsService := campaigngroupsservice.NewCampaignGroupsService(q, pool, rdb, partiesService)
+	controlCenterService := controlcenterservice.NewService(q, rdb)
 	teamService := teamservice.NewService(q, rdb)
 
 	// Wire services needed for background task processing
@@ -642,8 +644,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Get("/api/v1/polling-unit-updates/latest", pollingUnitUpdatesHandler.GetMyLatestUpdate)
 		r.Get("/api/v1/polling-unit-updates/issues", pollingUnitUpdatesHandler.ListActiveIssues)
 
-		// control center routes (authorized party admins, supervisors & platform admins only)
-		controlCenterAccess := apimiddleware.RequireControlCenterAccess(partiesService, utilsInstance)
+		// control center routes (super_admin & paid control_center_access members only)
+		controlCenterAccess := apimiddleware.RequireControlCenterAccess(partiesService, controlCenterService, utilsInstance)
 		r.Group(func(controlCenterRouter chi.Router) {
 			controlCenterRouter.Use(controlCenterAccess)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", pollingUnitUpdatesHandler.GetNewsLead)

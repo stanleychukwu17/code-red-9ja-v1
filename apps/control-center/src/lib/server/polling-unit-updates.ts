@@ -85,6 +85,7 @@ export const getPollingUnitUpdates = createServerFn({
 
 type NewsLeadInput = {
   partyId: number;
+  electionGroupId?: number;
   stateId?: number;
   selectorType?: string;
   senatorialDistrictId?: number;
@@ -100,6 +101,7 @@ export const getLiveFieldNewsLead = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     try {
       const queryParams = new URLSearchParams();
+      if (data.electionGroupId) queryParams.append("election_group_id", data.electionGroupId.toString());
       if (data.stateId) queryParams.append("state_id", data.stateId.toString());
       if (data.selectorType) queryParams.append("selector_type", data.selectorType);
       if (data.senatorialDistrictId) queryParams.append("senatorial_district_id", data.senatorialDistrictId.toString());

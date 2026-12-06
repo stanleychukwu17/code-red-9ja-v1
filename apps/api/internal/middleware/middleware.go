@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"free9ja/api/internal/db/queries"
 	"free9ja/api/internal/utils"
@@ -22,16 +23,22 @@ const ControlCenterAccessKey contextKey = "control_center_access"
 
 // ControlCenterAccess holds the verified party and geographic scope for a control-center request.
 type ControlCenterAccess struct {
-	PartyID int16
-	Scope   string // "national", "state", "lga", "ward"
-	StateID *int16
-	LgaID   *int32
-	WardID  *int32
+	PartyID         int16
+	ElectionGroupID int32
+	Scope           string // "national", "state", "lga", "ward"
+	StateID         *int16
+	LgaID           *int32
+	WardID          *int32
 }
 
 // ControlCenterPartyChecker resolves party existence by ID.
 type ControlCenterPartyChecker interface {
 	GetPartyByID(ctx context.Context, partyID int16) (queries.Party, error)
+}
+
+// ControlCenterAccessChecker looks up a user's control-center access record.
+type ControlCenterAccessChecker interface {
+	GetUserAccess(ctx context.Context, userID int64, partyID int16, electionGroupID int32) (*queries.GetControlCenterAccessByUserPartyAndElectionGroupRow, error)
 }
 
 // CampaignGroupAccessChecker defines the service interface needed for campaign group authorization.
@@ -245,6 +252,7 @@ func RequireCampaignGroupAccess(service CampaignGroupAccessChecker, utilsInstanc
 // and attaches their resolved access scope (national, state, lga, or ward) to the request context.
 func RequireControlCenterAccess(
 	partyChecker ControlCenterPartyChecker,
+	accessChecker ControlCenterAccessChecker,
 	utilsInstance *utils.Utils,
 ) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -279,11 +287,81 @@ func RequireControlCenterAccess(
 			var access ControlCenterAccess
 			authorized := false
 
-			if claims.HasRole("super_admin") {
-				access = ControlCenterAccess{PartyID: partyID, Scope: "national"}
-				authorized = true
+			// Read the election group ID from the query string if provided.
+			var electionGroupID int32
+			if egVal := r.URL.Query().Get("election_group_id"); egVal != "" {
+				parsedEG, egErr := strconv.ParseInt(egVal, 10, 32)
+				if egErr != nil || parsedEG <= 0 {
+					utilsInstance.RespondError(w, http.StatusBadRequest, "Invalid election_group_id")
+					return
+				}
+				electionGroupID = int32(parsedEG)
 			}
 
+			// A super admin can see everything in any party, narrowed by any requested area filters.
+			if claims.HasRole("super_admin") {
+				access = ControlCenterAccess{PartyID: partyID, ElectionGroupID: electionGroupID, Scope: "national"}
+				authorized = true
+				q := r.URL.Query()
+
+				if val := q.Get("state_id"); val != "" {
+					if v, err := strconv.ParseInt(val, 10, 16); err == nil && v > 0 {
+						s := int16(v)
+						access.StateID = &s
+					}
+				}
+
+				if val := q.Get("lga_id"); val != "" {
+					if v, err := strconv.ParseInt(val, 10, 32); err == nil && v > 0 {
+						l := int32(v)
+						access.LgaID = &l
+					}
+				}
+
+				if val := q.Get("ward_id"); val != "" {
+					if v, err := strconv.ParseInt(val, 10, 32); err == nil && v > 0 {
+						wID := int32(v)
+						access.WardID = &wID
+					}
+				}
+			} else if accessChecker != nil {
+				// Paid members need an election group ID so we know which election they paid for.
+				if electionGroupID <= 0 {
+					utilsInstance.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+					return
+				}
+
+				// Look up this user's paid access in the control center service.
+				row, err := accessChecker.GetUserAccess(r.Context(), claims.UserID, partyID, electionGroupID)
+				if err != nil {
+					utilsInstance.RespondError(w, http.StatusInternalServerError, "Failed to verify control center access")
+					return
+				}
+
+				// Make sure their access is active and not expired.
+				if row != nil && row.IsActive && (!row.ExpiresAt.Valid || row.ExpiresAt.Time.After(time.Now())) {
+					access = ControlCenterAccess{
+						PartyID:         partyID,
+						ElectionGroupID: electionGroupID,
+						Scope:           row.Scope,
+					}
+					if row.StateID.Valid {
+						v := row.StateID.Int16
+						access.StateID = &v
+					}
+					if row.LgaID.Valid {
+						v := row.LgaID.Int32
+						access.LgaID = &v
+					}
+					if row.WardID.Valid {
+						v := row.WardID.Int32
+						access.WardID = &v
+					}
+					authorized = true
+				}
+			}
+
+			// If they are still not allowed in, stop here.
 			if !authorized {
 				utilsInstance.RespondError(w, http.StatusForbidden, "You do not have permission to access this party control center")
 				return

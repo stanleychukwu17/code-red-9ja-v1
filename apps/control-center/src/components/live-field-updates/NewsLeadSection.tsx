@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
 import { getLiveFieldNewsLead } from "#/lib/server/polling-unit-updates";
@@ -108,12 +109,14 @@ export function NewsLeadSection() {
   } = useOperationalFilters();
 
   const { party } = useUserParty();
+  const { selectedGroup } = useElectionGroup();
   const fetchNewsLead = useServerFn(getLiveFieldNewsLead);
 
   useQuery({
     queryKey: [
       "live-field-updates-lead",
       party?.id,
+      selectedGroup?.id,
       stateId,
       selectorType,
       senatorialDistrictId,
@@ -127,6 +130,7 @@ export function NewsLeadSection() {
       fetchNewsLead({
         data: {
           partyId: party?.id as number,
+          electionGroupId: selectedGroup?.id,
           stateId,
           selectorType,
           senatorialDistrictId,
@@ -137,7 +141,7 @@ export function NewsLeadSection() {
           pollingUnitId,
         },
       }),
-    enabled: Boolean(party?.id),
+    enabled: Boolean(party?.id && selectedGroup?.id),
   });
 
   return (
