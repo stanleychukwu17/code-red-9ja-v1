@@ -642,6 +642,13 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Get("/api/v1/polling-unit-updates/latest", pollingUnitUpdatesHandler.GetMyLatestUpdate)
 		r.Get("/api/v1/polling-unit-updates/issues", pollingUnitUpdatesHandler.ListActiveIssues)
 
+		// control center routes (authorized party admins, supervisors & platform admins only)
+		controlCenterAccess := apimiddleware.RequireControlCenterAccess(partiesService, utilsInstance)
+		r.Group(func(controlCenterRouter chi.Router) {
+			controlCenterRouter.Use(controlCenterAccess)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", pollingUnitUpdatesHandler.GetNewsLead)
+		})
+
 		// polling unit results routes
 		r.Post("/api/v1/polling-unit-results", pollingUnitResultsHandler.SubmitResult)
 		r.Get("/api/v1/polling-unit-results", pollingUnitResultsHandler.ListResults)

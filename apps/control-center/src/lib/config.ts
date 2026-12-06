@@ -237,6 +237,8 @@ export const API_URL = {
   getFederalConstituencies: (query?: string | URLSearchParams) => withQuery(`${api}/federal-constituencies`, query),
   getStateConstituencies: (query?: string | URLSearchParams) => withQuery(`${api}/state-constituencies`, query),
   pollingUnitUpdates: (query?: string | URLSearchParams) => withQuery(`${api}/polling-unit-updates`, query),
+  pollingUnitUpdatesNewsLead: (partyId: number | string, query?: string | URLSearchParams) =>
+    withQuery(`${api}/control-center/parties/${partyId}/polling-unit-updates/news-lead`, query),
   pollingUnitResults: `${api}/polling-unit-results`,
   pollingUnitFinalResults: (query?: string | URLSearchParams) => withQuery(`${api}/polling-unit-final-results`, query),
   stateFinalResults: (query?: string | URLSearchParams) => withQuery(`${api}/state-final-results`, query),

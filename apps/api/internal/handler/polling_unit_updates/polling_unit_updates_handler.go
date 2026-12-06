@@ -3,6 +3,7 @@ package polling_unit_updates
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"free9ja/api/internal/config"
 	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db/queries"
@@ -464,4 +465,56 @@ func (h *Handler) ListActiveIssues(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Active issues retrieved successfully", issues)
+}
+
+// GetNewsLead handles deliberate news lead fetches using operational geography filters.
+func (h *Handler) GetNewsLead(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	stateID := q.Get("state_id")
+	selectorType := q.Get("selector_type")
+	senatorialDistrictID := q.Get("senatorial_district_id")
+	federalConstituencyID := q.Get("federal_constituency_id")
+	stateAssemblyConstituencyID := q.Get("state_assembly_constituency_id")
+	lgaID := q.Get("lga_id")
+	wardID := q.Get("ward_id")
+	pollingUnitID := q.Get("polling_unit_id")
+
+	fmt.Printf(
+		"[GetNewsLead] access => party_id=%d, scope=%q, state_id=%v, lga_id=%v, ward_id=%v | filters => state_id=%q, selector_type=%q, senatorial_district_id=%q, federal_constituency_id=%q, state_assembly_constituency_id=%q, lga_id=%q, ward_id=%q, polling_unit_id=%q\n",
+		access.PartyID,
+		access.Scope,
+		access.StateID,
+		access.LgaID,
+		access.WardID,
+		stateID,
+		selectorType,
+		senatorialDistrictID,
+		federalConstituencyID,
+		stateAssemblyConstituencyID,
+		lgaID,
+		wardID,
+		pollingUnitID,
+	)
+
+	h.utils.RespondSuccess(w, http.StatusOK, "News lead filters received", map[string]interface{}{
+		"access": map[string]interface{}{
+			"party_id": access.PartyID,
+			"scope":    access.Scope,
+			"state_id": access.StateID,
+			"lga_id":   access.LgaID,
+			"ward_id":  access.WardID,
+		},
+		"filters": map[string]interface{}{
+			"state_id":                       stateID,
+			"selector_type":                  selectorType,
+			"senatorial_district_id":         senatorialDistrictID,
+			"federal_constituency_id":        federalConstituencyID,
+			"state_assembly_constituency_id": stateAssemblyConstituencyID,
+			"lga_id":                         lgaID,
+			"ward_id":                        wardID,
+			"polling_unit_id":                pollingUnitID,
+		},
+	})
 }

@@ -7,10 +7,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/live-field-updates/feed")({
-  head: () =>
-    getPageHeader({
-      title: "Field Feed | Live Field Updates | Free9ja Control Center",
-    }),
+  head: () => getPageHeader({
+    title: "Live Field Updates",
+  }),
   component: LiveFieldUpdatesFeedPage,
 });
 

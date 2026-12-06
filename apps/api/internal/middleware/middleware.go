@@ -18,6 +18,21 @@ type contextKey string
 
 const ClaimsKey contextKey = "claims"
 const CampaignGroupKey contextKey = "campaign_group"
+const ControlCenterAccessKey contextKey = "control_center_access"
+
+// ControlCenterAccess holds the verified party and geographic scope for a control-center request.
+type ControlCenterAccess struct {
+	PartyID int16
+	Scope   string // "national", "state", "lga", "ward"
+	StateID *int16
+	LgaID   *int32
+	WardID  *int32
+}
+
+// ControlCenterPartyChecker resolves party existence by ID.
+type ControlCenterPartyChecker interface {
+	GetPartyByID(ctx context.Context, partyID int16) (queries.Party, error)
+}
 
 // CampaignGroupAccessChecker defines the service interface needed for campaign group authorization.
 type CampaignGroupAccessChecker interface {
@@ -41,6 +56,12 @@ func GetClaimsFromContext(ctx context.Context) (*utils.JWTClaims, bool) {
 func GetCampaignGroupFromContext(ctx context.Context) (queries.GetCampaignGroupByIDRow, bool) {
 	group, ok := ctx.Value(CampaignGroupKey).(queries.GetCampaignGroupByIDRow)
 	return group, ok
+}
+
+// GetControlCenterAccessFromContext extracts ControlCenterAccess from the request context.
+func GetControlCenterAccessFromContext(ctx context.Context) (ControlCenterAccess, bool) {
+	access, ok := ctx.Value(ControlCenterAccessKey).(ControlCenterAccess)
+	return access, ok
 }
 
 // AuthMiddleware extracts the JWT token from cookies or Authorization header,
@@ -215,6 +236,60 @@ func RequireCampaignGroupAccess(service CampaignGroupAccessChecker, utilsInstanc
 
 			// 5. Inject verified group into request context for downstream handlers
 			ctx := context.WithValue(r.Context(), CampaignGroupKey, group)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RequireControlCenterAccess validates that the user can access the target party's control center
+// and attaches their resolved access scope (national, state, lga, or ward) to the request context.
+func RequireControlCenterAccess(
+	partyChecker ControlCenterPartyChecker,
+	utilsInstance *utils.Utils,
+) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Make sure the user is logged in.
+			claims, ok := GetClaims(r)
+			if !ok || claims == nil {
+				utilsInstance.RespondError(w, http.StatusUnauthorized, "Unauthorized: missing or invalid authentication token")
+				return
+			}
+
+			// Get the party ID from the URL and make sure it is a valid number.
+			partyIDParam := chi.URLParam(r, "party_id")
+			parsedPartyID, err := strconv.ParseInt(partyIDParam, 10, 16)
+			if err != nil || parsedPartyID <= 0 {
+				utilsInstance.RespondError(w, http.StatusBadRequest, "Invalid party ID")
+				return
+			}
+			partyID := int16(parsedPartyID)
+
+			// Check that this party actually exists.
+			if _, err := partyChecker.GetPartyByID(r.Context(), partyID); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					utilsInstance.RespondError(w, http.StatusNotFound, "Party not found")
+					return
+				}
+				utilsInstance.RespondError(w, http.StatusInternalServerError, "Failed to resolve party")
+				return
+			}
+
+			// Start with no access, then check who this user is and what area they can see.
+			var access ControlCenterAccess
+			authorized := false
+
+			if claims.HasRole("super_admin") {
+				access = ControlCenterAccess{PartyID: partyID, Scope: "national"}
+				authorized = true
+			}
+
+			if !authorized {
+				utilsInstance.RespondError(w, http.StatusForbidden, "You do not have permission to access this party control center")
+				return
+			}
+
+			ctx := context.WithValue(r.Context(), ControlCenterAccessKey, access)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
