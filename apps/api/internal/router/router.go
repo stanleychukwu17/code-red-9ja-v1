@@ -31,6 +31,7 @@ import (
 	authhandler "free9ja/api/internal/handler/auth"
 	bodieshandler "free9ja/api/internal/handler/bodies"
 	campaigngroupshandler "free9ja/api/internal/handler/campaign_groups"
+	controlcenterhandler "free9ja/api/internal/handler/control_center"
 	electiongroupshandler "free9ja/api/internal/handler/election_groups"
 	electionresultshandler "free9ja/api/internal/handler/election_results"
 	electionstatshandler "free9ja/api/internal/handler/election_stats"
@@ -226,6 +227,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pollingUnitsHandler := pollingunitshandler.NewHandler(pollingUnitsService, bodiesService, q, utilsInstance)
 	officesHandler := officeshandler.NewHandler(officesService, auditService, utilsInstance)
 	campaignGroupsHandler := campaigngroupshandler.NewHandler(campaignGroupsService, utilsInstance)
+	controlCenterHandler := controlcenterhandler.NewHandler(controlCenterService, utilsInstance)
 	electionGroupsHandler := electiongroupshandler.NewHandler(electionGroupsService, auditService, utilsInstance)
 	electionStatsHandler := electionstatshandler.NewHandler(electionStatsService, electionGroupsService, statesService, bodiesService, wardsService, partiesService, permissionsService, pool, utilsInstance)
 	electionsHandler := electionshandler.NewHandler(electionsService, usersService, auditService, utilsInstance, partiesService, electionGroupsService)
@@ -648,7 +650,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		controlCenterAccess := apimiddleware.RequireControlCenterAccess(partiesService, controlCenterService, utilsInstance)
 		r.Group(func(controlCenterRouter chi.Router) {
 			controlCenterRouter.Use(controlCenterAccess)
-			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", pollingUnitUpdatesHandler.GetNewsLead)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", controlCenterHandler.GetNewsLead)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/summary", controlCenterHandler.GetResultsUploadedSummary)
 		})
 
 		// polling unit results routes

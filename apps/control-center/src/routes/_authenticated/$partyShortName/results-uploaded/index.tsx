@@ -196,7 +196,7 @@ const SAMPLE_UPLOAD_ROW = {
 
 function AgentUploadRow({ item }: { item: typeof SAMPLE_UPLOAD_ROW }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card p-4">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-sidebar-mobile bg-sidebar-softer/50 p-4">
       {/* Left: Avatar + Agent & PU Details */}
       <div className="flex items-start gap-3.5 min-w-0">
         <span className="size-12 rounded-full ring-2 ring-blue-500 bg-muted text-xs font-bold text-foreground flex items-center justify-center shrink-0">
@@ -223,7 +223,7 @@ function AgentUploadRow({ item }: { item: typeof SAMPLE_UPLOAD_ROW }) {
         <div className="flex items-end gap-3">
           <div className="flex flex-col items-center gap-1">
             <span className="text-[11px] font-semibold text-foreground">Agent</span>
-            <div className="relative size-14 rounded-lg overflow-hidden border border-border bg-muted">
+            <div className="relative w-15 h-20 rounded-lg overflow-hidden border border-border bg-muted">
               <img
                 src={item.agentImage}
                 alt="Agent uploaded sheet"
@@ -239,7 +239,7 @@ function AgentUploadRow({ item }: { item: typeof SAMPLE_UPLOAD_ROW }) {
             <span className="text-[11px] font-semibold text-foreground border-b-2 border-blue-500 px-1">
               Inec
             </span>
-            <div className="relative size-14 rounded-lg overflow-hidden border border-border bg-muted">
+            <div className="relative w-15 h-20 rounded-lg overflow-hidden border border-border bg-muted">
               <img
                 src={item.inecImage}
                 alt="INEC uploaded sheet"

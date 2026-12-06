@@ -236,3 +236,53 @@ export const getElectoralUnitsBreakdown = createServerFn({ method: "GET" })
     }
   });
 
+type ResultsUploadedSummaryInput = {
+  partyId: number;
+  electionGroupId?: number;
+  electionId?: number;
+  officeId?: number;
+  resultType?: string;
+  stateId?: number;
+  selectorType?: string;
+  senatorialDistrictId?: number;
+  federalConstituencyId?: number;
+  stateConstituencyId?: number;
+  lgaId?: number;
+  wardId?: number;
+  pollingUnitId?: number;
+};
+
+export const getResultsUploadedSummary = createServerFn({ method: "GET" })
+  .inputValidator((data: ResultsUploadedSummaryInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams();
+      if (data.electionGroupId) params.append("election_group_id", String(data.electionGroupId));
+      if (data.electionId) params.append("election_id", String(data.electionId));
+      if (data.officeId) params.append("office_id", String(data.officeId));
+      if (data.resultType) params.append("result_type", data.resultType);
+      if (data.stateId) params.append("state_id", String(data.stateId));
+      if (data.selectorType) params.append("selector_type", data.selectorType);
+      if (data.senatorialDistrictId)
+        params.append("senatorial_district_id", String(data.senatorialDistrictId));
+      if (data.federalConstituencyId)
+        params.append("federal_constituency_id", String(data.federalConstituencyId));
+      if (data.stateConstituencyId)
+        params.append("state_constituency_id", String(data.stateConstituencyId));
+      if (data.lgaId) params.append("lga_id", String(data.lgaId));
+      if (data.wardId) params.append("ward_id", String(data.wardId));
+      if (data.pollingUnitId) params.append("polling_unit_id", String(data.pollingUnitId));
+
+      const response = await apiFetch(
+        API_URL.resultsUploadedSummary(data.partyId, params),
+      );
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          "Failed to fetch results uploaded summary: " + (error as Error).message,
+      };
+    }
+  });
+

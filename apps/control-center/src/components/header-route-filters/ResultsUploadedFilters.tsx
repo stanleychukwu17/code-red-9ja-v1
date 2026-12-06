@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { FilterSelect } from "../OperationalFilterBar";
 import { OfficeFilter } from "./OfficeFilter";
 
 // Filters for /results-uploaded
 export function ResultsUploadedFilters() {
-  const [resultType, setResultType] = useState("ec8a");
+  const { resultType, setResultType } = useOperationalFilters();
 
   return (
     <div className="flex flex-wrap items-end gap-3">

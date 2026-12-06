@@ -5,6 +5,7 @@ import {
   setFederalConstituencyId,
   setLgaId,
   setPollingUnitId,
+  setResultType,
   setSelectorType,
   setSenatorialDistrictId,
   setStateConstituencyId,
@@ -29,6 +30,7 @@ export const useOperationalFilters = () => {
     setLgaId: (id?: number) => dispatch(setLgaId(id)),
     setWardId: (id?: number) => dispatch(setWardId(id)),
     setPollingUnitId: (id?: number) => dispatch(setPollingUnitId(id)),
+    setResultType: (type: string) => dispatch(setResultType(type)),
     resetOperationalFilters: () => dispatch(resetOperationalFilters()),
   };
 };

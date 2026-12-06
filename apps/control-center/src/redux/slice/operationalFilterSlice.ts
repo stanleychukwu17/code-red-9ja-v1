@@ -16,6 +16,7 @@ export type OperationalFilterState = {
   lgaId: number | undefined;
   wardId: number | undefined;
   pollingUnitId: number | undefined;
+  resultType: string;
 };
 
 const initialState: OperationalFilterState = {
@@ -27,6 +28,7 @@ const initialState: OperationalFilterState = {
   lgaId: undefined,
   wardId: undefined,
   pollingUnitId: undefined,
+  resultType: "ec8a",
 };
 
 const clearSubLgaScope = (reduxState: OperationalFilterState) => {
@@ -80,6 +82,9 @@ export const operationalFilterSlice = createSlice({
     setPollingUnitId: (reduxState, action: PayloadAction<number | undefined>) => {
       reduxState.pollingUnitId = action.payload;
     },
+    setResultType: (reduxState, action: PayloadAction<string>) => {
+      reduxState.resultType = action.payload;
+    },
     resetOperationalFilters: () => initialState,
   },
 });
@@ -93,6 +98,7 @@ export const {
   setLgaId,
   setWardId,
   setPollingUnitId,
+  setResultType,
   resetOperationalFilters,
 } = operationalFilterSlice.actions;
 
