@@ -170,8 +170,7 @@ SELECT
   pu.state_name
 FROM inec_polling_unit_results r
 JOIN polling_units pu ON r.polling_unit_id = pu.id
-WHERE r.election_group_id = sqlc.arg('election_group_id')
-  AND (sqlc.narg('election_id')::int IS NULL OR r.election_id = sqlc.narg('election_id')::int)
+WHERE r.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('state_id')::smallint IS NULL OR r.state_id = sqlc.narg('state_id')::smallint)
   AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR r.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
   AND (sqlc.narg('ward_id')::int IS NULL OR r.ward_id = sqlc.narg('ward_id')::int)
@@ -189,12 +188,7 @@ ORDER BY inec_result_id, vote_count DESC, party_short_name;
 -- name: GetInecUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS inec_uploaded_count,
-  COUNT(*) FILTER (
-    WHERE status IN ('disputed', 'nullified')
-       OR is_valid_result_sheet = FALSE
-       OR result_is_ai_generated = TRUE
-       OR cardinality(dispute_codes) > 0
-  )::bigint AS inec_flagged_count
+  COUNT(*) FILTER (WHERE status IN ('disputed', 'nullified'))::bigint AS inec_flagged_count
 FROM inec_polling_unit_results
 WHERE election_id = sqlc.arg('election_id')
   AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)

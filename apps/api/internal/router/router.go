@@ -200,6 +200,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		bodiesService,
 		wardsService,
 		pollingUnitsService,
+		electionsService,
 	)
 	teamService := teamservice.NewService(q, rdb)
 
@@ -662,6 +663,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", controlCenterHandler.GetNewsLead)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/summary", controlCenterHandler.GetResultsUploadedSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec", controlCenterHandler.GetInecUploadedResults)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec-not-uploaded", controlCenterHandler.GetInecNotUploadedPollingUnits)
 		})
 
 		// polling unit results routes

@@ -178,23 +178,19 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
   });
-
   const summary = summaryResponse?.data;
 
-  const buildUploadStats = (
-    defaults: UploadStatItem[],
-    values: number[],
-    suffixes: string[],
-  ): UploadStatItem[] =>
-    defaults.map((item, idx) => {
-      const count = values[idx] ?? 0;
-      return {
-        ...item,
-        label: `${count.toLocaleString()} ${suffixes[idx]}`,
-        value: count,
-      };
-    });
+  // Put real numbers and labels into a chart list
+  const buildUploadStats = (defaults: UploadStatItem[], values: number[], suffixes: string[]): UploadStatItem[] => defaults.map((item, idx) => {
+    const count = values[idx] ?? 0;
+    return {
+      ...item,
+      label: `${count.toLocaleString()} ${suffixes[idx]}`,
+      value: count,
+    };
+  });
 
+  // Build the list for the party agents chart
   const agentUploadStats = useMemo<UploadStatItem[]>(() => {
     if (!summary) {
       return AGENT_UPLOAD_STATS;
@@ -219,6 +215,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
     );
   }, [summary]);
 
+  // Build the list for the INEC officers chart
   const inecUploadStats = useMemo<UploadStatItem[]>(() => {
     if (!summary) {
       return INEC_UPLOAD_STATS;

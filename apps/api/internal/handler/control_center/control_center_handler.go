@@ -128,6 +128,7 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 
 	//====================
 	// fetch the parties stats for their agents
+	//====================
 	// Count total party agents assigned for this election group, party, and geo filter.
 	totalPartyAgents, err := h.service.CountPartyAgents(r.Context(), access.ElectionGroupID, access.PartyID, geo)
 	if err != nil {
@@ -151,7 +152,7 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 
 	//====================
 	// fetch inec stats
-
+	//====================
 	// Total polling units covered by the selected election and geo filters.
 	totalPollingUnits, err := h.service.CountPollingUnitsForSummary(r.Context(), *electionID, geo)
 	if err != nil {
@@ -169,45 +170,84 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Count polling units without INEC results yet, never below zero
 	inecNotUploadedCount := max(int64(0), totalPollingUnits-inecCounts.InecUploadedCount)
 
 	h.utils.RespondSuccess(w, http.StatusOK, "Results uploaded summary fetched", map[string]interface{}{
-		"total_party_agents":       totalPartyAgents,
-		"uploaded_count":           summaryCounts.UploadedCount,
-		"not_uploaded_count":       notUploadedCount,
-		"disrupted_count":          summaryCounts.DisruptedCount,
-		"inec_mismatch_count":      summaryCounts.InecMismatchCount,
-		"total_polling_units":      totalPollingUnits,
-		"inec_uploaded_count":      inecCounts.InecUploadedCount,
-		"inec_not_uploaded_count":  inecNotUploadedCount,
-		"inec_flagged_count":       inecCounts.InecFlaggedCount,
+		"total_party_agents":      totalPartyAgents,
+		"uploaded_count":          summaryCounts.UploadedCount,
+		"not_uploaded_count":      notUploadedCount,
+		"disrupted_count":         summaryCounts.DisruptedCount,
+		"inec_mismatch_count":     summaryCounts.InecMismatchCount,
+		"total_polling_units":     totalPollingUnits,
+		"inec_uploaded_count":     inecCounts.InecUploadedCount,
+		"inec_not_uploaded_count": inecNotUploadedCount,
+		"inec_flagged_count":      inecCounts.InecFlaggedCount,
 	})
 }
 
 // GetInecUploadedResults returns INEC uploaded result sheets for the control-center results view.
 func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request) {
+	// Check what this user is allowed to see
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
+	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
 	electionID := parsePositiveInt32(q.Get("election_id"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
 	cursor := parsePositiveInt64(q.Get("cursor"))
-	limit := int32(20)
+	limit := int32(30)
 	if l := parsePositiveInt32(q.Get("limit")); l != nil {
 		limit = *l
 	}
+
+	// Keep the area filters inside the user's allowed area
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
+	// Get this page of INEC uploaded results
 	page, err := h.service.ListInecUploadedResults(r.Context(), controlcenterservice.ListInecUploadedResultsParams{
-		ElectionGroupID: access.ElectionGroupID,
-		ElectionID:      electionID,
-		Geo:             geo,
-		Cursor:          cursor,
-		Limit:           limit,
+		ElectionID: *electionID,
+		Geo:        geo,
+		Cursor:     cursor,
+		Limit:      limit,
 	})
+
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch INEC uploaded results")
 		return
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "INEC uploaded results fetched", page)
+}
+
+// GetInecNotUploadedPollingUnits returns polling units where INEC has not uploaded results yet.
+func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	cursor := parsePositiveInt64(q.Get("cursor"))
+	limit := int32(30)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "INEC not uploaded filters received", map[string]interface{}{
+		"access": map[string]interface{}{
+			"party_id":          access.PartyID,
+			"election_group_id": access.ElectionGroupID,
+			"scope":             access.Scope,
+		},
+		"filters": map[string]interface{}{
+			"election_id": electionID,
+			"cursor":      cursor,
+			"limit":       limit,
+			"geo":         geo,
+		},
+	})
 }

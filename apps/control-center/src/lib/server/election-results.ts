@@ -35,25 +35,49 @@ export const getResultsUploadedSummary = createServerFn({ method: "GET" })
 type InecUploadedResultsInput = OperationalQueryInput & {
   partyId: number;
   electionId?: number;
+  cursor?: number;
+  limit?: number;
 };
+
+async function fetchInecResultsEndpoint(
+  buildUrl: (partyId: number, params: URLSearchParams) => string,
+  data: InecUploadedResultsInput,
+  errorPrefix: string,
+) {
+  try {
+    const params = buildOperationalQueryParams(data, {
+      election_id: data.electionId,
+      cursor: data.cursor,
+      limit: data.limit,
+    });
+
+    const response = await apiFetch(buildUrl(data.partyId, params));
+    return response.json();
+  } catch (error) {
+    return {
+      success: false,
+      message: `${errorPrefix}: ${(error as Error).message}`,
+    };
+  }
+}
 
 export const getInecUploadedResults = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
-  .handler(async ({ data }) => {
-    try {
-      const params = buildOperationalQueryParams(data, {
-        election_id: data.electionId,
-      });
+  .handler(({ data }) =>
+    fetchInecResultsEndpoint(
+      API_URL.resultsUploadedInec,
+      data,
+      "Failed to fetch INEC uploaded results",
+    ),
+  );
 
-      const response = await apiFetch(
-        API_URL.resultsUploadedInec(data.partyId, params),
-      );
-      return response.json();
-    } catch (error) {
-      return {
-        success: false,
-        message: "Failed to fetch INEC uploaded results: " + (error as Error).message,
-      };
-    }
-  });
+export const getInecNotUploadedPollingUnits = createServerFn({ method: "GET" })
+  .inputValidator((data: InecUploadedResultsInput) => data)
+  .handler(({ data }) =>
+    fetchInecResultsEndpoint(
+      API_URL.resultsUploadedInecNotUploaded,
+      data,
+      "Failed to fetch polling units without INEC results",
+    ),
+  );
 

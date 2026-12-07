@@ -28,6 +28,7 @@ type StateConstituencyLookup interface {
 type LGALookup interface {
 	GetLGAByID(ctx context.Context, id int32) (queries.Lga, error)
 	GetLGAs(ctx context.Context, stateID int32) ([]queries.Lga, error)
+	GetNationalMetrics(ctx context.Context) (queries.NationalMetric, error)
 }
 
 type WardLookup interface {
@@ -36,6 +37,10 @@ type WardLookup interface {
 
 type PollingUnitLookup interface {
 	GetPollingUnitByID(ctx context.Context, id int32) (queries.PollingUnit, error)
+}
+
+type ElectionLookup interface {
+	GetElectionByID(ctx context.Context, id int32) (queries.ElectionDetails, error)
 }
 
 type Service struct {
@@ -47,6 +52,7 @@ type Service struct {
 	bodiesService                LGALookup
 	wardsService                 WardLookup
 	pollingUnitsService          PollingUnitLookup
+	electionsService             ElectionLookup
 }
 
 type ScopedGeoFilters struct {
@@ -69,6 +75,7 @@ func NewService(
 	bodiesService LGALookup,
 	wardsService WardLookup,
 	pollingUnitsService PollingUnitLookup,
+	electionsService ElectionLookup,
 ) *Service {
 	return &Service{
 		queries:                      q,
@@ -79,6 +86,7 @@ func NewService(
 		bodiesService:                bodiesService,
 		wardsService:                 wardsService,
 		pollingUnitsService:          pollingUnitsService,
+		electionsService:             electionsService,
 	}
 }
 
@@ -279,59 +287,59 @@ type InecUploadSummaryParams struct {
 
 // CountPollingUnitsForSummary reads pre-computed polling_units_count for the tightest scope between election and geo filters.
 func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID int32, geo ScopedGeoFilters) (int64, error) {
+	// One polling unit picked means the total is 1.
 	if geo.PollingUnitID != nil {
 		return 1, nil
 	}
 
-	election, err := s.queries.GetElectionInstanceByID(ctx, electionID)
+	// Look up the election to see what area it covers.
+	election, err := s.electionsService.GetElectionByID(ctx, electionID)
 	if err != nil {
 		return 0, err
 	}
 
+	// If a ward is picked, return how many polling units are in that ward.
 	if wardID := firstNonNilInt32(geo.WardID, utils.PtrFromPgInt4(election.WardID)); wardID != nil {
-		row, err := s.queries.GetWardByID(ctx, *wardID)
+		row, err := s.wardsService.GetWardByID(ctx, *wardID)
 		if err != nil {
 			return 0, err
 		}
 		return int64(row.PollingUnitsCount), nil
 	}
 
+	// If a list of LGAs was picked, add up their polling units.
 	if len(geo.LgaIDs) > 0 {
 		return s.queries.SumLGAPollingUnitsCountByIDs(ctx, geo.LgaIDs)
 	}
 
+	// If one LGA is picked, return how many polling units are in it.
 	if lgaID := firstNonNilInt32(geo.LgaID, utils.PtrFromPgInt4(election.LgaID)); lgaID != nil {
-		row, err := s.queries.GetLGAByID(ctx, *lgaID)
+		row, err := s.bodiesService.GetLGAByID(ctx, *lgaID)
 		if err != nil {
 			return 0, err
 		}
 		return int64(row.PollingUnitsCount), nil
 	}
 
-	if stateConstID := firstNonNilInt32(geo.StateConstituencyID, utils.PtrFromPgInt4(election.StateConstituencyID)); stateConstID != nil {
-		row, err := s.queries.GetStateConstituencyByID(ctx, *stateConstID)
-		if err != nil {
-			return 0, err
-		}
-		return int64(row.PollingUnitsCount), nil
-	}
-
+	// If a federal constituency is picked, return how many polling units are in it.
 	if fedConstID := firstNonNilInt32(geo.FederalConstituencyID, utils.PtrFromPgInt4(election.FederalConstituencyID)); fedConstID != nil {
-		row, err := s.queries.GetFederalConstituencyByID(ctx, *fedConstID)
+		row, err := s.federalConstituenciesService.GetFederalConstituencyByID(ctx, *fedConstID)
 		if err != nil {
 			return 0, err
 		}
 		return int64(row.PollingUnitsCount), nil
 	}
 
+	// If a senatorial district is picked, return how many polling units are in it.
 	if senDistID := firstNonNilInt32(geo.SenatorialDistrictID, utils.PtrFromPgInt4(election.SenatorialDistrictID)); senDistID != nil {
-		row, err := s.queries.GetSenatorialDistrictByID(ctx, *senDistID)
+		row, err := s.senatorialDistrictsService.GetSenatorialDistrictByID(ctx, *senDistID)
 		if err != nil {
 			return 0, err
 		}
 		return int64(row.PollingUnitsCount), nil
 	}
 
+	// If a state is picked, return how many polling units are in that state.
 	var stateID *int16
 	if geo.StateID != nil {
 		stateID = geo.StateID
@@ -340,20 +348,24 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 		stateID = &v
 	}
 	if stateID != nil {
-		row, err := s.queries.GetStateDetailsByID(ctx, int32(*stateID))
+		row, err := s.queries.GetStateDetailsByID(ctx, *stateID)
 		if err != nil {
 			return 0, err
 		}
 		return int64(row.PollingUnitsCount), nil
 	}
 
-	nm, err := s.queries.GetNationalMetrics(ctx)
+	// If no smaller place is picked, get the numbers for the whole country.
+	nm, err := s.bodiesService.GetNationalMetrics(ctx)
 	if err != nil {
 		return 0, err
 	}
+
+	// Return the total polling units in the country.
 	return int64(nm.PollingUnitsCount), nil
 }
 
+// Pick the first number that is not empty
 func firstNonNilInt32(a, b *int32) *int32 {
 	if a != nil {
 		return a
@@ -384,15 +396,15 @@ type InecUploadedResultsPage struct {
 }
 
 type ListInecUploadedResultsParams struct {
-	ElectionGroupID int32
-	ElectionID      *int32
-	Geo             ScopedGeoFilters
-	Cursor          *int64
-	Limit           int32
+	ElectionID int32
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
 }
 
 // ListInecUploadedResults returns paginated INEC uploaded result sheets and their party scores for the given filters.
 func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUploadedResultsParams) (*InecUploadedResultsPage, error) {
+	// Keep page size between 1 and 100
 	limit := params.Limit
 	if limit <= 0 {
 		limit = 20
@@ -400,31 +412,34 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		limit = 100
 	}
 
+	// Fetch one extra row to see if there is a next page
 	rows, err := s.queries.ListINECPollingUnitResults(ctx, queries.ListINECPollingUnitResultsParams{
-		ElectionGroupID: params.ElectionGroupID,
-		ElectionID:      utils.PgInt4FromPtr(params.ElectionID),
-		StateID:         utils.PgInt2FromPtrNullable(params.Geo.StateID),
-		LgaIds:          params.Geo.LgaIDs,
-		WardID:          utils.PgInt4FromPtr(params.Geo.WardID),
-		PollingUnitID:   utils.PgInt4FromPtr(params.Geo.PollingUnitID),
-		Cursor:          utils.PgInt8FromPtr(params.Cursor),
-		LimitVal:        limit + 1,
+		ElectionID:    params.ElectionID,
+		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:        params.Geo.LgaIDs,
+		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		Cursor:        utils.PgInt8FromPtr(params.Cursor),
+		LimitVal:      limit + 1,
 	})
 	if err != nil {
 		return nil, err
 	}
 
+	// Check if more rows exist and trim the extra one
 	hasMore := len(rows) > int(limit)
 	if hasMore {
 		rows = rows[:limit]
 	}
 
+	// Save the last row's ID so the next page can start after it
 	var nextCursor *int64
 	if hasMore && len(rows) > 0 {
 		id := rows[len(rows)-1].ID
 		nextCursor = &id
 	}
 
+	// Load party scores for all these results and group them by result ID
 	scoresByResult := make(map[int64][]queries.InecPollingUnitResultScore)
 	if len(rows) > 0 {
 		resultIDs := make([]int64, len(rows))
@@ -440,6 +455,7 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		}
 	}
 
+	// Put each result together with its party scores
 	items := make([]InecUploadedResultItem, 0, len(rows))
 	for _, r := range rows {
 		sc := scoresByResult[r.ID]

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getElectionGroupElections, type ElectionGroupElection } from "#/lib/server/election_groups";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
@@ -50,6 +50,17 @@ export function OfficeFilter() {
     selectedElection?.office_id && offices.some((o) => o.id === String(selectedElection.office_id))
       ? String(selectedElection.office_id)
       : offices[0]?.id ?? "";
+
+  // Auto-select the first election in Redux when none is selected or it doesn't belong to this group.
+  useEffect(() => {
+    if (elections.length === 0) return;
+    const hasValidSelection = Boolean(
+      selectedElection?.office_id && offices.some((o) => o.id === String(selectedElection.office_id)),
+    );
+    if (!hasValidSelection) {
+      setElection(elections[0]);
+    }
+  }, [elections, offices, selectedElection?.office_id, setElection]);
 
   return (
     <FilterSelect

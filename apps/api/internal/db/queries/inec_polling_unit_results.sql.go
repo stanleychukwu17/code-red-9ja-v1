@@ -118,12 +118,7 @@ func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, 
 const getInecUploadSummaryCounts = `-- name: GetInecUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS inec_uploaded_count,
-  COUNT(*) FILTER (
-    WHERE status IN ('disputed', 'nullified')
-       OR is_valid_result_sheet = FALSE
-       OR result_is_ai_generated = TRUE
-       OR cardinality(dispute_codes) > 0
-  )::bigint AS inec_flagged_count
+  COUNT(*) FILTER (WHERE status IN ('disputed', 'nullified'))::bigint AS inec_flagged_count
 FROM inec_polling_unit_results
 WHERE election_id = $1
   AND ($2::smallint IS NULL OR state_id = $2::smallint)
@@ -232,26 +227,24 @@ SELECT
   pu.state_name
 FROM inec_polling_unit_results r
 JOIN polling_units pu ON r.polling_unit_id = pu.id
-WHERE r.election_group_id = $1
-  AND ($2::int IS NULL OR r.election_id = $2::int)
-  AND ($3::smallint IS NULL OR r.state_id = $3::smallint)
-  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR r.lga_id = ANY($4::int[]))
-  AND ($5::int IS NULL OR r.ward_id = $5::int)
-  AND ($6::int IS NULL OR r.polling_unit_id = $6::int)
-  AND ($7::bigint IS NULL OR r.id < $7::bigint)
+WHERE r.election_id = $1
+  AND ($2::smallint IS NULL OR r.state_id = $2::smallint)
+  AND (COALESCE(array_length($3::int[], 1), 0) = 0 OR r.lga_id = ANY($3::int[]))
+  AND ($4::int IS NULL OR r.ward_id = $4::int)
+  AND ($5::int IS NULL OR r.polling_unit_id = $5::int)
+  AND ($6::bigint IS NULL OR r.id < $6::bigint)
 ORDER BY r.id DESC
-LIMIT $8
+LIMIT $7
 `
 
 type ListINECPollingUnitResultsParams struct {
-	ElectionGroupID int32       `json:"election_group_id"`
-	ElectionID      pgtype.Int4 `json:"election_id"`
-	StateID         pgtype.Int2 `json:"state_id"`
-	LgaIds          []int32     `json:"lga_ids"`
-	WardID          pgtype.Int4 `json:"ward_id"`
-	PollingUnitID   pgtype.Int4 `json:"polling_unit_id"`
-	Cursor          pgtype.Int8 `json:"cursor"`
-	LimitVal        int32       `json:"limit_val"`
+	ElectionID    int32       `json:"election_id"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	Cursor        pgtype.Int8 `json:"cursor"`
+	LimitVal      int32       `json:"limit_val"`
 }
 
 type ListINECPollingUnitResultsRow struct {
@@ -289,7 +282,6 @@ type ListINECPollingUnitResultsRow struct {
 
 func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPollingUnitResultsParams) ([]ListINECPollingUnitResultsRow, error) {
 	rows, err := q.db.Query(ctx, listINECPollingUnitResults,
-		arg.ElectionGroupID,
 		arg.ElectionID,
 		arg.StateID,
 		arg.LgaIds,

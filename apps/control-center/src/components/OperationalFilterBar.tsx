@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
 import { SelectSenatorialDistrict } from "@repo/ui/components/selects/senatorial-district-select";
@@ -85,6 +86,13 @@ export function OperationalFilterBar() {
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
     : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
+
+  // Auto-select the first election group in Redux when none is selected yet.
+  useEffect(() => {
+    if (!selectedGroup?.id && electionGroups.length > 0) {
+      setElectionGroup(electionGroups[0]);
+    }
+  }, [selectedGroup?.id, electionGroups, setElectionGroup]);
 
   return (
     <div className="flex flex-wrap items-end gap-3">
