@@ -285,28 +285,24 @@ func RequireControlCenterAccess(
 			var access ControlCenterAccess
 			authorized := false
 
-			// Read the election group ID from the query string if provided.
-			var electionGroupID int32
-			if egVal := r.URL.Query().Get("election_group_id"); egVal != "" {
-				parsedEG, egErr := strconv.ParseInt(egVal, 10, 32)
-				if egErr != nil || parsedEG <= 0 {
-					utilsInstance.RespondError(w, http.StatusBadRequest, "Invalid election_group_id")
-					return
-				}
-				electionGroupID = int32(parsedEG)
+			// Every control center request must include a valid election_group_id.
+			egVal := r.URL.Query().Get("election_group_id")
+			if egVal == "" {
+				utilsInstance.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+				return
 			}
+			parsedEG, egErr := strconv.ParseInt(egVal, 10, 32)
+			if egErr != nil || parsedEG <= 0 {
+				utilsInstance.RespondError(w, http.StatusBadRequest, "Invalid election_group_id")
+				return
+			}
+			electionGroupID := int32(parsedEG)
 
 			// A super admin can see everything in any party.
 			if claims.HasRole("super_admin") {
 				access = ControlCenterAccess{PartyID: partyID, ElectionGroupID: electionGroupID, Scope: "national"}
 				authorized = true
 			} else if accessChecker != nil {
-				// Paid members need an election group ID so we know which election they paid for.
-				if electionGroupID <= 0 {
-					utilsInstance.RespondError(w, http.StatusBadRequest, "election_group_id is required")
-					return
-				}
-
 				// Look up this user's paid access in the control center service.
 				row, err := accessChecker.GetUserAccess(r.Context(), claims.UserID, partyID, electionGroupID)
 				if err != nil {

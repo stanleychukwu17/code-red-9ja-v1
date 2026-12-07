@@ -30,19 +30,6 @@ export const getStates = createServerFn()
     }
   });
 
-export const getCities = createServerFn()
-  .inputValidator((data: { stateId: number; limit?: number; cursor?: string | number }) => data)
-  .handler(async ({ data: { stateId, limit, cursor } }) => {
-    try {
-      const url = API_URL.getCities(stateId, limit, cursor);
-      const response = await apiFetch(url);
-      const data = await response.json();
-      return data;
-    } catch (error) {
-      return { status: "failed", error: "Failed to fetch cities from API, Maybe the backend server is currently down" };
-    }
-  });
-
 export const getSenatorialDistricts = createServerFn()
   .inputValidator((data: { stateId?: number; limit?: number; cursor?: string | number } | undefined) => data)
   .handler(async ({ data }) => {

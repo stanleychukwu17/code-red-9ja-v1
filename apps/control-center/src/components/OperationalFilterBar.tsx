@@ -2,11 +2,10 @@ import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
 import { SelectSenatorialDistrict } from "@repo/ui/components/selects/senatorial-district-select";
 import { SelectFederalConstituency } from "@repo/ui/components/selects/federal-constituency-select";
-import { SelectStateConstituency } from "@repo/ui/components/selects/state-constituency-select";
 import { SelectLga } from "@repo/ui/components/selects/lga-select";
 import { SelectWard } from "@repo/ui/components/selects/ward-select";
 import { SelectPollingUnit } from "@repo/ui/components/selects/polling-unit-select";
-import { getFederalConstituencies, getSenatorialDistricts, getStateConstituencies, getStates } from "#/lib/server/countries";
+import { getFederalConstituencies, getSenatorialDistricts, getStates } from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
@@ -72,7 +71,6 @@ export function OperationalFilterBar() {
     selectorType,
     senatorialDistrictId,
     federalConstituencyId,
-    stateConstituencyId,
     lgaId,
     wardId,
     pollingUnitId,
@@ -80,7 +78,6 @@ export function OperationalFilterBar() {
     setSelectorType,
     setSenatorialDistrictId,
     setFederalConstituencyId,
-    setStateConstituencyId,
     setLgaId,
     setWardId,
     setPollingUnitId,
@@ -130,7 +127,6 @@ export function OperationalFilterBar() {
           { value: "all", label: "All geography" },
           { value: "senatorial", label: "Senatorial district" },
           { value: "federal", label: "Federal constituency" },
-          { value: "state_constituency", label: "State constituency" },
         ]}
       />
 
@@ -167,22 +163,6 @@ export function OperationalFilterBar() {
         </div>
       )}
 
-      {selectorType === "state_constituency" && (
-        <div className="space-y-1">
-          <span className={LABEL_CLASS}>State constituency:</span>
-          <SelectStateConstituency
-            selectedId={stateConstituencyId}
-            stateId={stateId}
-            disabled={!stateId}
-            fetchStateConstituencies={getStateConstituencies}
-            showAll="All Constituencies"
-            update={(constituency) => setStateConstituencyId(constituency?.id ? Number(constituency.id) : undefined)}
-            size="sm"
-            className="h-8.5 text-xs rounded-lg w-40 border-none"
-          />
-        </div>
-      )}
-
       {/* LGA Filter (scoped by State + optional district/constituency) */}
       <div className="space-y-1">
         <span className={LABEL_CLASS}>Lga:</span>
@@ -191,7 +171,6 @@ export function OperationalFilterBar() {
           stateId={stateId}
           senatorialDistrictId={senatorialDistrictId}
           federalConstituencyId={federalConstituencyId}
-          stateConstituencyId={stateConstituencyId}
           disabled={!stateId}
           fetchLGAs={getLGAs}
           showAll="All LGAs"

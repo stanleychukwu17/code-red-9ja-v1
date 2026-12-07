@@ -115,6 +115,195 @@ func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, 
 	return items, nil
 }
 
+const listINECPollingUnitResultScoresByResultIDs = `-- name: ListINECPollingUnitResultScoresByResultIDs :many
+SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+FROM inec_polling_unit_result_scores
+WHERE inec_result_id = ANY($1::bigint[])
+ORDER BY inec_result_id, vote_count DESC, party_short_name
+`
+
+func (q *Queries) ListINECPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]InecPollingUnitResultScore, error) {
+	rows, err := q.db.Query(ctx, listINECPollingUnitResultScoresByResultIDs, resultIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InecPollingUnitResultScore
+	for rows.Next() {
+		var i InecPollingUnitResultScore
+		if err := rows.Scan(
+			&i.ID,
+			&i.InecResultID,
+			&i.ElectionGroupID,
+			&i.ElectionID,
+			&i.PartyShortName,
+			&i.PartyID,
+			&i.PollingUnitID,
+			&i.VoteCount,
+			&i.AgentName,
+			&i.HasSignature,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listINECPollingUnitResults = `-- name: ListINECPollingUnitResults :many
+SELECT
+  r.id,
+  r.election_group_id,
+  r.election_id,
+  r.polling_unit_id,
+  r.state_id,
+  r.senatorial_district_id,
+  r.federal_constituency_id,
+  r.state_constituency_id,
+  r.lga_id,
+  r.ward_id,
+  r.registered_voters,
+  r.accredited_voters,
+  r.rejected_votes,
+  r.valid_votes,
+  r.votes_cast,
+  r.result_sheet_image_url,
+  r.irev_document_url,
+  r.serial_number,
+  r.sheet_date,
+  r.presiding_officer_name,
+  r.has_presiding_officer_signature,
+  r.status,
+  r.is_valid_result_sheet,
+  r.created_at,
+  r.updated_at,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_name,
+  pu.lga_name,
+  pu.state_name
+FROM inec_polling_unit_results r
+JOIN polling_units pu ON r.polling_unit_id = pu.id
+WHERE r.election_group_id = $1
+  AND ($2::int IS NULL OR r.election_id = $2::int)
+  AND ($3::smallint IS NULL OR r.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR r.lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR r.ward_id = $5::int)
+  AND ($6::int IS NULL OR r.polling_unit_id = $6::int)
+  AND ($7::bigint IS NULL OR r.id < $7::bigint)
+ORDER BY r.id DESC
+LIMIT $8
+`
+
+type ListINECPollingUnitResultsParams struct {
+	ElectionGroupID int32       `json:"election_group_id"`
+	ElectionID      pgtype.Int4 `json:"election_id"`
+	StateID         pgtype.Int2 `json:"state_id"`
+	LgaIds          []int32     `json:"lga_ids"`
+	WardID          pgtype.Int4 `json:"ward_id"`
+	PollingUnitID   pgtype.Int4 `json:"polling_unit_id"`
+	Cursor          pgtype.Int8 `json:"cursor"`
+	LimitVal        int32       `json:"limit_val"`
+}
+
+type ListINECPollingUnitResultsRow struct {
+	ID                           int64              `json:"id"`
+	ElectionGroupID              int32              `json:"election_group_id"`
+	ElectionID                   int32              `json:"election_id"`
+	PollingUnitID                int32              `json:"polling_unit_id"`
+	StateID                      pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID         pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID        pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID          pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                        pgtype.Int4        `json:"lga_id"`
+	WardID                       pgtype.Int4        `json:"ward_id"`
+	RegisteredVoters             int32              `json:"registered_voters"`
+	AccreditedVoters             int32              `json:"accredited_voters"`
+	RejectedVotes                int32              `json:"rejected_votes"`
+	ValidVotes                   int32              `json:"valid_votes"`
+	VotesCast                    int32              `json:"votes_cast"`
+	ResultSheetImageUrl          pgtype.Text        `json:"result_sheet_image_url"`
+	IrevDocumentUrl              pgtype.Text        `json:"irev_document_url"`
+	SerialNumber                 pgtype.Text        `json:"serial_number"`
+	SheetDate                    pgtype.Date        `json:"sheet_date"`
+	PresidingOfficerName         pgtype.Text        `json:"presiding_officer_name"`
+	HasPresidingOfficerSignature bool               `json:"has_presiding_officer_signature"`
+	Status                       string             `json:"status"`
+	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
+	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
+	PollingUnitName              string             `json:"polling_unit_name"`
+	PollingUnitCode              pgtype.Text        `json:"polling_unit_code"`
+	WardName                     string             `json:"ward_name"`
+	LgaName                      string             `json:"lga_name"`
+	StateName                    string             `json:"state_name"`
+}
+
+func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPollingUnitResultsParams) ([]ListINECPollingUnitResultsRow, error) {
+	rows, err := q.db.Query(ctx, listINECPollingUnitResults,
+		arg.ElectionGroupID,
+		arg.ElectionID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListINECPollingUnitResultsRow
+	for rows.Next() {
+		var i ListINECPollingUnitResultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ElectionGroupID,
+			&i.ElectionID,
+			&i.PollingUnitID,
+			&i.StateID,
+			&i.SenatorialDistrictID,
+			&i.FederalConstituencyID,
+			&i.StateConstituencyID,
+			&i.LgaID,
+			&i.WardID,
+			&i.RegisteredVoters,
+			&i.AccreditedVoters,
+			&i.RejectedVotes,
+			&i.ValidVotes,
+			&i.VotesCast,
+			&i.ResultSheetImageUrl,
+			&i.IrevDocumentUrl,
+			&i.SerialNumber,
+			&i.SheetDate,
+			&i.PresidingOfficerName,
+			&i.HasPresidingOfficerSignature,
+			&i.Status,
+			&i.IsValidResultSheet,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PollingUnitName,
+			&i.PollingUnitCode,
+			&i.WardName,
+			&i.LgaName,
+			&i.StateName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertINECPollingUnitResult = `-- name: UpsertINECPollingUnitResult :one
 INSERT INTO inec_polling_unit_results (
   election_id,

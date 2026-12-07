@@ -1,6 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { API_URL } from "#/lib/config";
-import { apiFetchJson } from "#/lib/server/fetch";
 import {
   getUserDetailsCookieImpl,
   checkIfRefreshTokenInCookieImpl,
@@ -55,41 +53,3 @@ export const logoutUser = createServerFn({ method: "POST" }).handler(
     return result;
   },
 );
-
-export interface RegisterCandidatePayload {
-  email?: string;
-  password: string;
-  first_name: string;
-  last_name: string;
-  middle_name?: string;
-  username?: string;
-  gender: "male" | "female";
-  date_of_birth: string; // YYYY-MM-DD
-  current_country: number;
-  current_state: number;
-  current_city?: number;
-  state_of_origin?: number;
-  party_id?: number;
-  avatar?: string;
-  avatar_file_id?: number;
-}
-
-// Registers a candidate placeholder user account
-export const registerCandidate = createServerFn({ method: "POST" })
-  .inputValidator((data: RegisterCandidatePayload) => data)
-  .handler(async ({ data }) => {
-    try {
-      return await apiFetchJson(API_URL.auth.registerCandidate, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-    } catch (error: any) {
-      return {
-        success: false,
-        message:
-          error?.message ||
-          "An unexpected error occurred during candidate registration.",
-      };
-    }
-  });

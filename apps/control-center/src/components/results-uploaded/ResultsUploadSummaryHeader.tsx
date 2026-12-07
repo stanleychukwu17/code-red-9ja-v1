@@ -17,18 +17,18 @@ type UploadStatItem = {
 };
 
 const AGENT_UPLOAD_STATS: UploadStatItem[] = [
-  { label: "365,000 Agents", value: 365000, color: "#94A3B8", isTotal: true },
-  { label: "60,000 pu uploaded", value: 60000, color: "#00B8C9" },
-  { label: "302,000 not uploaded", value: 302000, color: "#FF8A1E" },
-  { label: "3,000 pu canceled/disrupted", value: 3000, color: "#C828E8" },
-  { label: "10 results mismatch inec result", value: 10, color: "#A67C52", excludeFromPie: true },
+  { label: "0 Agents", value: 0, color: "#94A3B8", isTotal: true },
+  { label: "0 pu uploaded", value: 0, color: "#00B8C9" },
+  { label: "0 not uploaded", value: 0, color: "#FF8A1E" },
+  { label: "0 pu canceled/disrupted", value: 0, color: "#C828E8" },
+  { label: "0 results mismatch inec result", value: 0, color: "#A67C52", excludeFromPie: true },
 ];
 
 const INEC_UPLOAD_STATS: UploadStatItem[] = [
-  { label: "176,000 polling units", value: 176000, color: "#94A3B8", isTotal: true },
-  { label: "145,000 results uploaded", value: 145000, color: "#00B8C9" },
-  { label: "31,000 not uploaded", value: 31000, color: "#FF8A1E" },
-  { label: "10 flagged with issues from inec", value: 10, color: "#A67C52", excludeFromPie: true },
+  { label: "0 polling units", value: 0, color: "#94A3B8", isTotal: true },
+  { label: "0 results uploaded", value: 0, color: "#00B8C9" },
+  { label: "0 not uploaded", value: 0, color: "#FF8A1E" },
+  { label: "0 flagged with issues from inec", value: 0, color: "#A67C52", excludeFromPie: true },
 ];
 
 function D3DonutChart({ stats }: { stats: UploadStatItem[] }) {
@@ -111,15 +111,14 @@ function D3DonutChart({ stats }: { stats: UploadStatItem[] }) {
   );
 }
 
-function UploadDonutCard({
-  title,
-  stats,
-  highlighted = false,
-}: {
+type UploadDonutCardProps = {
   title: string;
   stats: UploadStatItem[];
   highlighted?: boolean;
-}) {
+};
+
+// Shows one donut chart card with its title and list of numbers.
+function UploadDonutCard({ title, stats, highlighted = false }: UploadDonutCardProps) {
   return (
     <div className="lg:col-span-5 space-y-2.5">
       <h2 className="text-lg font-bold text-foreground px-1">{title}</h2>
@@ -153,6 +152,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
   const { selectedElection } = useElection();
   const { stateId, selectorType, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, resultType } = useOperationalFilters();
 
+  // All the filter choices to send to the server.
   const summaryFilters = {
     partyId: party?.id,
     electionGroupId: selectedGroup?.id,
@@ -170,23 +170,38 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
   };
   const fetchSummary = useServerFn(getResultsUploadedSummary);
 
-  useQuery({
+  // Ask the server for the summary numbers when party and election group are ready.
+  const { data: summaryResponse } = useQuery({
     queryKey: ["results-uploaded-summary", summaryFilters],
-    queryFn: () =>
-      fetchSummary({
-        data: {
-          ...summaryFilters,
-          partyId: party?.id as number,
-        },
-      }),
+    queryFn: () => fetchSummary({
+      data: { ...summaryFilters, partyId: party?.id as number },
+    }),
     enabled: Boolean(party?.id && selectedGroup?.id),
+    staleTime: 5 * 60 * 1000,
   });
+
+  const totalPartyAgents = summaryResponse?.data?.total_party_agents;
+
+  const agentUploadStats = useMemo<UploadStatItem[]>(() => {
+    if (typeof totalPartyAgents !== "number") {
+      return AGENT_UPLOAD_STATS;
+    }
+
+    return [
+      {
+        ...AGENT_UPLOAD_STATS[0],
+        label: `${totalPartyAgents.toLocaleString()} Agents`,
+        value: totalPartyAgents,
+      },
+      ...AGENT_UPLOAD_STATS.slice(1),
+    ];
+  }, [totalPartyAgents]);
 
   return (
     <div className="grid grid-cols-13 gap-10 items-center">
       <UploadDonutCard
         title={`${displayParty} agents uploads`}
-        stats={AGENT_UPLOAD_STATS}
+        stats={agentUploadStats}
       />
 
       <UploadDonutCard

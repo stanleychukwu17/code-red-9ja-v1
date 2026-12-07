@@ -11,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPartyAgentsByElectionGroupAndParty = `-- name: CountPartyAgentsByElectionGroupAndParty :one
+SELECT COUNT(*)::bigint
+FROM polling_unit_assignments
+WHERE election_group_id = $1
+  AND party_id = $2
+  AND ($3::smallint IS NULL OR state_id = $3::smallint)
+  AND ($4::int IS NULL OR lga_id = $4::int)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR ward_id = $6::int)
+  AND ($7::int IS NULL OR polling_unit_id = $7::int)
+`
+
+type CountPartyAgentsByElectionGroupAndPartyParams struct {
+	ElectionGroupID int32       `json:"election_group_id"`
+	PartyID         int16       `json:"party_id"`
+	StateID         pgtype.Int2 `json:"state_id"`
+	LgaID           pgtype.Int4 `json:"lga_id"`
+	LgaIds          []int32     `json:"lga_ids"`
+	WardID          pgtype.Int4 `json:"ward_id"`
+	PollingUnitID   pgtype.Int4 `json:"polling_unit_id"`
+}
+
+func (q *Queries) CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPartyAgentsByElectionGroupAndParty,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPollingUnitAssignments = `-- name: CountPollingUnitAssignments :one
 SELECT COUNT(*)::integer
 FROM polling_unit_assignments

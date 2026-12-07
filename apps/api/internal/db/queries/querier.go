@@ -52,6 +52,7 @@ type Querier interface {
 	CountExpectedElectionsForPollingUnit(ctx context.Context, arg CountExpectedElectionsForPollingUnitParams) (int32, error)
 	CountMediaAssetsByFolder(ctx context.Context, arg CountMediaAssetsByFolderParams) (int64, error)
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
+	CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error)
 	CountPollingUnitAssignments(ctx context.Context, arg CountPollingUnitAssignmentsParams) (int32, error)
 	CreateApplication(ctx context.Context, arg CreateApplicationParams) (int64, error)
 	// ============================================================================
@@ -395,6 +396,8 @@ type Querier interface {
 	ListElectionInstances(ctx context.Context, arg ListElectionInstancesParams) ([]ListElectionInstancesRow, error)
 	ListElectionsDetailedByGroupID(ctx context.Context, electionGroupID int32) ([]ListElectionsDetailedByGroupIDRow, error)
 	ListFiles(ctx context.Context, arg ListFilesParams) ([]File, error)
+	ListINECPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]InecPollingUnitResultScore, error)
+	ListINECPollingUnitResults(ctx context.Context, arg ListINECPollingUnitResultsParams) ([]ListINECPollingUnitResultsRow, error)
 	ListINECResultGrabberLogs(ctx context.Context, arg ListINECResultGrabberLogsParams) ([]InecResultGrabberLog, error)
 	ListINECResultGrabberLogsPaginated(ctx context.Context, arg ListINECResultGrabberLogsPaginatedParams) ([]ListINECResultGrabberLogsPaginatedRow, error)
 	ListINECResultGrabbersPaginated(ctx context.Context, arg ListINECResultGrabbersPaginatedParams) ([]ListINECResultGrabbersPaginatedRow, error)

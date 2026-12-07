@@ -135,3 +135,53 @@ SELECT *
 FROM inec_polling_unit_result_scores
 WHERE inec_result_id = $1
 ORDER BY party_short_name;
+
+-- name: ListINECPollingUnitResults :many
+SELECT
+  r.id,
+  r.election_group_id,
+  r.election_id,
+  r.polling_unit_id,
+  r.state_id,
+  r.senatorial_district_id,
+  r.federal_constituency_id,
+  r.state_constituency_id,
+  r.lga_id,
+  r.ward_id,
+  r.registered_voters,
+  r.accredited_voters,
+  r.rejected_votes,
+  r.valid_votes,
+  r.votes_cast,
+  r.result_sheet_image_url,
+  r.irev_document_url,
+  r.serial_number,
+  r.sheet_date,
+  r.presiding_officer_name,
+  r.has_presiding_officer_signature,
+  r.status,
+  r.is_valid_result_sheet,
+  r.created_at,
+  r.updated_at,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_name,
+  pu.lga_name,
+  pu.state_name
+FROM inec_polling_unit_results r
+JOIN polling_units pu ON r.polling_unit_id = pu.id
+WHERE r.election_group_id = sqlc.arg('election_group_id')
+  AND (sqlc.narg('election_id')::int IS NULL OR r.election_id = sqlc.narg('election_id')::int)
+  AND (sqlc.narg('state_id')::smallint IS NULL OR r.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR r.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR r.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR r.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('cursor')::bigint IS NULL OR r.id < sqlc.narg('cursor')::bigint)
+ORDER BY r.id DESC
+LIMIT sqlc.arg('limit_val');
+
+-- name: ListINECPollingUnitResultScoresByResultIDs :many
+SELECT *
+FROM inec_polling_unit_result_scores
+WHERE inec_result_id = ANY(sqlc.arg('result_ids')::bigint[])
+ORDER BY inec_result_id, vote_count DESC, party_short_name;
