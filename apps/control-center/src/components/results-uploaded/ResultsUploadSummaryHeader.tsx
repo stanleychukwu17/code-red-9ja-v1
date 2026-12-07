@@ -120,11 +120,10 @@ type UploadDonutCardProps = {
 // Shows one donut chart card with its title and list of numbers.
 function UploadDonutCard({ title, stats, highlighted = false }: UploadDonutCardProps) {
   return (
-    <div className="lg:col-span-5 space-y-2.5">
-      <h2 className="text-lg font-bold text-foreground px-1">{title}</h2>
+    <div className="lg:col-span-5 space-y-2.5 mt-5">
+      <h2 className="text-lg font-bold text-foreground px-1 py-2">{title}</h2>
       <div
-        className={`rounded-2xl p-5 flex items-center gap-6 ${highlighted ? "bg-sidebar-softer/50" : ""
-          }`}
+        className={`rounded-2xl p-5 flex items-center gap-6 ${highlighted ? "bg-sidebar-softer/50" : ""}`}
       >
         <D3DonutChart stats={stats} />
         <ul className="space-y-4 text-sm font-medium text-foreground">
@@ -176,26 +175,71 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
     queryFn: () => fetchSummary({
       data: { ...summaryFilters, partyId: party?.id as number },
     }),
-    enabled: Boolean(party?.id && selectedGroup?.id),
+    enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
   });
 
-  const totalPartyAgents = summaryResponse?.data?.total_party_agents;
+  const summary = summaryResponse?.data;
+
+  const buildUploadStats = (
+    defaults: UploadStatItem[],
+    values: number[],
+    suffixes: string[],
+  ): UploadStatItem[] =>
+    defaults.map((item, idx) => {
+      const count = values[idx] ?? 0;
+      return {
+        ...item,
+        label: `${count.toLocaleString()} ${suffixes[idx]}`,
+        value: count,
+      };
+    });
 
   const agentUploadStats = useMemo<UploadStatItem[]>(() => {
-    if (typeof totalPartyAgents !== "number") {
+    if (!summary) {
       return AGENT_UPLOAD_STATS;
     }
 
-    return [
-      {
-        ...AGENT_UPLOAD_STATS[0],
-        label: `${totalPartyAgents.toLocaleString()} Agents`,
-        value: totalPartyAgents,
-      },
-      ...AGENT_UPLOAD_STATS.slice(1),
-    ];
-  }, [totalPartyAgents]);
+    return buildUploadStats(
+      AGENT_UPLOAD_STATS,
+      [
+        summary.total_party_agents ?? 0,
+        summary.uploaded_count ?? 0,
+        summary.not_uploaded_count ?? 0,
+        summary.disrupted_count ?? 0,
+        summary.inec_mismatch_count ?? 0,
+      ],
+      [
+        "Agents",
+        "pu uploaded",
+        "not uploaded",
+        "pu canceled/disrupted",
+        "results mismatch inec result",
+      ],
+    );
+  }, [summary]);
+
+  const inecUploadStats = useMemo<UploadStatItem[]>(() => {
+    if (!summary) {
+      return INEC_UPLOAD_STATS;
+    }
+
+    return buildUploadStats(
+      INEC_UPLOAD_STATS,
+      [
+        summary.total_polling_units ?? 0,
+        summary.inec_uploaded_count ?? 0,
+        summary.inec_not_uploaded_count ?? 0,
+        summary.inec_flagged_count ?? 0,
+      ],
+      [
+        "polling units",
+        "results uploaded",
+        "not uploaded",
+        "flagged with issues from inec",
+      ],
+    );
+  }, [summary]);
 
   return (
     <div className="grid grid-cols-13 gap-10 items-center">
@@ -206,7 +250,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
 
       <UploadDonutCard
         title="INEC officers uploads"
-        stats={INEC_UPLOAD_STATS}
+        stats={inecUploadStats}
         highlighted
       />
 

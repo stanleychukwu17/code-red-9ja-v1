@@ -111,3 +111,16 @@ WHERE
   AND fr.id < sqlc.arg('cursor')::bigint
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit')::int;
+
+-- name: GetPartyResultUploadSummaryCounts :one
+SELECT
+  COUNT(*)::bigint AS uploaded_count,
+  COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
+  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
+FROM election_polling_unit_final_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id')::int);

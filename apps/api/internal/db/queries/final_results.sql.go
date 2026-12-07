@@ -11,6 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getPartyResultUploadSummaryCounts = `-- name: GetPartyResultUploadSummaryCounts :one
+SELECT
+  COUNT(*)::bigint AS uploaded_count,
+  COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
+  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
+FROM election_polling_unit_final_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND ($3::smallint IS NULL OR state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR ward_id = $5::int)
+  AND ($6::int IS NULL OR polling_unit_id = $6::int)
+`
+
+type GetPartyResultUploadSummaryCountsParams struct {
+	ElectionID    int32       `json:"election_id"`
+	PartyID       pgtype.Int2 `json:"party_id"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+}
+
+type GetPartyResultUploadSummaryCountsRow struct {
+	UploadedCount     int64 `json:"uploaded_count"`
+	DisruptedCount    int64 `json:"disrupted_count"`
+	InecMismatchCount int64 `json:"inec_mismatch_count"`
+}
+
+func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg GetPartyResultUploadSummaryCountsParams) (GetPartyResultUploadSummaryCountsRow, error) {
+	row := q.db.QueryRow(ctx, getPartyResultUploadSummaryCounts,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+	)
+	var i GetPartyResultUploadSummaryCountsRow
+	err := row.Scan(&i.UploadedCount, &i.DisruptedCount, &i.InecMismatchCount)
+	return i, err
+}
+
 const getPollingUnitFinalResult = `-- name: GetPollingUnitFinalResult :one
 SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
 WHERE election_id = $1 AND polling_unit_id = $2

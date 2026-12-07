@@ -1730,6 +1730,19 @@ func (q *Queries) RecalculateWardMetrics(ctx context.Context) error {
 	return err
 }
 
+const sumLGAPollingUnitsCountByIDs = `-- name: SumLGAPollingUnitsCountByIDs :one
+SELECT COALESCE(SUM(polling_units_count), 0)::bigint
+FROM lgas
+WHERE id = ANY($1::int[])
+`
+
+func (q *Queries) SumLGAPollingUnitsCountByIDs(ctx context.Context, lgaIds []int32) (int64, error) {
+	row := q.db.QueryRow(ctx, sumLGAPollingUnitsCountByIDs, lgaIds)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateFederalConstituency = `-- name: UpdateFederalConstituency :one
 UPDATE federal_constituencies
 SET name = $2, code = $3, state_id = $4, state_name = $5, senatorial_district_id = $6, senatorial_district_name = $7

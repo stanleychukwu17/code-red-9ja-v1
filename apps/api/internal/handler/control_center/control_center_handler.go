@@ -119,8 +119,15 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 
 	// Read filter choices from the link and keep them inside the user's area
 	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
+	//====================
+	// fetch the parties stats for their agents
 	// Count total party agents assigned for this election group, party, and geo filter.
 	totalPartyAgents, err := h.service.CountPartyAgents(r.Context(), access.ElectionGroupID, access.PartyID, geo)
 	if err != nil {
@@ -128,8 +135,52 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Count polling units with uploaded, disrupted, and INEC-mismatched results.
+	summaryCounts, err := h.service.GetPartyResultUploadSummary(r.Context(), controlcenterservice.PartyResultUploadSummaryParams{
+		ElectionID: *electionID,
+		PartyID:    access.PartyID,
+		Geo:        geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch result upload summary")
+		return
+	}
+
+	// the not uploaded counts
+	notUploadedCount := max(int64(0), totalPartyAgents-summaryCounts.UploadedCount)
+
+	//====================
+	// fetch inec stats
+
+	// Total polling units covered by the selected election and geo filters.
+	totalPollingUnits, err := h.service.CountPollingUnitsForSummary(r.Context(), *electionID, geo)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to count polling units")
+		return
+	}
+
+	// Total scraped INEC results and those flagged with issues.
+	inecCounts, err := h.service.GetInecUploadSummary(r.Context(), controlcenterservice.InecUploadSummaryParams{
+		ElectionID: *electionID,
+		Geo:        geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch INEC upload summary")
+		return
+	}
+
+	inecNotUploadedCount := max(int64(0), totalPollingUnits-inecCounts.InecUploadedCount)
+
 	h.utils.RespondSuccess(w, http.StatusOK, "Results uploaded summary fetched", map[string]interface{}{
-		"total_party_agents": totalPartyAgents,
+		"total_party_agents":       totalPartyAgents,
+		"uploaded_count":           summaryCounts.UploadedCount,
+		"not_uploaded_count":       notUploadedCount,
+		"disrupted_count":          summaryCounts.DisruptedCount,
+		"inec_mismatch_count":      summaryCounts.InecMismatchCount,
+		"total_polling_units":      totalPollingUnits,
+		"inec_uploaded_count":      inecCounts.InecUploadedCount,
+		"inec_not_uploaded_count":  inecNotUploadedCount,
+		"inec_flagged_count":       inecCounts.InecFlaggedCount,
 	})
 }
 
@@ -158,5 +209,5 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.utils.RespondSuccess(w, http.StatusOK, "INEC uploaded results fetched", page)
+	h.utils.RespondSuccessData(w, http.StatusOK, "INEC uploaded results fetched", page)
 }

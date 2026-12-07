@@ -51,11 +51,11 @@ function ResultsUploadedLayout() {
   });
 
   return (
-    <div className="space-y-6 max-w-500 mx-auto">
+    <div className="space-y-6 max-w-500 mx-auto pb-30">
       <ResultsUploadSummaryHeader displayParty={displayParty} />
 
       {/* Navbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mt-15">
+      <div className="flex flex-wrap items-center justify-between gap-3 mt-17 mb-7">
         <ScrollableNavTabs
           tabs={tabs}
           ariaLabel="Results uploaded views"

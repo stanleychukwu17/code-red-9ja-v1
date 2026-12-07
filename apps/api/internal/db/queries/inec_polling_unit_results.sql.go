@@ -115,6 +115,49 @@ func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, 
 	return items, nil
 }
 
+const getInecUploadSummaryCounts = `-- name: GetInecUploadSummaryCounts :one
+SELECT
+  COUNT(*)::bigint AS inec_uploaded_count,
+  COUNT(*) FILTER (
+    WHERE status IN ('disputed', 'nullified')
+       OR is_valid_result_sheet = FALSE
+       OR result_is_ai_generated = TRUE
+       OR cardinality(dispute_codes) > 0
+  )::bigint AS inec_flagged_count
+FROM inec_polling_unit_results
+WHERE election_id = $1
+  AND ($2::smallint IS NULL OR state_id = $2::smallint)
+  AND (COALESCE(array_length($3::int[], 1), 0) = 0 OR lga_id = ANY($3::int[]))
+  AND ($4::int IS NULL OR ward_id = $4::int)
+  AND ($5::int IS NULL OR polling_unit_id = $5::int)
+`
+
+type GetInecUploadSummaryCountsParams struct {
+	ElectionID    int32       `json:"election_id"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+}
+
+type GetInecUploadSummaryCountsRow struct {
+	InecUploadedCount int64 `json:"inec_uploaded_count"`
+	InecFlaggedCount  int64 `json:"inec_flagged_count"`
+}
+
+func (q *Queries) GetInecUploadSummaryCounts(ctx context.Context, arg GetInecUploadSummaryCountsParams) (GetInecUploadSummaryCountsRow, error) {
+	row := q.db.QueryRow(ctx, getInecUploadSummaryCounts,
+		arg.ElectionID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+	)
+	var i GetInecUploadSummaryCountsRow
+	err := row.Scan(&i.InecUploadedCount, &i.InecFlaggedCount)
+	return i, err
+}
+
 const listINECPollingUnitResultScoresByResultIDs = `-- name: ListINECPollingUnitResultScoresByResultIDs :many
 SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
 FROM inec_polling_unit_result_scores

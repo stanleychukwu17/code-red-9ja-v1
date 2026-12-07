@@ -4,7 +4,6 @@ import "time"
 
 const (
 	// Reusable duration TTLs
-	RedisFiveMinutesTTL    = 5 * time.Minute
 	RedisFifteenMinutesTTL = 15 * time.Minute
 	RedisThirtyMinutesTTL  = 30 * time.Minute
 	RedisOneHourTTL        = 1 * time.Hour
@@ -158,7 +157,6 @@ const (
 	RedisWardSupervisorAssignment       = "supervisor:ward:"                      // STRING: "supervisor:ward:<userID>:eg:<electionGroupID>" stores cached JSON of ward supervisor assignment; cached for 7 days.
 	RedisPUResultSubmitted              = "pu_result:submitted:"                  // STRING: "pu_result:submitted:<electionID>:<puID>:<userID>" stores "1" when user has already submitted for an election & PU; cached for 7 days.
 	RedisControlCenterAccess            = "control_center:access:"                // STRING: "control_center:access:<userID>:party:<partyID>:eg:<electionGroupID>" stores cached JSON of user's control center access; cached for 7 days.
-	RedisControlCenterPartyAgentsCount  = "control_center:party_agents_count:"    // STRING: "control_center:party_agents_count:eg:<egID>:party:<partyID>:..." stores cached agent count for 5 minutes.
 	//--END--
 
 	//--START-- for background worker & cron distributed locks
@@ -293,7 +291,6 @@ var AllRedisPrefixes = []string{
 	RedisWardSupervisorAssignment,
 	RedisPUResultSubmitted,
 	RedisControlCenterAccess,
-	RedisControlCenterPartyAgentsCount,
 	RedisCronLockINECGrabberSync,
 	RedisINECGrabberElectionsList,
 	RedisCronLockMarketingDeductionsPrefix,

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
 	"free9ja/api/internal/utils"
@@ -41,14 +39,14 @@ type PollingUnitLookup interface {
 }
 
 type Service struct {
-	queries                     *queries.Queries
-	rdb                         *redis.Client
-	senatorialDistrictsService  SenatorialDistrictLookup
+	queries                      *queries.Queries
+	rdb                          *redis.Client
+	senatorialDistrictsService   SenatorialDistrictLookup
 	federalConstituenciesService FederalConstituencyLookup
-	stateConstituenciesService  StateConstituencyLookup
-	bodiesService               LGALookup
-	wardsService                WardLookup
-	pollingUnitsService         PollingUnitLookup
+	stateConstituenciesService   StateConstituencyLookup
+	bodiesService                LGALookup
+	wardsService                 WardLookup
+	pollingUnitsService          PollingUnitLookup
 }
 
 type ScopedGeoFilters struct {
@@ -243,52 +241,9 @@ func (s *Service) expandDistrictOrConstituencyLGAs(ctx context.Context, req *Sco
 	}
 }
 
-func ptrInt16Str(v *int16) string {
-	if v == nil {
-		return "0"
-	}
-	return strconv.FormatInt(int64(*v), 10)
-}
-
-func ptrInt32Str(v *int32) string {
-	if v == nil {
-		return "0"
-	}
-	return strconv.FormatInt(int64(*v), 10)
-}
-
-func (s *Service) partyAgentsCountCacheKey(electionGroupID int32, partyID int16, geo ScopedGeoFilters) string {
-	lgaIDs := "none"
-	if len(geo.LgaIDs) > 0 {
-		parts := make([]string, len(geo.LgaIDs))
-		for i, id := range geo.LgaIDs {
-			parts[i] = strconv.FormatInt(int64(id), 10)
-		}
-		lgaIDs = strings.Join(parts, ",")
-	}
-	return fmt.Sprintf(
-		"%seg:%d:party:%d:s:%s:l:%s:ls:%s:w:%s:pu:%s",
-		db.RedisControlCenterPartyAgentsCount,
-		electionGroupID,
-		partyID,
-		ptrInt16Str(geo.StateID),
-		ptrInt32Str(geo.LgaID),
-		lgaIDs,
-		ptrInt32Str(geo.WardID),
-		ptrInt32Str(geo.PollingUnitID),
-	)
-}
-
-// CountPartyAgents counts party agents assigned for a party in an election group, using a 5-minute Redis cache.
+// CountPartyAgents counts party agents assigned for a party in an election group, filtered by geo scope.
 func (s *Service) CountPartyAgents(ctx context.Context, electionGroupID int32, partyID int16, geo ScopedGeoFilters) (int64, error) {
-	cacheKey := s.partyAgentsCountCacheKey(electionGroupID, partyID, geo)
-	if s.rdb != nil {
-		if cached, err := s.rdb.Get(ctx, cacheKey).Int64(); err == nil {
-			return cached, nil
-		}
-	}
-
-	count, err := s.queries.CountPartyAgentsByElectionGroupAndParty(ctx, queries.CountPartyAgentsByElectionGroupAndPartyParams{
+	return s.queries.CountPartyAgentsByElectionGroupAndParty(ctx, queries.CountPartyAgentsByElectionGroupAndPartyParams{
 		ElectionGroupID: electionGroupID,
 		PartyID:         partyID,
 		StateID:         utils.PgInt2FromPtrNullable(geo.StateID),
@@ -297,15 +252,124 @@ func (s *Service) CountPartyAgents(ctx context.Context, electionGroupID int32, p
 		WardID:          utils.PgInt4FromPtr(geo.WardID),
 		PollingUnitID:   utils.PgInt4FromPtr(geo.PollingUnitID),
 	})
+}
+
+type PartyResultUploadSummaryParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+}
+
+// GetPartyResultUploadSummary counts uploaded, disrupted, and INEC-mismatched final results for a party.
+func (s *Service) GetPartyResultUploadSummary(ctx context.Context, params PartyResultUploadSummaryParams) (queries.GetPartyResultUploadSummaryCountsRow, error) {
+	return s.queries.GetPartyResultUploadSummaryCounts(ctx, queries.GetPartyResultUploadSummaryCountsParams{
+		ElectionID:    params.ElectionID,
+		PartyID:       utils.PgInt2FromInt16(params.PartyID),
+		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:        params.Geo.LgaIDs,
+		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+	})
+}
+
+type InecUploadSummaryParams struct {
+	ElectionID int32
+	Geo        ScopedGeoFilters
+}
+
+// CountPollingUnitsForSummary reads pre-computed polling_units_count for the tightest scope between election and geo filters.
+func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID int32, geo ScopedGeoFilters) (int64, error) {
+	if geo.PollingUnitID != nil {
+		return 1, nil
+	}
+
+	election, err := s.queries.GetElectionInstanceByID(ctx, electionID)
 	if err != nil {
 		return 0, err
 	}
 
-	if s.rdb != nil {
-		_ = s.rdb.Set(ctx, cacheKey, count, db.RedisFiveMinutesTTL).Err()
+	if wardID := firstNonNilInt32(geo.WardID, utils.PtrFromPgInt4(election.WardID)); wardID != nil {
+		row, err := s.queries.GetWardByID(ctx, *wardID)
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
 	}
 
-	return count, nil
+	if len(geo.LgaIDs) > 0 {
+		return s.queries.SumLGAPollingUnitsCountByIDs(ctx, geo.LgaIDs)
+	}
+
+	if lgaID := firstNonNilInt32(geo.LgaID, utils.PtrFromPgInt4(election.LgaID)); lgaID != nil {
+		row, err := s.queries.GetLGAByID(ctx, *lgaID)
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
+	}
+
+	if stateConstID := firstNonNilInt32(geo.StateConstituencyID, utils.PtrFromPgInt4(election.StateConstituencyID)); stateConstID != nil {
+		row, err := s.queries.GetStateConstituencyByID(ctx, *stateConstID)
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
+	}
+
+	if fedConstID := firstNonNilInt32(geo.FederalConstituencyID, utils.PtrFromPgInt4(election.FederalConstituencyID)); fedConstID != nil {
+		row, err := s.queries.GetFederalConstituencyByID(ctx, *fedConstID)
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
+	}
+
+	if senDistID := firstNonNilInt32(geo.SenatorialDistrictID, utils.PtrFromPgInt4(election.SenatorialDistrictID)); senDistID != nil {
+		row, err := s.queries.GetSenatorialDistrictByID(ctx, *senDistID)
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
+	}
+
+	var stateID *int16
+	if geo.StateID != nil {
+		stateID = geo.StateID
+	} else if election.StateID.Valid {
+		v := election.StateID.Int16
+		stateID = &v
+	}
+	if stateID != nil {
+		row, err := s.queries.GetStateDetailsByID(ctx, int32(*stateID))
+		if err != nil {
+			return 0, err
+		}
+		return int64(row.PollingUnitsCount), nil
+	}
+
+	nm, err := s.queries.GetNationalMetrics(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return int64(nm.PollingUnitsCount), nil
+}
+
+func firstNonNilInt32(a, b *int32) *int32 {
+	if a != nil {
+		return a
+	}
+	return b
+}
+
+// GetInecUploadSummary counts scraped INEC results and flagged INEC results for the selected filters.
+func (s *Service) GetInecUploadSummary(ctx context.Context, params InecUploadSummaryParams) (queries.GetInecUploadSummaryCountsRow, error) {
+	return s.queries.GetInecUploadSummaryCounts(ctx, queries.GetInecUploadSummaryCountsParams{
+		ElectionID:    params.ElectionID,
+		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:        params.Geo.LgaIDs,
+		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+	})
 }
 
 type InecUploadedResultItem struct {

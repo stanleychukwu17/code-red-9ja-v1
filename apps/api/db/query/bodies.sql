@@ -499,3 +499,8 @@ UPDATE polling_units
 SET status = 'inactive'
 WHERE ward_id = $1 AND NOT (id = ANY($2::int[]));
 
+-- name: SumLGAPollingUnitsCountByIDs :one
+SELECT COALESCE(SUM(polling_units_count), 0)::bigint
+FROM lgas
+WHERE id = ANY(sqlc.arg('lga_ids')::int[]);
+

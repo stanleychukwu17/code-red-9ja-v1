@@ -80,15 +80,7 @@ function InecUploadedPage() {
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const {
-    stateId,
-    senatorialDistrictId,
-    federalConstituencyId,
-    stateConstituencyId,
-    lgaId,
-    wardId,
-    pollingUnitId,
-  } = useOperationalFilters();
+  const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId } = useOperationalFilters();
 
   const filters = {
     partyId: party?.id,
@@ -102,8 +94,9 @@ function InecUploadedPage() {
     wardId,
     pollingUnitId,
   };
-  const fetchInecResults = useServerFn(getInecUploadedResults);
 
+  const fetchInecResults = useServerFn(getInecUploadedResults);
+  // Load INEC result sheets page by page when party and election group are ready.
   useInfiniteQuery({
     queryKey: ["inec-uploaded-results", filters],
     initialPageParam: undefined as number | undefined,
@@ -149,21 +142,23 @@ function InecUploadedPage() {
 
   return (
     <div className="space-y-4">
-      <div className="">
-        <h1>INEC Uploaded Results</h1>
-        <p>List of all INEC uploaded result sheets</p>
+      <div>
+        <h1 className="text-2xl font-black text-foreground">INEC Uploaded Results</h1>
+        <p className="text-xs text-muted-foreground mt-1">
+          List of all INEC uploaded result sheets
+        </p>
       </div>
-      <article className="space-y-4 w-50">
-        {/* Uploaded EC8A Sheet Image */}
-        <div className="rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60">
-          <img
-            src={item.image}
-            alt={`Result sheet for PU ${item.puCode}`}
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <div className="">
-          <div className="">
+      <div className="flex flex-col lg:flex-row items-start gap-6">
+        <div className="w-full lg:max-w-[80%] flex-1 min-w-0">
+          <article className="space-y-4 w-50">
+            {/* Uploaded EC8A Sheet Image */}
+            <div className="rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60">
+              <img
+                src={item.image}
+                alt={`Result sheet for PU ${item.puCode}`}
+                className="w-full h-full object-cover"
+              />
+            </div>
             {/* Location Metadata Strip */}
             <div className="flex flex-col divide-y divide-border rounded-2xl bg-muted/60 px-3 py-1">
               <div className="flex items-center justify-between gap-2 py-2">
@@ -185,19 +180,16 @@ function InecUploadedPage() {
                 </p>
               </div>
             </div>
-          </div>
-          <div className="">
-            SideCards
-          </div>
+            {/* Party / Candidate Breakdown */}
+            <div className="px-1">
+              <CandidateBreakdownList results={item.results} />
+            </div>
+          </article>
         </div>
-
-
-
-        {/* Party / Candidate Breakdown */}
-        <div className="px-1">
-          <CandidateBreakdownList results={item.results} />
+        <div className="w-full lg:w-[20%] shrink-0">
+          SideCard
         </div>
-      </article>
+      </div>
     </div>
   );
 }
