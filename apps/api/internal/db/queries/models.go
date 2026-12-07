@@ -251,8 +251,6 @@ type ControlCenterAccess struct {
 	ElectionGroupID int32              `json:"election_group_id"`
 	Scope           string             `json:"scope"`
 	StateID         pgtype.Int2        `json:"state_id"`
-	LgaID           pgtype.Int4        `json:"lga_id"`
-	WardID          pgtype.Int4        `json:"ward_id"`
 	IsActive        bool               `json:"is_active"`
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 	GrantedBy       pgtype.Int8        `json:"granted_by"`

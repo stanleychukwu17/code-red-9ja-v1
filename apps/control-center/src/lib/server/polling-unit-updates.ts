@@ -106,7 +106,7 @@ export const getLiveFieldNewsLead = createServerFn({ method: "GET" })
       if (data.selectorType) queryParams.append("selector_type", data.selectorType);
       if (data.senatorialDistrictId) queryParams.append("senatorial_district_id", data.senatorialDistrictId.toString());
       if (data.federalConstituencyId) queryParams.append("federal_constituency_id", data.federalConstituencyId.toString());
-      if (data.stateAssemblyConstituencyId) queryParams.append("state_assembly_constituency_id", data.stateAssemblyConstituencyId.toString());
+      if (data.stateAssemblyConstituencyId) queryParams.append("state_constituency_id", data.stateAssemblyConstituencyId.toString());
       if (data.lgaId) queryParams.append("lga_id", data.lgaId.toString());
       if (data.wardId) queryParams.append("ward_id", data.wardId.toString());
       if (data.pollingUnitId) queryParams.append("polling_unit_id", data.pollingUnitId.toString());

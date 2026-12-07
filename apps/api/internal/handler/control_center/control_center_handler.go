@@ -3,11 +3,72 @@ package controlcenter
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	apimiddleware "free9ja/api/internal/middleware"
 	controlcenterservice "free9ja/api/internal/service/control_center"
 	"free9ja/api/internal/utils"
 )
+
+type ScopedGeoFilters struct {
+	StateID               *int16 `json:"state_id"`
+	LgaID                 *int32 `json:"lga_id"`
+	WardID                *int32 `json:"ward_id"`
+	PollingUnitID         *int32 `json:"polling_unit_id"`
+	SenatorialDistrictID  *int32 `json:"senatorial_district_id"`
+	FederalConstituencyID *int32 `json:"federal_constituency_id"`
+	StateConstituencyID   *int32 `json:"state_constituency_id"`
+}
+
+func parsePositiveInt16(val string) *int16 {
+	if val == "" {
+		return nil
+	}
+	v, err := strconv.ParseInt(val, 10, 16)
+	if err != nil || v <= 0 {
+		return nil
+	}
+	out := int16(v)
+	return &out
+}
+
+func parsePositiveInt32(val string) *int32 {
+	if val == "" {
+		return nil
+	}
+	v, err := strconv.ParseInt(val, 10, 32)
+	if err != nil || v <= 0 {
+		return nil
+	}
+	out := int32(v)
+	return &out
+}
+
+// resolveScopedFilters enforces the user's allowed access scope over the requested query filters.
+func resolveScopedFilters(access apimiddleware.ControlCenterAccess, q url.Values) ScopedGeoFilters {
+	req := ScopedGeoFilters{
+		StateID:               parsePositiveInt16(q.Get("state_id")),
+		LgaID:                 parsePositiveInt32(q.Get("lga_id")),
+		WardID:                parsePositiveInt32(q.Get("ward_id")),
+		PollingUnitID:         parsePositiveInt32(q.Get("polling_unit_id")),
+		SenatorialDistrictID:  parsePositiveInt32(q.Get("senatorial_district_id")),
+		FederalConstituencyID: parsePositiveInt32(q.Get("federal_constituency_id")),
+		StateConstituencyID:   parsePositiveInt32(q.Get("state_constituency_id")),
+	}
+
+	switch access.Scope {
+	case "national":
+		return req
+	case "state":
+		req.StateID = access.StateID
+		return req
+	default:
+		return ScopedGeoFilters{
+			StateID: access.StateID,
+		}
+	}
+}
 
 type Handler struct {
 	service *controlcenterservice.Service
@@ -26,50 +87,31 @@ func (h *Handler) GetNewsLead(w http.ResponseWriter, r *http.Request) {
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
 	q := r.URL.Query()
-	stateID := q.Get("state_id")
 	selectorType := q.Get("selector_type")
-	senatorialDistrictID := q.Get("senatorial_district_id")
-	federalConstituencyID := q.Get("federal_constituency_id")
-	stateAssemblyConstituencyID := q.Get("state_assembly_constituency_id")
-	lgaID := q.Get("lga_id")
-	wardID := q.Get("ward_id")
-	pollingUnitID := q.Get("polling_unit_id")
+	geo := resolveScopedFilters(access, q)
 
 	fmt.Printf(
-		"[GetNewsLead] access => party_id=%d, scope=%q, state_id=%v, lga_id=%v, ward_id=%v | filters => state_id=%q, selector_type=%q, senatorial_district_id=%q, federal_constituency_id=%q, state_assembly_constituency_id=%q, lga_id=%q, ward_id=%q, polling_unit_id=%q\n",
+		"[GetNewsLead] access => party_id=%d, eg=%d, scope=%q | resolved => state_id=%v, lga_id=%v, ward_id=%v, pu_id=%v, sen=%v, fed=%v, state_const=%v, selector_type=%q\n",
 		access.PartyID,
+		access.ElectionGroupID,
 		access.Scope,
-		access.StateID,
-		access.LgaID,
-		access.WardID,
-		stateID,
+		geo.StateID,
+		geo.LgaID,
+		geo.WardID,
+		geo.PollingUnitID,
+		geo.SenatorialDistrictID,
+		geo.FederalConstituencyID,
+		geo.StateConstituencyID,
 		selectorType,
-		senatorialDistrictID,
-		federalConstituencyID,
-		stateAssemblyConstituencyID,
-		lgaID,
-		wardID,
-		pollingUnitID,
 	)
 
 	h.utils.RespondSuccess(w, http.StatusOK, "News lead filters received", map[string]interface{}{
 		"access": map[string]interface{}{
-			"party_id": access.PartyID,
-			"scope":    access.Scope,
-			"state_id": access.StateID,
-			"lga_id":   access.LgaID,
-			"ward_id":  access.WardID,
+			"party_id":          access.PartyID,
+			"election_group_id": access.ElectionGroupID,
+			"scope":             access.Scope,
 		},
-		"filters": map[string]interface{}{
-			"state_id":                       stateID,
-			"selector_type":                  selectorType,
-			"senatorial_district_id":         senatorialDistrictID,
-			"federal_constituency_id":        federalConstituencyID,
-			"state_assembly_constituency_id": stateAssemblyConstituencyID,
-			"lga_id":                         lgaID,
-			"ward_id":                        wardID,
-			"polling_unit_id":                pollingUnitID,
-		},
+		"filters": geo,
 	})
 }
 
@@ -78,39 +120,28 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
 	q := r.URL.Query()
-	electionGroupID := q.Get("election_group_id")
 	electionID := q.Get("election_id")
 	officeID := q.Get("office_id")
 	resultType := q.Get("result_type")
-	stateID := q.Get("state_id")
 	selectorType := q.Get("selector_type")
-	senatorialDistrictID := q.Get("senatorial_district_id")
-	federalConstituencyID := q.Get("federal_constituency_id")
-	stateConstituencyID := q.Get("state_constituency_id")
-	lgaID := q.Get("lga_id")
-	wardID := q.Get("ward_id")
-	pollingUnitID := q.Get("polling_unit_id")
+	geo := resolveScopedFilters(access, q)
 
 	fmt.Printf(
-		"[GetResultsUploadedSummary] access => party_id=%d, eg=%d, scope=%q, state_id=%v, lga_id=%v, ward_id=%v | filters => election_group_id=%q, election_id=%q, office_id=%q, result_type=%q, state_id=%q, selector_type=%q, senatorial_district_id=%q, federal_constituency_id=%q, state_constituency_id=%q, lga_id=%q, ward_id=%q, polling_unit_id=%q\n",
+		"[GetResultsUploadedSummary] access => party_id=%d, eg=%d, scope=%q | resolved => election_id=%q, office_id=%q, result_type=%q, selector_type=%q, state_id=%v, lga_id=%v, ward_id=%v, pu_id=%v, sen=%v, fed=%v, state_const=%v\n",
 		access.PartyID,
 		access.ElectionGroupID,
 		access.Scope,
-		access.StateID,
-		access.LgaID,
-		access.WardID,
-		electionGroupID,
 		electionID,
 		officeID,
 		resultType,
-		stateID,
 		selectorType,
-		senatorialDistrictID,
-		federalConstituencyID,
-		stateConstituencyID,
-		lgaID,
-		wardID,
-		pollingUnitID,
+		geo.StateID,
+		geo.LgaID,
+		geo.WardID,
+		geo.PollingUnitID,
+		geo.SenatorialDistrictID,
+		geo.FederalConstituencyID,
+		geo.StateConstituencyID,
 	)
 
 	h.utils.RespondSuccess(w, http.StatusOK, "Results uploaded summary filters received", map[string]interface{}{
@@ -118,23 +149,13 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 			"party_id":          access.PartyID,
 			"election_group_id": access.ElectionGroupID,
 			"scope":             access.Scope,
-			"state_id":          access.StateID,
-			"lga_id":            access.LgaID,
-			"ward_id":           access.WardID,
 		},
 		"filters": map[string]interface{}{
-			"election_group_id":       electionGroupID,
-			"election_id":             electionID,
-			"office_id":               officeID,
-			"result_type":             resultType,
-			"state_id":                stateID,
-			"selector_type":           selectorType,
-			"senatorial_district_id":  senatorialDistrictID,
-			"federal_constituency_id": federalConstituencyID,
-			"state_constituency_id":   stateConstituencyID,
-			"lga_id":                  lgaID,
-			"ward_id":                 wardID,
-			"polling_unit_id":         pollingUnitID,
+			"election_id":   electionID,
+			"office_id":     officeID,
+			"result_type":   resultType,
+			"selector_type": selectorType,
+			"geo":           geo,
 		},
 	})
 }

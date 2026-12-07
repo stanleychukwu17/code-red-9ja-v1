@@ -6,8 +6,6 @@ SELECT
   election_group_id,
   scope,
   state_id,
-  lga_id,
-  ward_id,
   is_active,
   expires_at
 FROM control_center_access

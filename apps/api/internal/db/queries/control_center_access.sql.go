@@ -19,8 +19,6 @@ SELECT
   election_group_id,
   scope,
   state_id,
-  lga_id,
-  ward_id,
   is_active,
   expires_at
 FROM control_center_access
@@ -44,8 +42,6 @@ type GetControlCenterAccessByUserPartyAndElectionGroupRow struct {
 	ElectionGroupID int32              `json:"election_group_id"`
 	Scope           string             `json:"scope"`
 	StateID         pgtype.Int2        `json:"state_id"`
-	LgaID           pgtype.Int4        `json:"lga_id"`
-	WardID          pgtype.Int4        `json:"ward_id"`
 	IsActive        bool               `json:"is_active"`
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 }
@@ -60,8 +56,6 @@ func (q *Queries) GetControlCenterAccessByUserPartyAndElectionGroup(ctx context.
 		&i.ElectionGroupID,
 		&i.Scope,
 		&i.StateID,
-		&i.LgaID,
-		&i.WardID,
 		&i.IsActive,
 		&i.ExpiresAt,
 	)
