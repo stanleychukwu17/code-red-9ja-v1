@@ -5,6 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { Loader2 } from "lucide-react";
 import { useIntersectionObserver } from "usehooks-ts";
+import { InecResultSheetCard, type InecResultSheetPreview } from "#/components/results-uploaded/InecResultSheetCard";
+import { UploadSummaryCard } from "#/components/results-uploaded/UploadSummaryCard";
 import { useActiveParties } from "#/hooks/useActiveParties";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
@@ -21,63 +23,9 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
   component: InecUploadedPage,
 });
 
-type ResultSheetCardData = {
-  id: string;
-  image: string;
-  state: string;
-  lga: string;
-  puCode: string;
-  results: {
-    party: string;
-    partyColor: string;
-    barColor: string;
-    votes: number;
-  }[];
-};
-
-// Shows each party's vote bar and count
-function CandidateBreakdownList({
-  results,
-}: {
-  results: ResultSheetCardData["results"];
-}) {
-  // Find the highest vote count so bars fit nicely
-  const maxVotes = Math.max(...results.map((r) => r.votes), 1);
-
-  return (
-    <div className="space-y-4">
-      {results.map((row) => {
-        // Make the bar width at least 12% so small numbers still show
-        const widthPct = Math.max(12, Math.round((row.votes / maxVotes) * 100));
-
-        return (
-          <div key={row.party} className="flex items-center gap-3">
-            <div className="flex-1 min-w-0 space-y-1.5">
-              {/* Vote bar */}
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${widthPct}%`, backgroundColor: row.barColor }}
-                />
-              </div>
-
-              {/* Party and votes */}
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
-                <span className="tabular-nums">
-                  {row.party} - {row.votes}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// Page that shows one INEC uploaded result sheet
+// Page that shows INEC uploaded result sheets
 function InecUploadedPage() {
-  const [previewSheet, setPreviewSheet] = useState<{ imageUrl: string; puName: string; puCode: string } | null>(null);
+  const [previewSheet, setPreviewSheet] = useState<InecResultSheetPreview | null>(null);
   const { party } = useUserParty();
   const { activeParties } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
@@ -96,8 +44,8 @@ function InecUploadedPage() {
     wardId,
     pollingUnitId,
   };
-
   const fetchInecResults = useServerFn(getInecUploadedResults);
+
   // Load INEC result sheets page by page when party and election group are ready.
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["inec-uploaded-results", filters],
@@ -115,6 +63,7 @@ function InecUploadedPage() {
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
   });
+
 
   // Watch the bottom of the page so we know when the user scrolls down.
   const { ref: sentinelRef, isIntersecting } = useIntersectionObserver({
@@ -152,7 +101,11 @@ function InecUploadedPage() {
       </div>
       <div className="flex flex-col lg:flex-row items-start gap-6">
         <div className="w-full lg:max-w-[80%] flex-1 min-w-0">
-          {isLoading ? (
+          {!selectedElection?.id ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              Please select an election from the filter bar above to view INEC uploaded results.
+            </div>
+          ) : isLoading ? (
             <div className="py-12 flex justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
             </div>
@@ -162,70 +115,14 @@ function InecUploadedPage() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-6">
-              {results.map((item: any) => {
-                const mappedScores = (item.scores ?? []).slice(0, 2).map((sc: any) => ({
-                  party: sc.party_short_name,
-                  partyColor: "bg-muted text-foreground",
-                  barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
-                  votes: sc.vote_count ?? 0,
-                }));
-
-                const imageUrl = item.result_sheet_image_url || "/nigerian_result_sheet_mockup.png";
-
-                return (
-                  <article key={item.id} className="space-y-4 w-50">
-                    {/* Uploaded EC8A Sheet Image */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPreviewSheet({
-                          imageUrl,
-                          puName: item.polling_unit_name,
-                          puCode: item.polling_unit_code,
-                        })
-                      }
-                      className="w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"
-                    >
-                      <img
-                        src={imageUrl}
-                        alt={`Result sheet for PU ${item.polling_unit_code}`}
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                    {/* Location Metadata Strip */}
-                    <div className="flex flex-col divide-y divide-border rounded-2xl bg-muted/60 px-3 py-1">
-                      <div className="flex items-center justify-between gap-2 py-2">
-                        <p className="text-[11px] text-muted-foreground">State</p>
-                        <p className="text-xs font-semibold text-foreground truncate">{item.state_name}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 py-2">
-                        <p className="text-[11px] text-muted-foreground">LGA</p>
-                        <p className="text-xs font-semibold text-foreground truncate">{item.lga_name}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 py-2">
-                        <p className="text-[11px] text-muted-foreground">Ward</p>
-                        <p className="text-xs font-semibold text-foreground truncate">{item.ward_name}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 py-2">
-                        <p className="text-[11px] text-muted-foreground">PU</p>
-                        <p className="text-xs font-semibold text-foreground truncate">{item.polling_unit_name}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 py-2">
-                        <p className="text-[11px] text-muted-foreground">PU Code</p>
-                        <p className="text-xs font-semibold text-foreground tabular-nums truncate">
-                          {item.polling_unit_code}
-                        </p>
-                      </div>
-                    </div>
-                    {/* Party / Candidate Breakdown */}
-                    {mappedScores.length > 0 && (
-                      <div className="px-1">
-                        <CandidateBreakdownList results={mappedScores} />
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
+              {results.map((item: any) => (
+                <InecResultSheetCard
+                  key={item.id}
+                  item={item}
+                  partyColorMap={partyColorMap}
+                  onPreview={setPreviewSheet}
+                />
+              ))}
             </div>
           )}
 
@@ -235,8 +132,28 @@ function InecUploadedPage() {
             )}
           </div>
         </div>
-        <div className="w-full lg:w-[20%] shrink-0">
-          SideCard
+        <div className="w-full lg:w-[25%] shrink-0">
+          <UploadSummaryCard
+            title="From inec uploads"
+            linkLabel="See inec figures"
+            results={[
+              {
+                party: "APC",
+                partyColor: "bg-emerald-600 text-white",
+                barColor: "bg-emerald-500",
+                votes: 450,
+                candidate: "Atiku",
+                isLeader: true,
+              },
+              {
+                party: "NDC",
+                partyColor: "bg-indigo-700 text-white",
+                barColor: "bg-indigo-500",
+                votes: 120,
+                candidate: "Peter Obi",
+              },
+            ]}
+          />
         </div>
       </div>
 

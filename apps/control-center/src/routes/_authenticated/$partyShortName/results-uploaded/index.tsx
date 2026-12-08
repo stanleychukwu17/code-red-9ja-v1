@@ -4,7 +4,8 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Award, CheckCircle2, ChevronRight, Download } from "lucide-react";
+import { Award, CheckCircle2, ChevronRight, Download } from "lucide-react";
+import { UploadSummaryCard } from "#/components/results-uploaded/UploadSummaryCard";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded/")({
@@ -150,34 +151,6 @@ function ResultSheetCard({ item }: { item: ResultSheetCardData }) {
         <CandidateBreakdownList results={item.results} />
       </div>
     </article>
-  );
-}
-
-function UploadSummaryCard({
-  title,
-  linkLabel,
-  results,
-}: {
-  title: string;
-  linkLabel: string;
-  results: ResultSheetCardData["results"];
-}) {
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm sm:text-base font-bold text-foreground px-1">{title}</h3>
-      <div className="rounded-2xl bg-muted/60 p-4">
-        <CandidateBreakdownList results={results} />
-      </div>
-      <div className="flex justify-center">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
-        >
-          <span>{linkLabel}</span>
-          <ArrowRight className="size-3.5" />
-        </button>
-      </div>
-    </section>
   );
 }
 

@@ -1,6 +1,9 @@
+import { useEffect } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { Loader2, MoveRight } from "lucide-react";
+import { useIntersectionObserver } from "usehooks-ts";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
@@ -35,7 +38,7 @@ function InecNotUploadedPage() {
   };
 
   const fetchInecNotUploaded = useServerFn(getInecNotUploadedPollingUnits);
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["inec-not-uploaded-polling-units", filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
@@ -52,6 +55,23 @@ function InecNotUploadedPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  // Watch the bottom of the page so we know when the user scrolls down.
+  const { ref: sentinelRef, isIntersecting } = useIntersectionObserver({
+    threshold: 0.1,
+  });
+
+  // Load the next page when the user reaches the bottom.
+  useEffect(() => {
+    if (isIntersecting && hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [isIntersecting, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  // Join all loaded pages into one list of polling units
+  const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
+
+  console.log(results)
+
   return (
     <div className="space-y-4">
       <div>
@@ -60,8 +80,61 @@ function InecNotUploadedPage() {
           Polling units where INEC has not uploaded results yet
         </p>
       </div>
-      <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-        Polling units where INEC has not uploaded results will appear here.
+
+      {!selectedElection?.id ? (
+        <div className="py-12 text-center text-sm text-red-500">
+          Please select an election from the filter bar above to view polling units without INEC results.
+        </div>
+      ) : isLoading ? (
+        <div className="py-12 flex justify-center">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : results.length === 0 ? (
+        <div className="py-12 text-center text-sm text-muted-foreground">
+          No polling units without INEC results found for the selected filters.
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-6">
+          {results.map((item: any) => (
+            <article key={item.id} className="space-y-4 w-50">
+              {/* Location Metadata Strip */}
+              <div className="flex flex-col divide-y divide-red-500/15 rounded-2xl border border-red-500/20 bg-red-500/10 px-3 py-1">
+                {[
+                  { label: "State", value: item.state_name },
+                  { label: "LGA", value: item.lga_name },
+                  { label: "Ward", value: item.ward_name },
+                  { label: "PU", value: item.polling_unit_name },
+                  { label: "PU Code", value: item.polling_unit_code, tabular: true },
+                ].map((row) => (
+                  <div key={row.label} className="flex items-center justify-between gap-2 py-2">
+                    <p className="text-[11px] text-muted-foreground">{row.label}</p>
+                    <p
+                      className={`text-xs font-semibold text-foreground truncate ${row.tabular ? "tabular-nums" : ""
+                        }`}
+                    >
+                      {row.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end px-1">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline group"
+                >
+                  <span>see it on irev</span>
+                  <MoveRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <div ref={sentinelRef} className="py-4 flex justify-center">
+        {isFetchingNextPage && (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        )}
       </div>
     </div>
   );

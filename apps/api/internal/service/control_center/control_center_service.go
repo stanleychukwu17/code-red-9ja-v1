@@ -474,3 +474,135 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		HasMore:    hasMore,
 	}, nil
 }
+
+type InecNotUploadedPollingUnitsPage struct {
+	Results    []queries.ListPollingUnitsWithoutINECResultsRow `json:"results"`
+	NextCursor *int32                                          `json:"next_cursor,omitempty"`
+	HasMore    bool                                            `json:"has_more"`
+}
+
+type ListInecNotUploadedPollingUnitsParams struct {
+	ElectionID int32
+	Geo        ScopedGeoFilters
+	Cursor     *int32
+	Limit      int32
+}
+
+// mergeElectionGeoBounds intersects an election's geo bounds with the user's filters.
+// Returns false if any user filter falls outside the election's scope.
+func mergeElectionGeoBounds(election queries.ElectionDetails, geo ScopedGeoFilters) (ScopedGeoFilters, bool) {
+	// If the election is only for one state, lock to that state or stop if they picked another.
+	if election.StateID.Valid {
+		v := election.StateID.Int16
+		if geo.StateID != nil && *geo.StateID != v {
+			// Wrong state for this election, so return empty.
+			return ScopedGeoFilters{}, false
+		}
+		geo.StateID = &v
+	}
+
+	// Read the smaller place IDs from the election.
+	senDist := utils.PtrFromPgInt4(election.SenatorialDistrictID)
+	fedConst := utils.PtrFromPgInt4(election.FederalConstituencyID)
+	stateConst := utils.PtrFromPgInt4(election.StateConstituencyID)
+	lga := utils.PtrFromPgInt4(election.LgaID)
+	ward := utils.PtrFromPgInt4(election.WardID)
+
+	// Pair each user place filter with the election's matching place.
+	bounds := []struct {
+		geoVal      *int32
+		electionVal *int32
+	}{
+		{geo.SenatorialDistrictID, senDist},
+		{geo.FederalConstituencyID, fedConst},
+		{geo.StateConstituencyID, stateConst},
+		{geo.LgaID, lga},
+		{geo.WardID, ward},
+	}
+
+	// Stop if the user picked a different place than the election.
+	for _, b := range bounds {
+		if b.electionVal != nil && b.geoVal != nil && *b.geoVal != *b.electionVal {
+			// wrong geo selection, so return empty
+			return ScopedGeoFilters{}, false
+		}
+	}
+
+	// Use the election's place if it has one, otherwise keep what the user picked.
+	geo.SenatorialDistrictID = firstNonNilInt32(senDist, geo.SenatorialDistrictID)
+	geo.FederalConstituencyID = firstNonNilInt32(fedConst, geo.FederalConstituencyID)
+	geo.StateConstituencyID = firstNonNilInt32(stateConst, geo.StateConstituencyID)
+	geo.LgaID = firstNonNilInt32(lga, geo.LgaID)
+	geo.WardID = firstNonNilInt32(ward, geo.WardID)
+
+	return geo, true
+}
+
+// ListInecNotUploadedPollingUnits returns paginated polling units where INEC has not uploaded results yet.
+func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params ListInecNotUploadedPollingUnitsParams) (*InecNotUploadedPollingUnitsPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 30
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	// Look up the election to see what area it covers.
+	election, err := s.electionsService.GetElectionByID(ctx, params.ElectionID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Make sure the user's picked area is inside the election's area.
+	mergedGeo, ok := mergeElectionGeoBounds(election, params.Geo)
+	if !ok {
+		return &InecNotUploadedPollingUnitsPage{
+			Results: []queries.ListPollingUnitsWithoutINECResultsRow{},
+		}, nil
+	}
+
+	// Change state ID to a bigger number type because the polling units table uses int32.
+	var stateID32 *int32
+	if mergedGeo.StateID != nil {
+		v := int32(*mergedGeo.StateID)
+		stateID32 = &v
+	}
+
+	rows, err := s.queries.ListPollingUnitsWithoutINECResults(ctx, queries.ListPollingUnitsWithoutINECResultsParams{
+		StateID:               utils.PgInt4FromPtr(stateID32),
+		SenatorialDistrictID:  utils.PgInt4FromPtr(mergedGeo.SenatorialDistrictID),
+		FederalConstituencyID: utils.PgInt4FromPtr(mergedGeo.FederalConstituencyID),
+		StateConstituencyID:   utils.PgInt4FromPtr(mergedGeo.StateConstituencyID),
+		LgaIds:                mergedGeo.LgaIDs,
+		LgaID:                 utils.PgInt4FromPtr(mergedGeo.LgaID),
+		WardID:                utils.PgInt4FromPtr(mergedGeo.WardID),
+		PollingUnitID:         utils.PgInt4FromPtr(mergedGeo.PollingUnitID),
+		Cursor:                utils.PgInt4FromPtr(params.Cursor),
+		ElectionID:            params.ElectionID,
+		LimitVal:              limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	var nextCursor *int32
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+
+	if rows == nil {
+		rows = []queries.ListPollingUnitsWithoutINECResultsRow{}
+	}
+
+	return &InecNotUploadedPollingUnitsPage{
+		Results:    rows,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}

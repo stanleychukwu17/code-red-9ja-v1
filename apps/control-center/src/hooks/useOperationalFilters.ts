@@ -11,6 +11,7 @@ import {
   setStateConstituencyId,
   setStateId,
   setWardId,
+  syncWithElectionScope,
 } from "#/redux/slice/operationalFilterSlice";
 
 /**
@@ -31,6 +32,8 @@ export const useOperationalFilters = () => {
     setWardId: (id?: number) => dispatch(setWardId(id)),
     setPollingUnitId: (id?: number) => dispatch(setPollingUnitId(id)),
     setResultType: (type: string) => dispatch(setResultType(type)),
+    syncWithElectionScope: (scope: Parameters<typeof syncWithElectionScope>[0]) =>
+      dispatch(syncWithElectionScope(scope)),
     resetOperationalFilters: () => dispatch(resetOperationalFilters()),
   };
 };

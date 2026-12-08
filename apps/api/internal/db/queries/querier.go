@@ -423,6 +423,7 @@ type Querier interface {
 	ListPollingUnitFinalResults(ctx context.Context, arg ListPollingUnitFinalResultsParams) ([]ListPollingUnitFinalResultsRow, error)
 	ListPollingUnitResults(ctx context.Context, arg ListPollingUnitResultsParams) ([]PollingUnitResult, error)
 	ListPollingUnitUpdates(ctx context.Context, arg ListPollingUnitUpdatesParams) ([]ListPollingUnitUpdatesRow, error)
+	ListPollingUnitsWithoutINECResults(ctx context.Context, arg ListPollingUnitsWithoutINECResultsParams) ([]ListPollingUnitsWithoutINECResultsRow, error)
 	ListReferrals(ctx context.Context, arg ListReferralsParams) ([]Referral, error)
 	ListReferralsByReferrer(ctx context.Context, arg ListReferralsByReferrerParams) ([]Referral, error)
 	ListReferredUsersWithDetails(ctx context.Context, arg ListReferredUsersWithDetailsParams) ([]ListReferredUsersWithDetailsRow, error)

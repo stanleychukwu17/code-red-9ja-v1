@@ -46,9 +46,12 @@ export const SelectElection = ({
   fetchElection,
   electionGroupId,
   errorMsg,
+  size = "select",
+  showDate = true,
 }: SelectProps<Election, number> & {
   partyId?: number;
   electionGroupId?: number | string;
+  showDate?: boolean;
   fetchElection: (args: {
     data: {
       partyId?: number;
@@ -162,7 +165,7 @@ export const SelectElection = ({
 
   const getId = (item: Election) => `${item.id}`;
   const getName = (item: Election) => item.name;
-  const getExtra = (item: Election) => formatDate(item.election_date);
+  const getExtra = showDate ? (item: Election) => formatDate(item.election_date) : undefined;
 
   if (elections.length === 0 && isLoading && !disabled) {
     return (
@@ -188,6 +191,7 @@ export const SelectElection = ({
       status={getStatus()}
       loadMore={handleLoadMore}
       onSearch={setDesktopSearch}
+      labelClassName={size === "sm" ? "text-xs leading-4" : undefined}
     />
   );
 
@@ -215,7 +219,7 @@ export const SelectElection = ({
       trigger={
         <Button
           variant="select"
-          size="select"
+          size={size}
           className={cn(
             "justify-between w-full gap-2",
             errorMsg && "border-0.8 border-red",

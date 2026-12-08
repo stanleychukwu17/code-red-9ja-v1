@@ -339,6 +339,106 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 	return items, nil
 }
 
+const listPollingUnitsWithoutINECResults = `-- name: ListPollingUnitsWithoutINECResults :many
+SELECT
+  pu.id,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_id,
+  pu.ward_name,
+  pu.lga_id,
+  pu.lga_name,
+  pu.state_id,
+  pu.state_name
+FROM polling_units pu
+WHERE pu.status = 'active'
+  AND ($1::int IS NULL OR pu.state_id = $1::int)
+  AND ($2::int IS NULL OR pu.senatorial_district_id = $2::int)
+  AND ($3::int IS NULL OR pu.federal_constituency_id = $3::int)
+  AND ($4::int IS NULL OR pu.state_constituency_id = $4::int)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR pu.lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR pu.lga_id = $6::int)
+  AND ($7::int IS NULL OR pu.ward_id = $7::int)
+  AND ($8::int IS NULL OR pu.id = $8::int)
+  AND ($9::int IS NULL OR pu.id > $9::int)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM inec_polling_unit_results r
+    WHERE r.election_id = $10
+      AND r.polling_unit_id = pu.id
+  )
+ORDER BY pu.id ASC
+LIMIT $11
+`
+
+type ListPollingUnitsWithoutINECResultsParams struct {
+	StateID               pgtype.Int4 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	Cursor                pgtype.Int4 `json:"cursor"`
+	ElectionID            int32       `json:"election_id"`
+	LimitVal              int32       `json:"limit_val"`
+}
+
+type ListPollingUnitsWithoutINECResultsRow struct {
+	ID              int32       `json:"id"`
+	PollingUnitName string      `json:"polling_unit_name"`
+	PollingUnitCode pgtype.Text `json:"polling_unit_code"`
+	WardID          int32       `json:"ward_id"`
+	WardName        string      `json:"ward_name"`
+	LgaID           int32       `json:"lga_id"`
+	LgaName         string      `json:"lga_name"`
+	StateID         int32       `json:"state_id"`
+	StateName       string      `json:"state_name"`
+}
+
+func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg ListPollingUnitsWithoutINECResultsParams) ([]ListPollingUnitsWithoutINECResultsRow, error) {
+	rows, err := q.db.Query(ctx, listPollingUnitsWithoutINECResults,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.Cursor,
+		arg.ElectionID,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPollingUnitsWithoutINECResultsRow
+	for rows.Next() {
+		var i ListPollingUnitsWithoutINECResultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PollingUnitName,
+			&i.PollingUnitCode,
+			&i.WardID,
+			&i.WardName,
+			&i.LgaID,
+			&i.LgaName,
+			&i.StateID,
+			&i.StateName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertINECPollingUnitResult = `-- name: UpsertINECPollingUnitResult :one
 INSERT INTO inec_polling_unit_results (
   election_id,

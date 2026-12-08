@@ -8,6 +8,7 @@ import { SelectWard } from "@repo/ui/components/selects/ward-select";
 import { SelectPollingUnit } from "@repo/ui/components/selects/polling-unit-select";
 import { getFederalConstituencies, getSenatorialDistricts, getStates } from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
+import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 
@@ -31,10 +32,11 @@ export type FilterSelectProps = {
   onValueChange: (val: string) => void;
   placeholder: string;
   options: FilterSelectOption[];
+  disabled?: boolean;
 };
 
 // Compact native <select> dropdown styled to match the packages/ui select triggers
-export function FilterSelect({ label, value, onValueChange, placeholder, options }: FilterSelectProps) {
+export function FilterSelect({ label, value, onValueChange, placeholder, options, disabled }: FilterSelectProps) {
   return (
     <div className="space-y-1">
       <span className={LABEL_CLASS}>{label}</span>
@@ -42,6 +44,7 @@ export function FilterSelect({ label, value, onValueChange, placeholder, options
         <select
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
+          disabled={disabled}
           className={PILL_TRIGGER_CLASS}
         >
           {placeholder && !value && (
@@ -68,6 +71,16 @@ export function FilterSelect({ label, value, onValueChange, placeholder, options
 export function OperationalFilterBar() {
   const { electionGroups, selectedGroup, setElectionGroup } = useElectionGroup();
   const {
+    selectedElection,
+    selectedStateId,
+    selectedDistrictId,
+    selectedFederalConstituencyId,
+    selectedStateConstituencyId,
+    selectedLGAId,
+    selectedWardId,
+  } = useElection();
+
+  const {
     stateId,
     selectorType,
     senatorialDistrictId,
@@ -82,7 +95,9 @@ export function OperationalFilterBar() {
     setLgaId,
     setWardId,
     setPollingUnitId,
+    syncWithElectionScope,
   } = useOperationalFilters();
+
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
     : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
@@ -93,6 +108,28 @@ export function OperationalFilterBar() {
       setElectionGroup(electionGroups[0]);
     }
   }, [selectedGroup?.id, electionGroups, setElectionGroup]);
+
+  // Keep operational geo filters aligned with the selected election's fixed scope.
+  useEffect(() => {
+    if (!selectedElection?.id) return;
+    syncWithElectionScope({
+      stateId: selectedStateId,
+      senatorialDistrictId: selectedDistrictId,
+      federalConstituencyId: selectedFederalConstituencyId,
+      stateConstituencyId: selectedStateConstituencyId,
+      lgaId: selectedLGAId,
+      wardId: selectedWardId,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selectedElection?.id,
+    selectedStateId,
+    selectedDistrictId,
+    selectedFederalConstituencyId,
+    selectedStateConstituencyId,
+    selectedLGAId,
+    selectedWardId,
+  ]);
 
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -117,6 +154,7 @@ export function OperationalFilterBar() {
         <SelectState
           selectedId={stateId}
           countryOriginalId={161}
+          disabled={Boolean(selectedStateId)}
           fetchStates={getStates}
           showAll="All States"
           update={(state) => setStateId(state?.id ? Number(state.id) : undefined)}
@@ -130,6 +168,7 @@ export function OperationalFilterBar() {
         label="Selector type"
         value={selectorType ?? "all"}
         onValueChange={(val) => setSelectorType(val === "all" ? undefined : val)}
+        disabled={Boolean(selectedDistrictId || selectedFederalConstituencyId)}
         placeholder="Selector type"
         options={[
           { value: "all", label: "All geography" },
@@ -145,7 +184,7 @@ export function OperationalFilterBar() {
           <SelectSenatorialDistrict
             selectedId={senatorialDistrictId}
             stateId={stateId}
-            disabled={!stateId}
+            disabled={!stateId || Boolean(selectedDistrictId)}
             fetchSenatorialDistricts={getSenatorialDistricts}
             showAll="All Districts"
             update={(district) => setSenatorialDistrictId(district?.id ? Number(district.id) : undefined)}
@@ -161,7 +200,7 @@ export function OperationalFilterBar() {
           <SelectFederalConstituency
             selectedId={federalConstituencyId}
             stateId={stateId}
-            disabled={!stateId}
+            disabled={!stateId || Boolean(selectedFederalConstituencyId)}
             fetchFederalConstituencies={getFederalConstituencies}
             showAll="All Constituencies"
             update={(constituency) => setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined)}
@@ -179,7 +218,7 @@ export function OperationalFilterBar() {
           stateId={stateId}
           senatorialDistrictId={senatorialDistrictId}
           federalConstituencyId={federalConstituencyId}
-          disabled={!stateId}
+          disabled={!stateId || Boolean(selectedLGAId)}
           fetchLGAs={getLGAs}
           showAll="All LGAs"
           update={(lga) => setLgaId(lga?.id ? Number(lga.id) : undefined)}
@@ -195,7 +234,7 @@ export function OperationalFilterBar() {
           selectedId={wardId}
           lgaId={lgaId}
           stateId={stateId}
-          disabled={!lgaId}
+          disabled={!lgaId || Boolean(selectedWardId)}
           fetchWards={getWards}
           showAll="All Wards"
           update={(ward) => setWardId(ward?.id ? Number(ward.id) : undefined)}

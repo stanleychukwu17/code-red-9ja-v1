@@ -30,6 +30,7 @@ type GeneralCommandProps<T> = {
   children?: ReactNode;
   showAll?: boolean | string;
   onSelectAll?: () => void;
+  labelClassName?: string;
 };
 
 export function GeneralCommand<T>({
@@ -50,6 +51,7 @@ export function GeneralCommand<T>({
   children,
   showAll,
   onSelectAll,
+  labelClassName,
 }: GeneralCommandProps<T>) {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
@@ -174,7 +176,7 @@ export function GeneralCommand<T>({
                         className="flex items-start gap-0 flex-col py-2 px-3 h-full cursor-pointer"
                       >
                         <div className="flex items-center gap-2 w-full flex-1 min-w-0">
-                          <div className="text-sm leading-5 font-[450] font-normal truncate flex-1 min-w-0">
+                          <div className={cn("text-sm leading-5 font-[450] font-normal 1truncate flex-1 min-w-0", labelClassName)}>
                             {getLabel ? getLabel(item) : getName(item)}
                           </div>
                           <Check

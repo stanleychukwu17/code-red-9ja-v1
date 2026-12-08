@@ -225,29 +225,35 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 
 // GetInecNotUploadedPollingUnits returns polling units where INEC has not uploaded results yet.
 func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.Request) {
+	// Check what this user is allowed to see
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
+	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
 	electionID := parsePositiveInt32(q.Get("election_id"))
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+	cursor := parsePositiveInt32(q.Get("cursor"))
 	limit := int32(30)
 	if l := parsePositiveInt32(q.Get("limit")); l != nil {
 		limit = *l
 	}
 
+	// Keep the area filters inside the user's allowed area
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
-	h.utils.RespondSuccessData(w, http.StatusOK, "INEC not uploaded filters received", map[string]interface{}{
-		"access": map[string]interface{}{
-			"party_id":          access.PartyID,
-			"election_group_id": access.ElectionGroupID,
-			"scope":             access.Scope,
-		},
-		"filters": map[string]interface{}{
-			"election_id": electionID,
-			"cursor":      cursor,
-			"limit":       limit,
-			"geo":         geo,
-		},
+	page, err := h.service.ListInecNotUploadedPollingUnits(r.Context(), controlcenterservice.ListInecNotUploadedPollingUnitsParams{
+		ElectionID: *electionID,
+		Geo:        geo,
+		Cursor:     cursor,
+		Limit:      limit,
 	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling units without INEC results")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Polling units without INEC results fetched", page)
 }

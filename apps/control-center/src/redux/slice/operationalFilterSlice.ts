@@ -85,6 +85,52 @@ export const operationalFilterSlice = createSlice({
     setResultType: (reduxState, action: PayloadAction<string>) => {
       reduxState.resultType = action.payload;
     },
+    syncWithElectionScope: (
+      reduxState,
+      action: PayloadAction<{
+        stateId?: number;
+        senatorialDistrictId?: number;
+        federalConstituencyId?: number;
+        stateConstituencyId?: number;
+        lgaId?: number;
+        wardId?: number;
+      }>,
+    ) => {
+      const scope = action.payload;
+      if (scope.stateId !== undefined && reduxState.stateId !== scope.stateId) {
+        reduxState.stateId = scope.stateId;
+        reduxState.selectorType = undefined;
+        clearGeographySelectors(reduxState);
+        clearSubLgaScope(reduxState);
+      }
+      if (scope.senatorialDistrictId !== undefined) {
+        reduxState.selectorType = "senatorial";
+        if (reduxState.senatorialDistrictId !== scope.senatorialDistrictId) {
+          reduxState.senatorialDistrictId = scope.senatorialDistrictId;
+          reduxState.federalConstituencyId = undefined;
+          clearSubLgaScope(reduxState);
+        }
+      } else if (scope.federalConstituencyId !== undefined) {
+        reduxState.selectorType = "federal";
+        if (reduxState.federalConstituencyId !== scope.federalConstituencyId) {
+          reduxState.federalConstituencyId = scope.federalConstituencyId;
+          reduxState.senatorialDistrictId = undefined;
+          clearSubLgaScope(reduxState);
+        }
+      }
+      if (scope.stateConstituencyId !== undefined) {
+        reduxState.stateConstituencyId = scope.stateConstituencyId;
+      }
+      if (scope.lgaId !== undefined && reduxState.lgaId !== scope.lgaId) {
+        reduxState.lgaId = scope.lgaId;
+        reduxState.wardId = undefined;
+        reduxState.pollingUnitId = undefined;
+      }
+      if (scope.wardId !== undefined && reduxState.wardId !== scope.wardId) {
+        reduxState.wardId = scope.wardId;
+        reduxState.pollingUnitId = undefined;
+      }
+    },
     resetOperationalFilters: () => initialState,
   },
 });
@@ -99,6 +145,7 @@ export const {
   setWardId,
   setPollingUnitId,
   setResultType,
+  syncWithElectionScope,
   resetOperationalFilters,
 } = operationalFilterSlice.actions;
 
