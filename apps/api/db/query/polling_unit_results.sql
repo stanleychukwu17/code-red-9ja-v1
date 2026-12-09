@@ -85,13 +85,13 @@ LIMIT sqlc.arg('limit');
 SELECT *
 FROM polling_unit_results
 WHERE election_id = $1 AND party_id = $2 AND polling_unit_id = $3
-AND status = 'ai_verified';
+AND status IN ('ai_verified', 'disputed');
 
 -- name: GetDistinctVerifiedPartiesForPU :many
 SELECT DISTINCT party_id
 FROM polling_unit_results
 WHERE election_id = $1 AND polling_unit_id = $2
-AND status = 'ai_verified';
+AND status IN ('ai_verified', 'disputed');
 
 -- name: UpdateResultStatus :one
 UPDATE polling_unit_results

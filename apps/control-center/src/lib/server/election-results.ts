@@ -73,3 +73,7 @@ export const getInecNotUploadedPollingUnits = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedInecNotUploaded, data, "Failed to fetch polling units without INEC results"));
 
+export const getAgentsNotUploadedPollingUnits = createServerFn({ method: "GET" })
+  .inputValidator((data: InecUploadedResultsInput) => data)
+  .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedAgentsNotUploaded, data, "Failed to fetch agents who have not uploaded results"));
+

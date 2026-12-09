@@ -78,10 +78,21 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 		return fmt.Errorf("failed to fetch PU results: %w", err)
 	}
 
-	// Nothing to calculate if this party has no verified submissions for the PU
+	// Nothing to calculate if this party has no verified or disputed submissions for the PU
 	if len(results) == 0 {
 		slog.Warn("no valid results found for PU", "election_id", electionID, "party_id", partyID, "polling_unit_id", pollingUnitID)
 		return nil
+	}
+
+	// Prefer ai_verified submissions if any exist; only fall back to disputed when none are ai_verified
+	var verifiedResults []queries.PollingUnitResult
+	for _, r := range results {
+		if r.Status == "ai_verified" {
+			verifiedResults = append(verifiedResults, r)
+		}
+	}
+	if len(verifiedResults) > 0 {
+		results = verifiedResults
 	}
 
 	// Collect result IDs so we only fetch party scores belonging to this party's verified submissions

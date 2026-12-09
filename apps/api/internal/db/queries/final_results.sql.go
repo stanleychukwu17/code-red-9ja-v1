@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPollingUnitsAgentsNotUploaded = `-- name: CountPollingUnitsAgentsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pua.polling_unit_id = pu.id
+WHERE pua.election_group_id = $1
+  AND pua.party_id = $2
+  AND ($3::smallint IS NULL OR pua.state_id = $3::smallint)
+  AND ($4::int IS NULL OR pu.senatorial_district_id = $4::int)
+  AND ($5::int IS NULL OR pu.federal_constituency_id = $5::int)
+  AND ($6::int IS NULL OR pu.state_constituency_id = $6::int)
+  AND (COALESCE(array_length($7::int[], 1), 0) = 0 OR pua.lga_id = ANY($7::int[]))
+  AND ($8::int IS NULL OR pua.lga_id = $8::int)
+  AND ($9::int IS NULL OR pua.ward_id = $9::int)
+  AND ($10::int IS NULL OR pua.polling_unit_id = $10::int)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = $11
+      AND fr.party_id = $2
+      AND fr.polling_unit_id = pua.polling_unit_id
+  )
+`
+
+type CountPollingUnitsAgentsNotUploadedParams struct {
+	ElectionGroupID       int32       `json:"election_group_id"`
+	PartyID               int16       `json:"party_id"`
+	StateID               pgtype.Int2 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	ElectionID            int32       `json:"election_id"`
+}
+
+func (q *Queries) CountPollingUnitsAgentsNotUploaded(ctx context.Context, arg CountPollingUnitsAgentsNotUploadedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPollingUnitsAgentsNotUploaded,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.ElectionID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getPartyResultUploadSummaryCounts = `-- name: GetPartyResultUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS uploaded_count,
@@ -127,6 +183,8 @@ SELECT
   fr.created_at,
   fr.updated_at,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status,
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
@@ -179,6 +237,8 @@ type ListControlCenterFinalResultsRow struct {
 	CreatedAt           pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl string             `json:"result_sheet_video_url"`
+	Status              string             `json:"status"`
 	PollingUnitName     string             `json:"polling_unit_name"`
 	PollingUnitCode     pgtype.Text        `json:"polling_unit_code"`
 	WardName            string             `json:"ward_name"`
@@ -226,6 +286,8 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ResultSheetImageUrl,
+			&i.ResultSheetVideoUrl,
+			&i.Status,
 			&i.PollingUnitName,
 			&i.PollingUnitCode,
 			&i.WardName,
@@ -376,6 +438,116 @@ func (q *Queries) ListPollingUnitFinalResults(ctx context.Context, arg ListPolli
 			&i.UploaderFirstName,
 			&i.UploaderLastName,
 			&i.UploaderAvatar,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPollingUnitsAgentsNotUploaded = `-- name: ListPollingUnitsAgentsNotUploaded :many
+SELECT
+  pua.id,
+  pua.polling_unit_id,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_id,
+  pu.ward_name,
+  pu.lga_id,
+  pu.lga_name,
+  pu.state_id,
+  pu.state_name
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pua.polling_unit_id = pu.id
+WHERE pua.election_group_id = $1
+  AND pua.party_id = $2
+  AND ($3::smallint IS NULL OR pua.state_id = $3::smallint)
+  AND ($4::int IS NULL OR pu.senatorial_district_id = $4::int)
+  AND ($5::int IS NULL OR pu.federal_constituency_id = $5::int)
+  AND ($6::int IS NULL OR pu.state_constituency_id = $6::int)
+  AND (COALESCE(array_length($7::int[], 1), 0) = 0 OR pua.lga_id = ANY($7::int[]))
+  AND ($8::int IS NULL OR pua.lga_id = $8::int)
+  AND ($9::int IS NULL OR pua.ward_id = $9::int)
+  AND ($10::int IS NULL OR pua.polling_unit_id = $10::int)
+  AND ($11::bigint IS NULL OR pua.id > $11::bigint)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = $12
+      AND fr.party_id = $2
+      AND fr.polling_unit_id = pua.polling_unit_id
+  )
+ORDER BY pua.id ASC
+LIMIT $13
+`
+
+type ListPollingUnitsAgentsNotUploadedParams struct {
+	ElectionGroupID       int32       `json:"election_group_id"`
+	PartyID               int16       `json:"party_id"`
+	StateID               pgtype.Int2 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	Cursor                pgtype.Int8 `json:"cursor"`
+	ElectionID            int32       `json:"election_id"`
+	LimitVal              int32       `json:"limit_val"`
+}
+
+type ListPollingUnitsAgentsNotUploadedRow struct {
+	ID              int64       `json:"id"`
+	PollingUnitID   int32       `json:"polling_unit_id"`
+	PollingUnitName string      `json:"polling_unit_name"`
+	PollingUnitCode pgtype.Text `json:"polling_unit_code"`
+	WardID          int32       `json:"ward_id"`
+	WardName        string      `json:"ward_name"`
+	LgaID           int32       `json:"lga_id"`
+	LgaName         string      `json:"lga_name"`
+	StateID         int32       `json:"state_id"`
+	StateName       string      `json:"state_name"`
+}
+
+func (q *Queries) ListPollingUnitsAgentsNotUploaded(ctx context.Context, arg ListPollingUnitsAgentsNotUploadedParams) ([]ListPollingUnitsAgentsNotUploadedRow, error) {
+	rows, err := q.db.Query(ctx, listPollingUnitsAgentsNotUploaded,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.Cursor,
+		arg.ElectionID,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPollingUnitsAgentsNotUploadedRow
+	for rows.Next() {
+		var i ListPollingUnitsAgentsNotUploadedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PollingUnitID,
+			&i.PollingUnitName,
+			&i.PollingUnitCode,
+			&i.WardID,
+			&i.WardName,
+			&i.LgaID,
+			&i.LgaName,
+			&i.StateID,
+			&i.StateName,
 		); err != nil {
 			return nil, err
 		}

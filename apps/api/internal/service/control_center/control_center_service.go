@@ -757,3 +757,111 @@ func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params Li
 		HasMore:                   hasMore,
 	}, nil
 }
+
+type AgentsNotUploadedPage struct {
+	Total      *int64                                       `json:"total,omitempty"`
+	Results    []queries.ListPollingUnitsAgentsNotUploadedRow `json:"results"`
+	NextCursor *int64                                       `json:"next_cursor,omitempty"`
+	HasMore    bool                                         `json:"has_more"`
+}
+
+type ListAgentsNotUploadedParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
+}
+
+// ListAgentsNotUploaded returns paginated polling units with assigned party agents that have not uploaded results yet.
+func (s *Service) ListAgentsNotUploaded(ctx context.Context, params ListAgentsNotUploadedParams) (*AgentsNotUploadedPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 30
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	// Look up the election to see what area it covers.
+	election, err := s.electionsService.GetElectionByID(ctx, params.ElectionID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Make sure the user's picked area is inside the election's area.
+	mergedGeo, ok := mergeElectionGeoBounds(election, params.Geo)
+	if !ok {
+		zero := int64(0)
+		return &AgentsNotUploadedPage{
+			Total:   &zero,
+			Results: []queries.ListPollingUnitsAgentsNotUploadedRow{},
+		}, nil
+	}
+
+	// Fetch 1 extra row so we can tell if there is a next page.
+	rows, err := s.queries.ListPollingUnitsAgentsNotUploaded(ctx, queries.ListPollingUnitsAgentsNotUploadedParams{
+		ElectionGroupID:       election.ElectionGroupID,
+		PartyID:               params.PartyID,
+		StateID:               utils.PgInt2FromPtrNullable(mergedGeo.StateID),
+		SenatorialDistrictID:  utils.PgInt4FromPtr(mergedGeo.SenatorialDistrictID),
+		FederalConstituencyID: utils.PgInt4FromPtr(mergedGeo.FederalConstituencyID),
+		StateConstituencyID:   utils.PgInt4FromPtr(mergedGeo.StateConstituencyID),
+		LgaIds:                mergedGeo.LgaIDs,
+		LgaID:                 utils.PgInt4FromPtr(mergedGeo.LgaID),
+		WardID:                utils.PgInt4FromPtr(mergedGeo.WardID),
+		PollingUnitID:         utils.PgInt4FromPtr(mergedGeo.PollingUnitID),
+		Cursor:                utils.PgInt8FromPtr(params.Cursor),
+		ElectionID:            params.ElectionID,
+		LimitVal:              limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// If we got that extra row, there are more pages — drop the extra one.
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	// Remember the last ID on this page so the next page starts after it.
+	var nextCursor *int64
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+
+	// Send an empty list instead of null if nothing matched.
+	if rows == nil {
+		rows = []queries.ListPollingUnitsAgentsNotUploadedRow{}
+	}
+
+	// Only count total matching polling units on the first page (cursor == nil) so scrolling doesn't re-count.
+	var total *int64
+	if params.Cursor == nil {
+		count, err := s.queries.CountPollingUnitsAgentsNotUploaded(ctx, queries.CountPollingUnitsAgentsNotUploadedParams{
+			ElectionGroupID:       election.ElectionGroupID,
+			PartyID:               params.PartyID,
+			StateID:               utils.PgInt2FromPtrNullable(mergedGeo.StateID),
+			SenatorialDistrictID:  utils.PgInt4FromPtr(mergedGeo.SenatorialDistrictID),
+			FederalConstituencyID: utils.PgInt4FromPtr(mergedGeo.FederalConstituencyID),
+			StateConstituencyID:   utils.PgInt4FromPtr(mergedGeo.StateConstituencyID),
+			LgaIds:                mergedGeo.LgaIDs,
+			LgaID:                 utils.PgInt4FromPtr(mergedGeo.LgaID),
+			WardID:                utils.PgInt4FromPtr(mergedGeo.WardID),
+			PollingUnitID:         utils.PgInt4FromPtr(mergedGeo.PollingUnitID),
+			ElectionID:            params.ElectionID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		total = &count
+	}
+
+	return &AgentsNotUploadedPage{
+		Total:      total,
+		Results:    rows,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}

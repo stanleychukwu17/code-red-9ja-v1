@@ -294,3 +294,39 @@ func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Polling units without INEC results fetched", page)
 }
+
+// GetAgentsNotUploaded returns polling units with assigned party agents that have not uploaded results yet.
+func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
+	// Check what this user is allowed to see
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	// Read the election, page cursor, and page size from the link
+	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+	cursor := parsePositiveInt64(q.Get("cursor"))
+	limit := int32(30)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	// Keep the area filters inside the user's allowed area
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	page, err := h.service.ListAgentsNotUploaded(r.Context(), controlcenterservice.ListAgentsNotUploadedParams{
+		ElectionID: *electionID,
+		PartyID:    access.PartyID,
+		Geo:        geo,
+		Cursor:     cursor,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch agents who have not uploaded results")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Agents without uploaded results fetched", page)
+}

@@ -54,6 +54,7 @@ type Querier interface {
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error)
 	CountPollingUnitAssignments(ctx context.Context, arg CountPollingUnitAssignmentsParams) (int32, error)
+	CountPollingUnitsAgentsNotUploaded(ctx context.Context, arg CountPollingUnitsAgentsNotUploadedParams) (int64, error)
 	CountPollingUnitsWithoutINECResults(ctx context.Context, arg CountPollingUnitsWithoutINECResultsParams) (int64, error)
 	CreateApplication(ctx context.Context, arg CreateApplicationParams) (int64, error)
 	// ============================================================================
@@ -425,6 +426,7 @@ type Querier interface {
 	ListPollingUnitFinalResults(ctx context.Context, arg ListPollingUnitFinalResultsParams) ([]ListPollingUnitFinalResultsRow, error)
 	ListPollingUnitResults(ctx context.Context, arg ListPollingUnitResultsParams) ([]PollingUnitResult, error)
 	ListPollingUnitUpdates(ctx context.Context, arg ListPollingUnitUpdatesParams) ([]ListPollingUnitUpdatesRow, error)
+	ListPollingUnitsAgentsNotUploaded(ctx context.Context, arg ListPollingUnitsAgentsNotUploadedParams) ([]ListPollingUnitsAgentsNotUploadedRow, error)
 	ListPollingUnitsWithoutINECResults(ctx context.Context, arg ListPollingUnitsWithoutINECResultsParams) ([]ListPollingUnitsWithoutINECResultsRow, error)
 	ListReferrals(ctx context.Context, arg ListReferralsParams) ([]Referral, error)
 	ListReferralsByReferrer(ctx context.Context, arg ListReferralsByReferrerParams) ([]Referral, error)

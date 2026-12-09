@@ -148,6 +148,8 @@ SELECT
   fr.created_at,
   fr.updated_at,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status,
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
@@ -165,3 +167,60 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit_val');
+
+-- name: ListPollingUnitsAgentsNotUploaded :many
+SELECT
+  pua.id,
+  pua.polling_unit_id,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_id,
+  pu.ward_name,
+  pu.lga_id,
+  pu.lga_name,
+  pu.state_id,
+  pu.state_name
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pua.polling_unit_id = pu.id
+WHERE pua.election_group_id = sqlc.arg('election_group_id')
+  AND pua.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pua.state_id = sqlc.narg('state_id')::smallint)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_constituency_id')::int IS NULL OR pu.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pua.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR pua.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR pua.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pua.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('cursor')::bigint IS NULL OR pua.id > sqlc.narg('cursor')::bigint)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = sqlc.arg('election_id')
+      AND fr.party_id = sqlc.arg('party_id')
+      AND fr.polling_unit_id = pua.polling_unit_id
+  )
+ORDER BY pua.id ASC
+LIMIT sqlc.arg('limit_val');
+
+-- name: CountPollingUnitsAgentsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pua.polling_unit_id = pu.id
+WHERE pua.election_group_id = sqlc.arg('election_group_id')
+  AND pua.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pua.state_id = sqlc.narg('state_id')::smallint)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_constituency_id')::int IS NULL OR pu.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pua.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR pua.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR pua.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pua.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = sqlc.arg('election_id')
+      AND fr.party_id = sqlc.arg('party_id')
+      AND fr.polling_unit_id = pua.polling_unit_id
+  );
