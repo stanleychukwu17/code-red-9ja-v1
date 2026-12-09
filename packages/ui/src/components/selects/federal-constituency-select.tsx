@@ -38,6 +38,7 @@ export const SelectFederalConstituency = ({
   fetchFederalConstituencies,
   showAll,
   size = "select",
+  onResolved,
 }: SelectProps<FederalConstituency, number> & {
   stateId?: number;
   senatorialDistrictId?: number;
@@ -113,7 +114,10 @@ export const SelectFederalConstituency = ({
   useEffect(() => {
     if (selectedId) {
       const c = constituencies.find((c) => String(c.id) === String(selectedId));
-      if (c) setSelectedItem(c);
+      if (c) {
+        setSelectedItem(c);
+        onResolved?.(c);
+      }
     } else {
       setSelectedItem(undefined);
     }

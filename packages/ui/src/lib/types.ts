@@ -42,6 +42,7 @@ export type BulletProps<T, TID = string | number> = {
 export type SelectProps<T, TID = string> = {
   className?: string;
   size?: "select" | "sm" | "xs" | "default";
+  onResolved?: (item: T) => void;
 } & BulletProps<T, TID>;
 
 // Context dropdown action props

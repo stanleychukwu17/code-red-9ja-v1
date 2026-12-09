@@ -70,15 +70,7 @@ export function FilterSelect({ label, value, onValueChange, placeholder, options
  */
 export function OperationalFilterBar() {
   const { electionGroups, selectedGroup, setElectionGroup } = useElectionGroup();
-  const {
-    selectedElection,
-    selectedStateId,
-    selectedDistrictId,
-    selectedFederalConstituencyId,
-    selectedStateConstituencyId,
-    selectedLGAId,
-    selectedWardId,
-  } = useElection();
+  const { selectedElection, selectedStateId, selectedDistrictId, selectedFederalConstituencyId, selectedStateConstituencyId, selectedLGAId, selectedWardId } = useElection();
 
   const {
     stateId,
@@ -95,9 +87,11 @@ export function OperationalFilterBar() {
     setLgaId,
     setWardId,
     setPollingUnitId,
+    setLocationName,
     syncWithElectionScope,
   } = useOperationalFilters();
 
+  // Use the picked election group ID, or the first one in the list if none is picked yet
   const selectedGroupId = selectedGroup?.id
     ? String(selectedGroup.id)
     : electionGroups[0]?.id ? String(electionGroups[0].id) : "";
@@ -109,27 +103,24 @@ export function OperationalFilterBar() {
     }
   }, [selectedGroup?.id, electionGroups, setElectionGroup]);
 
-  // Keep operational geo filters aligned with the selected election's fixed scope.
+  // Auto-pick the state, LGA, or ward that belongs to the chosen election
   useEffect(() => {
     if (!selectedElection?.id) return;
     syncWithElectionScope({
       stateId: selectedStateId,
+      stateName: selectedElection?.state_name,
       senatorialDistrictId: selectedDistrictId,
+      senatorialDistrictName: selectedElection?.senatorial_district_name,
       federalConstituencyId: selectedFederalConstituencyId,
+      federalConstituencyName: selectedElection?.federal_constituency_name,
       stateConstituencyId: selectedStateConstituencyId,
       lgaId: selectedLGAId,
+      lgaName: selectedElection?.lga_name,
       wardId: selectedWardId,
+      wardName: selectedElection?.ward_name,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    selectedElection?.id,
-    selectedStateId,
-    selectedDistrictId,
-    selectedFederalConstituencyId,
-    selectedStateConstituencyId,
-    selectedLGAId,
-    selectedWardId,
-  ]);
+  }, [selectedElection?.id, selectedStateId, selectedDistrictId, selectedFederalConstituencyId, selectedStateConstituencyId, selectedLGAId, selectedWardId]);
 
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -157,7 +148,8 @@ export function OperationalFilterBar() {
           disabled={Boolean(selectedStateId)}
           fetchStates={getStates}
           showAll="All States"
-          update={(state) => setStateId(state?.id ? Number(state.id) : undefined)}
+          update={(state) => setStateId(state?.id ? Number(state.id) : undefined, state?.name)}
+          onResolved={(state) => setLocationName("stateName", state.name)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
@@ -187,7 +179,8 @@ export function OperationalFilterBar() {
             disabled={!stateId || Boolean(selectedDistrictId)}
             fetchSenatorialDistricts={getSenatorialDistricts}
             showAll="All Districts"
-            update={(district) => setSenatorialDistrictId(district?.id ? Number(district.id) : undefined)}
+            update={(district) => setSenatorialDistrictId(district?.id ? Number(district.id) : undefined, district?.name)}
+            onResolved={(district) => setLocationName("senatorialDistrictName", district.name)}
             size="sm"
             className="h-8.5 text-xs rounded-lg w-40 border-none"
           />
@@ -203,7 +196,8 @@ export function OperationalFilterBar() {
             disabled={!stateId || Boolean(selectedFederalConstituencyId)}
             fetchFederalConstituencies={getFederalConstituencies}
             showAll="All Constituencies"
-            update={(constituency) => setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined)}
+            update={(constituency) => setFederalConstituencyId(constituency?.id ? Number(constituency.id) : undefined, constituency?.name)}
+            onResolved={(constituency) => setLocationName("federalConstituencyName", constituency.name)}
             size="sm"
             className="h-8.5 text-xs rounded-lg w-40 border-none"
           />
@@ -221,7 +215,8 @@ export function OperationalFilterBar() {
           disabled={!stateId || Boolean(selectedLGAId)}
           fetchLGAs={getLGAs}
           showAll="All LGAs"
-          update={(lga) => setLgaId(lga?.id ? Number(lga.id) : undefined)}
+          update={(lga) => setLgaId(lga?.id ? Number(lga.id) : undefined, lga?.name)}
+          onResolved={(lga) => setLocationName("lgaName", lga.name)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
@@ -237,7 +232,8 @@ export function OperationalFilterBar() {
           disabled={!lgaId || Boolean(selectedWardId)}
           fetchWards={getWards}
           showAll="All Wards"
-          update={(ward) => setWardId(ward?.id ? Number(ward.id) : undefined)}
+          update={(ward) => setWardId(ward?.id ? Number(ward.id) : undefined, ward?.name)}
+          onResolved={(ward) => setLocationName("wardName", ward.name)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />
@@ -254,7 +250,7 @@ export function OperationalFilterBar() {
             getPollingUnits({ data: { wardID: data.ward_id, lgaID: data.lga_id } })
           }
           showAll="All Polling Units"
-          update={(pu) => setPollingUnitId(pu?.id ? Number(pu.id) : undefined)}
+          update={(pu) => setPollingUnitId(pu?.id ? Number(pu.id) : undefined, pu?.name)}
           size="sm"
           className="h-8.5 text-xs rounded-lg min-w-35 border-none"
         />

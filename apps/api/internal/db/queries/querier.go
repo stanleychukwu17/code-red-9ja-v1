@@ -54,6 +54,7 @@ type Querier interface {
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error)
 	CountPollingUnitAssignments(ctx context.Context, arg CountPollingUnitAssignmentsParams) (int32, error)
+	CountPollingUnitsWithoutINECResults(ctx context.Context, arg CountPollingUnitsWithoutINECResultsParams) (int64, error)
 	CreateApplication(ctx context.Context, arg CreateApplicationParams) (int64, error)
 	// ============================================================================
 	// ASSET FOLDERS QUERIES

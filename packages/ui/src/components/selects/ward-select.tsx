@@ -34,6 +34,7 @@ export const SelectWard = ({
   fetchWards,
   showAll,
   size = "select",
+  onResolved,
 }: SelectProps<Ward, number | string> & {
   lgaId?: number;
   stateId?: number;
@@ -72,7 +73,10 @@ export const SelectWard = ({
   useEffect(() => {
     if (selectedId) {
       const ward = wards.find((w) => String(w.id) === String(selectedId));
-      if (ward) setSelectedItem(ward);
+      if (ward) {
+        setSelectedItem(ward);
+        onResolved?.(ward);
+      }
     } else {
       setSelectedItem(undefined);
     }

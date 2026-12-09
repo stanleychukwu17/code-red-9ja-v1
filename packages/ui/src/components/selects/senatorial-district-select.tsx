@@ -37,6 +37,7 @@ export const SelectSenatorialDistrict = ({
   fetchSenatorialDistricts,
   showAll,
   size = "select",
+  onResolved,
 }: SelectProps<SenatorialDistrict, number> & {
   stateId?: number;
   fetchSenatorialDistricts: (args: {
@@ -98,7 +99,10 @@ export const SelectSenatorialDistrict = ({
   useEffect(() => {
     if (selectedId) {
       const d = districts.find((d) => String(d.id) === String(selectedId));
-      if (d) setSelectedItem(d);
+      if (d) {
+        setSelectedItem(d);
+        onResolved?.(d);
+      }
     } else {
       setSelectedItem(undefined);
     }

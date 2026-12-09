@@ -33,6 +33,7 @@ export const SelectState = ({
   fetchStates,
   showAll,
   size = "select",
+  onResolved,
 }: SelectProps<State, number | string> & {
   countryOriginalId?: number;
   fetchStates: (args: {
@@ -64,7 +65,10 @@ export const SelectState = ({
   useEffect(() => {
     if (selectedId) {
       const state = states.find((s) => String(s.id) === String(selectedId));
-      if (state) setSelectedItem(state);
+      if (state) {
+        setSelectedItem(state);
+        onResolved?.(state);
+      }
     } else {
       setSelectedItem(undefined);
     }

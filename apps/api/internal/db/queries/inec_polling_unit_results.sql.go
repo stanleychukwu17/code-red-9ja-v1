@@ -11,6 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPollingUnitsWithoutINECResults = `-- name: CountPollingUnitsWithoutINECResults :one
+SELECT COUNT(*)::bigint
+FROM polling_units pu
+WHERE pu.status = 'active'
+  AND ($1::int IS NULL OR pu.state_id = $1::int)
+  AND ($2::int IS NULL OR pu.senatorial_district_id = $2::int)
+  AND ($3::int IS NULL OR pu.federal_constituency_id = $3::int)
+  AND ($4::int IS NULL OR pu.state_constituency_id = $4::int)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR pu.lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR pu.lga_id = $6::int)
+  AND ($7::int IS NULL OR pu.ward_id = $7::int)
+  AND ($8::int IS NULL OR pu.id = $8::int)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM inec_polling_unit_results r
+    WHERE r.election_id = $9
+      AND r.polling_unit_id = pu.id
+  )
+`
+
+type CountPollingUnitsWithoutINECResultsParams struct {
+	StateID               pgtype.Int4 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	ElectionID            int32       `json:"election_id"`
+}
+
+func (q *Queries) CountPollingUnitsWithoutINECResults(ctx context.Context, arg CountPollingUnitsWithoutINECResultsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPollingUnitsWithoutINECResults,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.ElectionID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteINECPollingUnitResultScoresByResultID = `-- name: DeleteINECPollingUnitResultScoresByResultID :exec
 DELETE FROM inec_polling_unit_result_scores
 WHERE inec_result_id = $1
@@ -346,11 +395,15 @@ SELECT
   pu.pu_code AS polling_unit_code,
   pu.ward_id,
   pu.ward_name,
+  COALESCE(w.mongo_id, '')::text AS inec_ward_id,
   pu.lga_id,
   pu.lga_name,
+  COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_id,
   pu.state_name
 FROM polling_units pu
+LEFT JOIN lgas l ON pu.lga_id = l.id
+LEFT JOIN wards w ON pu.ward_id = w.id
 WHERE pu.status = 'active'
   AND ($1::int IS NULL OR pu.state_id = $1::int)
   AND ($2::int IS NULL OR pu.senatorial_district_id = $2::int)
@@ -391,8 +444,10 @@ type ListPollingUnitsWithoutINECResultsRow struct {
 	PollingUnitCode pgtype.Text `json:"polling_unit_code"`
 	WardID          int32       `json:"ward_id"`
 	WardName        string      `json:"ward_name"`
+	InecWardID      string      `json:"inec_ward_id"`
 	LgaID           int32       `json:"lga_id"`
 	LgaName         string      `json:"lga_name"`
+	InecLgaID       string      `json:"inec_lga_id"`
 	StateID         int32       `json:"state_id"`
 	StateName       string      `json:"state_name"`
 }
@@ -424,8 +479,10 @@ func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg Li
 			&i.PollingUnitCode,
 			&i.WardID,
 			&i.WardName,
+			&i.InecWardID,
 			&i.LgaID,
 			&i.LgaName,
+			&i.InecLgaID,
 			&i.StateID,
 			&i.StateName,
 		); err != nil {

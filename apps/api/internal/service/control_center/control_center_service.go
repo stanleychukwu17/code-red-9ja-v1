@@ -390,6 +390,7 @@ type InecUploadedResultItem struct {
 }
 
 type InecUploadedResultsPage struct {
+	Total      *int64                   `json:"total,omitempty"`
 	Results    []InecUploadedResultItem `json:"results"`
 	NextCursor *int64                   `json:"next_cursor,omitempty"`
 	HasMore    bool                     `json:"has_more"`
@@ -427,6 +428,7 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 	}
 
 	// Check if more rows exist and trim the extra one
+	// If we got that extra row, there are more pages — drop the extra one
 	hasMore := len(rows) > int(limit)
 	if hasMore {
 		rows = rows[:limit]
@@ -468,7 +470,24 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		})
 	}
 
+	// Only count total matching results on the first page (cursor == nil) so scrolling doesn't re-count.
+	var total *int64
+	if params.Cursor == nil {
+		counts, err := s.queries.GetInecUploadSummaryCounts(ctx, queries.GetInecUploadSummaryCountsParams{
+			ElectionID:    params.ElectionID,
+			StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+			LgaIds:        params.Geo.LgaIDs,
+			WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+			PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		})
+		if err != nil {
+			return nil, err
+		}
+		total = &counts.InecUploadedCount
+	}
+
 	return &InecUploadedResultsPage{
+		Total:      total,
 		Results:    items,
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
@@ -476,9 +495,11 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 }
 
 type InecNotUploadedPollingUnitsPage struct {
-	Results    []queries.ListPollingUnitsWithoutINECResultsRow `json:"results"`
-	NextCursor *int32                                          `json:"next_cursor,omitempty"`
-	HasMore    bool                                            `json:"has_more"`
+	Total                     *int64                                          `json:"total,omitempty"`
+	InecElectionIDForThatYear string                                          `json:"inec_election_id_for_that_year,omitempty"`
+	Results                   []queries.ListPollingUnitsWithoutINECResultsRow `json:"results"`
+	NextCursor                *int32                                          `json:"next_cursor,omitempty"`
+	HasMore                   bool                                            `json:"has_more"`
 }
 
 type ListInecNotUploadedPollingUnitsParams struct {
@@ -556,7 +577,9 @@ func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params Li
 	// Make sure the user's picked area is inside the election's area.
 	mergedGeo, ok := mergeElectionGeoBounds(election, params.Geo)
 	if !ok {
+		zero := int64(0)
 		return &InecNotUploadedPollingUnitsPage{
+			Total:   &zero,
 			Results: []queries.ListPollingUnitsWithoutINECResultsRow{},
 		}, nil
 	}
@@ -568,6 +591,7 @@ func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params Li
 		stateID32 = &v
 	}
 
+	// Fetch 1 extra row so we can tell if there is a next page
 	rows, err := s.queries.ListPollingUnitsWithoutINECResults(ctx, queries.ListPollingUnitsWithoutINECResultsParams{
 		StateID:               utils.PgInt4FromPtr(stateID32),
 		SenatorialDistrictID:  utils.PgInt4FromPtr(mergedGeo.SenatorialDistrictID),
@@ -585,24 +609,55 @@ func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params Li
 		return nil, err
 	}
 
+	// If we got that extra row, there are more pages — drop the extra one
 	hasMore := len(rows) > int(limit)
 	if hasMore {
 		rows = rows[:limit]
 	}
 
+	// Remember the last ID on this page so the next page starts after it
 	var nextCursor *int32
 	if hasMore && len(rows) > 0 {
 		id := rows[len(rows)-1].ID
 		nextCursor = &id
 	}
 
+	// Send an empty list instead of null if nothing matched
 	if rows == nil {
 		rows = []queries.ListPollingUnitsWithoutINECResultsRow{}
 	}
 
+	// Get the INEC election ID for that year if we have it
+	inecElectionIDForThatYear := ""
+	if election.InecElectionIDForThatYear.Valid {
+		inecElectionIDForThatYear = election.InecElectionIDForThatYear.String
+	}
+
+	// Only count total matching polling units on the first page (cursor == nil) so scrolling doesn't re-count.
+	var total *int64
+	if params.Cursor == nil {
+		count, err := s.queries.CountPollingUnitsWithoutINECResults(ctx, queries.CountPollingUnitsWithoutINECResultsParams{
+			StateID:               utils.PgInt4FromPtr(stateID32),
+			SenatorialDistrictID:  utils.PgInt4FromPtr(mergedGeo.SenatorialDistrictID),
+			FederalConstituencyID: utils.PgInt4FromPtr(mergedGeo.FederalConstituencyID),
+			StateConstituencyID:   utils.PgInt4FromPtr(mergedGeo.StateConstituencyID),
+			LgaIds:                mergedGeo.LgaIDs,
+			LgaID:                 utils.PgInt4FromPtr(mergedGeo.LgaID),
+			WardID:                utils.PgInt4FromPtr(mergedGeo.WardID),
+			PollingUnitID:         utils.PgInt4FromPtr(mergedGeo.PollingUnitID),
+			ElectionID:            params.ElectionID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		total = &count
+	}
+
 	return &InecNotUploadedPollingUnitsPage{
-		Results:    rows,
-		NextCursor: nextCursor,
-		HasMore:    hasMore,
+		Total:                     total,
+		InecElectionIDForThatYear: inecElectionIDForThatYear,
+		Results:                   rows,
+		NextCursor:                nextCursor,
+		HasMore:                   hasMore,
 	}, nil
 }

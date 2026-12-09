@@ -36,6 +36,7 @@ export const SelectLga = ({
   fetchLGAs,
   showAll,
   size = "select",
+  onResolved,
 }: SelectProps<Lga, number | string> & {
   stateId?: number;
   senatorialDistrictId?: number;
@@ -75,7 +76,10 @@ export const SelectLga = ({
   useEffect(() => {
     if (selectedId) {
       const lga = lgas.find((l) => String(l.id) === String(selectedId));
-      if (lga) setSelectedItem(lga);
+      if (lga) {
+        setSelectedItem(lga);
+        onResolved?.(lga);
+      }
     } else {
       setSelectedItem(undefined);
     }

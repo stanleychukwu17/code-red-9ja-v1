@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { Loader2 } from "lucide-react";
 import { useIntersectionObserver } from "usehooks-ts";
+import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
 import { InecResultSheetCard, type InecResultSheetPreview } from "#/components/results-uploaded/InecResultSheetCard";
 import { UploadSummaryCard } from "#/components/results-uploaded/UploadSummaryCard";
 import { useActiveParties } from "#/hooks/useActiveParties";
@@ -56,7 +57,7 @@ function InecUploadedPage() {
           ...filters,
           partyId: party?.id as number,
           cursor: pageParam,
-          limit: 20,
+          limit: 15,
         },
       }),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
@@ -79,6 +80,7 @@ function InecUploadedPage() {
 
   // Join all loaded pages into one list of results
   const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
+  const totalCount = (data?.pages?.[0] as any)?.data?.total;
 
   // Save each party's color by its short name
   const partyColorMap = useMemo(() => {
@@ -93,12 +95,12 @@ function InecUploadedPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-black text-foreground">INEC Uploaded Results</h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          List of all INEC uploaded result sheets
-        </p>
-      </div>
+      <ResultsPageHeader
+        title="INEC Uploaded Results"
+        description="List of all INEC uploaded result sheets"
+        shownCount={results.length}
+        totalCount={totalCount}
+      />
       <div className="flex flex-col lg:flex-row items-start gap-6">
         <div className="w-full lg:max-w-[80%] flex-1 min-w-0">
           {!selectedElection?.id ? (

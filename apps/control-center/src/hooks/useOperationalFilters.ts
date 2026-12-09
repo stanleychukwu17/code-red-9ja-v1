@@ -1,9 +1,11 @@
 import { useAppDispatch, useAppSelector } from "#/redux/hooks";
 import {
   resetOperationalFilters,
+  selectActiveLocationLabel,
   selectOperationalFilters,
   setFederalConstituencyId,
   setLgaId,
+  setLocationName,
   setPollingUnitId,
   setResultType,
   setSelectorType,
@@ -20,20 +22,25 @@ import {
 export const useOperationalFilters = () => {
   const dispatch = useAppDispatch();
   const filters = useAppSelector(selectOperationalFilters);
+  const activeLocationLabel = useAppSelector(selectActiveLocationLabel);
 
   return {
     ...filters,
-    setStateId: (id?: number) => dispatch(setStateId(id)),
+    activeLocationLabel,
+    setStateId: (id?: number, name?: string) => dispatch(setStateId({ id, name })),
     setSelectorType: (type?: string) => dispatch(setSelectorType(type)),
-    setSenatorialDistrictId: (id?: number) => dispatch(setSenatorialDistrictId(id)),
-    setFederalConstituencyId: (id?: number) => dispatch(setFederalConstituencyId(id)),
+    setSenatorialDistrictId: (id?: number, name?: string) => dispatch(setSenatorialDistrictId({ id, name })),
+    setFederalConstituencyId: (id?: number, name?: string) => dispatch(setFederalConstituencyId({ id, name })),
     setStateConstituencyId: (id?: number) => dispatch(setStateConstituencyId(id)),
-    setLgaId: (id?: number) => dispatch(setLgaId(id)),
-    setWardId: (id?: number) => dispatch(setWardId(id)),
-    setPollingUnitId: (id?: number) => dispatch(setPollingUnitId(id)),
+    setLgaId: (id?: number, name?: string) => dispatch(setLgaId({ id, name })),
+    setWardId: (id?: number, name?: string) => dispatch(setWardId({ id, name })),
+    setPollingUnitId: (id?: number, name?: string) => dispatch(setPollingUnitId({ id, name })),
+    setLocationName: (
+      key: "stateName" | "senatorialDistrictName" | "federalConstituencyName" | "lgaName" | "wardName" | "pollingUnitName",
+      name?: string,
+    ) => dispatch(setLocationName({ key, name })),
     setResultType: (type: string) => dispatch(setResultType(type)),
-    syncWithElectionScope: (scope: Parameters<typeof syncWithElectionScope>[0]) =>
-      dispatch(syncWithElectionScope(scope)),
+    syncWithElectionScope: (scope: Parameters<typeof syncWithElectionScope>[0]) => dispatch(syncWithElectionScope(scope)),
     resetOperationalFilters: () => dispatch(resetOperationalFilters()),
   };
 };
