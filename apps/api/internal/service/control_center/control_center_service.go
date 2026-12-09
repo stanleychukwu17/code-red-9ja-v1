@@ -389,6 +389,102 @@ type InecUploadedResultItem struct {
 	Scores []queries.InecPollingUnitResultScore `json:"scores"`
 }
 
+type FinalResultItem struct {
+	queries.ListControlCenterFinalResultsRow
+	CandidateResults json.RawMessage `json:"candidate_results"`
+}
+
+type FinalResultsPage struct {
+	Total      *int64            `json:"total,omitempty"`
+	Results    []FinalResultItem `json:"results"`
+	NextCursor *int64            `json:"next_cursor,omitempty"`
+	HasMore    bool              `json:"has_more"`
+}
+
+type ListFinalResultsParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
+}
+
+// ListFinalResults returns paginated consensus final polling unit results for the given party, election, and geo filters.
+func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsParams) (*FinalResultsPage, error) {
+	// Keep page size between 1 and 100
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	// Fetch 1 extra row so we can tell if there is a next page
+	rows, err := s.queries.ListControlCenterFinalResults(ctx, queries.ListControlCenterFinalResultsParams{
+		ElectionID:    params.ElectionID,
+		PartyID:       utils.PgInt2FromInt16(params.PartyID),
+		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:        params.Geo.LgaIDs,
+		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		Cursor:        utils.PgInt8FromPtr(params.Cursor),
+		LimitVal:      limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// If we got that extra row, there are more pages — drop the extra one
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	// Remember the last ID on this page so the next page starts after it
+	var nextCursor *int64
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+
+	// Wrap candidate_results as json.RawMessage so encoding/json emits a JSON array instead of base64.
+	items := make([]FinalResultItem, 0, len(rows))
+	for _, r := range rows {
+		candJSON := json.RawMessage(r.CandidateResults)
+		if len(candJSON) == 0 {
+			candJSON = json.RawMessage("[]")
+		}
+		items = append(items, FinalResultItem{
+			ListControlCenterFinalResultsRow: r,
+			CandidateResults:                 candJSON,
+		})
+	}
+
+	// Only count total matching results on the first page (cursor == nil) so scrolling doesn't re-count.
+	var total *int64
+	if params.Cursor == nil {
+		counts, err := s.queries.GetPartyResultUploadSummaryCounts(ctx, queries.GetPartyResultUploadSummaryCountsParams{
+			ElectionID:    params.ElectionID,
+			PartyID:       utils.PgInt2FromInt16(params.PartyID),
+			StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+			LgaIds:        params.Geo.LgaIDs,
+			WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+			PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		})
+		if err != nil {
+			return nil, err
+		}
+		total = &counts.UploadedCount
+	}
+
+	return &FinalResultsPage{
+		Total:      total,
+		Results:    items,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}
+
 type InecUploadedResultsPage struct {
 	Total      *int64                   `json:"total,omitempty"`
 	Results    []InecUploadedResultItem `json:"results"`

@@ -104,6 +104,144 @@ func (q *Queries) GetPollingUnitFinalResult(ctx context.Context, arg GetPollingU
 	return i, err
 }
 
+const listControlCenterFinalResults = `-- name: ListControlCenterFinalResults :many
+SELECT
+  fr.id,
+  fr.election_group_id,
+  fr.election_id,
+  fr.party_id,
+  fr.polling_unit_id,
+  fr.state_id,
+  fr.lga_id,
+  fr.ward_id,
+  fr.polling_unit_result_id,
+  fr.registered_voters,
+  fr.accredited_voters,
+  fr.votes_cast,
+  fr.valid_votes,
+  fr.rejected_votes,
+  fr.candidate_results,
+  fr.matches_inec,
+  fr.pu_outcome,
+  fr.disruption_code,
+  fr.created_at,
+  fr.updated_at,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_name,
+  pu.lga_name,
+  pu.state_name
+FROM election_polling_unit_final_results fr
+JOIN polling_units pu ON fr.polling_unit_id = pu.id
+LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
+WHERE fr.election_id = $1
+  AND fr.party_id = $2
+  AND ($3::smallint IS NULL OR fr.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR fr.lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR fr.ward_id = $5::int)
+  AND ($6::int IS NULL OR fr.polling_unit_id = $6::int)
+  AND ($7::bigint IS NULL OR fr.id < $7::bigint)
+ORDER BY fr.id DESC
+LIMIT $8
+`
+
+type ListControlCenterFinalResultsParams struct {
+	ElectionID    int32       `json:"election_id"`
+	PartyID       pgtype.Int2 `json:"party_id"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	Cursor        pgtype.Int8 `json:"cursor"`
+	LimitVal      int32       `json:"limit_val"`
+}
+
+type ListControlCenterFinalResultsRow struct {
+	ID                  int64              `json:"id"`
+	ElectionGroupID     int32              `json:"election_group_id"`
+	ElectionID          int32              `json:"election_id"`
+	PartyID             pgtype.Int2        `json:"party_id"`
+	PollingUnitID       int32              `json:"polling_unit_id"`
+	StateID             pgtype.Int2        `json:"state_id"`
+	LgaID               pgtype.Int4        `json:"lga_id"`
+	WardID              pgtype.Int4        `json:"ward_id"`
+	PollingUnitResultID pgtype.Int8        `json:"polling_unit_result_id"`
+	RegisteredVoters    int32              `json:"registered_voters"`
+	AccreditedVoters    int32              `json:"accredited_voters"`
+	VotesCast           int32              `json:"votes_cast"`
+	ValidVotes          int32              `json:"valid_votes"`
+	RejectedVotes       int32              `json:"rejected_votes"`
+	CandidateResults    []byte             `json:"candidate_results"`
+	MatchesInec         pgtype.Bool        `json:"matches_inec"`
+	PuOutcome           string             `json:"pu_outcome"`
+	DisruptionCode      pgtype.Text        `json:"disruption_code"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
+	PollingUnitName     string             `json:"polling_unit_name"`
+	PollingUnitCode     pgtype.Text        `json:"polling_unit_code"`
+	WardName            string             `json:"ward_name"`
+	LgaName             string             `json:"lga_name"`
+	StateName           string             `json:"state_name"`
+}
+
+func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterFinalResults,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterFinalResultsRow
+	for rows.Next() {
+		var i ListControlCenterFinalResultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ElectionGroupID,
+			&i.ElectionID,
+			&i.PartyID,
+			&i.PollingUnitID,
+			&i.StateID,
+			&i.LgaID,
+			&i.WardID,
+			&i.PollingUnitResultID,
+			&i.RegisteredVoters,
+			&i.AccreditedVoters,
+			&i.VotesCast,
+			&i.ValidVotes,
+			&i.RejectedVotes,
+			&i.CandidateResults,
+			&i.MatchesInec,
+			&i.PuOutcome,
+			&i.DisruptionCode,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ResultSheetImageUrl,
+			&i.PollingUnitName,
+			&i.PollingUnitCode,
+			&i.WardName,
+			&i.LgaName,
+			&i.StateName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPollingUnitFinalResults = `-- name: ListPollingUnitFinalResults :many
 SELECT 
   fr.id,

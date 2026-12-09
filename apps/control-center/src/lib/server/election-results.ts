@@ -61,23 +61,15 @@ async function fetchInecResultsEndpoint(
   }
 }
 
+export const getFinalUploadedResults = createServerFn({ method: "GET" })
+  .inputValidator((data: InecUploadedResultsInput) => data)
+  .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedList, data, "Failed to fetch final uploaded results"));
+
 export const getInecUploadedResults = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
-  .handler(({ data }) =>
-    fetchInecResultsEndpoint(
-      API_URL.resultsUploadedInec,
-      data,
-      "Failed to fetch INEC uploaded results",
-    ),
-  );
+  .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedInec, data, "Failed to fetch INEC uploaded results"));
 
 export const getInecNotUploadedPollingUnits = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
-  .handler(({ data }) =>
-    fetchInecResultsEndpoint(
-      API_URL.resultsUploadedInecNotUploaded,
-      data,
-      "Failed to fetch polling units without INEC results",
-    ),
-  );
+  .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedInecNotUploaded, data, "Failed to fetch polling units without INEC results"));
 

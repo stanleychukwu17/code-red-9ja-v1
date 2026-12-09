@@ -186,6 +186,43 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+// GetFinalUploadedResults returns consensus final polling unit results for the control-center results view.
+func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request) {
+	// Check what this user is allowed to see
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	// Read the election, page cursor, and page size from the link
+	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+	cursor := parsePositiveInt64(q.Get("cursor"))
+	limit := int32(30)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	// Keep the area filters inside the user's allowed area
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Get this page of final uploaded results
+	page, err := h.service.ListFinalResults(r.Context(), controlcenterservice.ListFinalResultsParams{
+		ElectionID: *electionID,
+		PartyID:    access.PartyID,
+		Geo:        geo,
+		Cursor:     cursor,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch uploaded results")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Uploaded results fetched", page)
+}
+
 // GetInecUploadedResults returns INEC uploaded result sheets for the control-center results view.
 func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request) {
 	// Check what this user is allowed to see

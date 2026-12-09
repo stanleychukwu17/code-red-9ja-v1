@@ -124,3 +124,44 @@ WHERE election_id = sqlc.arg('election_id')
   AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
   AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id')::int);
+
+-- name: ListControlCenterFinalResults :many
+SELECT
+  fr.id,
+  fr.election_group_id,
+  fr.election_id,
+  fr.party_id,
+  fr.polling_unit_id,
+  fr.state_id,
+  fr.lga_id,
+  fr.ward_id,
+  fr.polling_unit_result_id,
+  fr.registered_voters,
+  fr.accredited_voters,
+  fr.votes_cast,
+  fr.valid_votes,
+  fr.rejected_votes,
+  fr.candidate_results,
+  fr.matches_inec,
+  fr.pu_outcome,
+  fr.disruption_code,
+  fr.created_at,
+  fr.updated_at,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  pu.name AS polling_unit_name,
+  pu.pu_code AS polling_unit_code,
+  pu.ward_name,
+  pu.lga_name,
+  pu.state_name
+FROM election_polling_unit_final_results fr
+JOIN polling_units pu ON fr.polling_unit_id = pu.id
+LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
+WHERE fr.election_id = sqlc.arg('election_id')
+  AND fr.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR fr.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR fr.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR fr.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR fr.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
+ORDER BY fr.id DESC
+LIMIT sqlc.arg('limit_val');

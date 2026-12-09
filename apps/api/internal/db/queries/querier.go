@@ -389,6 +389,7 @@ type Querier interface {
 	ListCampaignGroupOfficials(ctx context.Context, groupID int64) ([]int64, error)
 	ListCollationResultsByScope(ctx context.Context, arg ListCollationResultsByScopeParams) ([]CollationResult, error)
 	ListContestedOffices(ctx context.Context) ([]Office, error)
+	ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error)
 	ListCountries(ctx context.Context) ([]ListCountriesRow, error)
 	ListCustomPartyPositions(ctx context.Context, partyID pgtype.Int2) ([]PartyPosition, error)
 	ListDefaultPartyPositions(ctx context.Context) ([]PartyPosition, error)

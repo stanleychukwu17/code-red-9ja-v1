@@ -190,7 +190,7 @@ function ControlCenterShell() {
       initial={{ opacity: 0 }}
       animate={{ opacity: mounted ? 1 : 0 }}
       transition={{ delay: 0.2, duration: 0.4 }}
-      className="flex min-h-screen bg-background text-foreground"
+      className="flex min-h-screen min-w-362 bg-background text-foreground"
     >
       <AppSidebarShell
         defaultOpen={isExpanded}

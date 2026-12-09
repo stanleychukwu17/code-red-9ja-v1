@@ -26,6 +26,7 @@ function InecNotUploadedPage() {
   const { selectedElection } = useElection();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, activeLocationLabel } = useOperationalFilters();
 
+  // Collect all chosen filters to send to the server
   const filters = {
     partyId: party?.id,
     electionGroupId: selectedGroup?.id,
@@ -39,19 +40,19 @@ function InecNotUploadedPage() {
     pollingUnitId,
   };
 
+  // Load polling units page by page when party, group, and election are ready
   const fetchInecNotUploaded = useServerFn(getInecNotUploadedPollingUnits);
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["inec-not-uploaded-polling-units", filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) =>
-      fetchInecNotUploaded({
-        data: {
-          ...filters,
-          partyId: party?.id as number,
-          cursor: pageParam,
-          limit: 15,
-        },
-      }),
+    queryFn: ({ pageParam }) => fetchInecNotUploaded({
+      data: {
+        ...filters,
+        partyId: party?.id as number,
+        cursor: pageParam,
+        limit: 15,
+      },
+    }),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
