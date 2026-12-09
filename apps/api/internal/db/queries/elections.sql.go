@@ -137,7 +137,7 @@ INSERT INTO elections (
   state_constituency_id, lga_id, ward_id
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, fake_id, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at
+RETURNING id, fake_id, inec_election_id_for_that_year, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at
 `
 
 type CreateElectionInstanceParams struct {
@@ -172,6 +172,7 @@ func (q *Queries) CreateElectionInstance(ctx context.Context, arg CreateElection
 	err := row.Scan(
 		&i.ID,
 		&i.FakeID,
+		&i.InecElectionIDForThatYear,
 		&i.ElectionGroupID,
 		&i.StateID,
 		&i.SenatorialDistrictID,
@@ -284,7 +285,7 @@ func (q *Queries) GetElectionCandidatesCount(ctx context.Context, electionID int
 }
 
 const getElectionInstanceByFakeID = `-- name: GetElectionInstanceByFakeID :one
-SELECT id, fake_id, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at FROM elections WHERE fake_id = $1
+SELECT id, fake_id, inec_election_id_for_that_year, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at FROM elections WHERE fake_id = $1
 `
 
 func (q *Queries) GetElectionInstanceByFakeID(ctx context.Context, fakeID pgtype.Int8) (Election, error) {
@@ -293,6 +294,7 @@ func (q *Queries) GetElectionInstanceByFakeID(ctx context.Context, fakeID pgtype
 	err := row.Scan(
 		&i.ID,
 		&i.FakeID,
+		&i.InecElectionIDForThatYear,
 		&i.ElectionGroupID,
 		&i.StateID,
 		&i.SenatorialDistrictID,
@@ -311,7 +313,7 @@ func (q *Queries) GetElectionInstanceByFakeID(ctx context.Context, fakeID pgtype
 }
 
 const getElectionInstanceByID = `-- name: GetElectionInstanceByID :one
-SELECT id, fake_id, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at FROM elections WHERE id = $1
+SELECT id, fake_id, inec_election_id_for_that_year, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at FROM elections WHERE id = $1
 `
 
 func (q *Queries) GetElectionInstanceByID(ctx context.Context, id int32) (Election, error) {
@@ -320,6 +322,7 @@ func (q *Queries) GetElectionInstanceByID(ctx context.Context, id int32) (Electi
 	err := row.Scan(
 		&i.ID,
 		&i.FakeID,
+		&i.InecElectionIDForThatYear,
 		&i.ElectionGroupID,
 		&i.StateID,
 		&i.SenatorialDistrictID,
@@ -807,7 +810,7 @@ func (q *Queries) ListElectionCandidatesDetailedByElectionID(ctx context.Context
 
 const listElectionInstances = `-- name: ListElectionInstances :many
 SELECT
-  e.id, e.fake_id, e.election_group_id, e.state_id, e.senatorial_district_id, e.federal_constituency_id, e.state_constituency_id, e.lga_id, e.ward_id, e.office_id, e.name, e.election_date, e.scope, e.created_at, e.updated_at,
+  e.id, e.fake_id, e.inec_election_id_for_that_year, e.election_group_id, e.state_id, e.senatorial_district_id, e.federal_constituency_id, e.state_constituency_id, e.lga_id, e.ward_id, e.office_id, e.name, e.election_date, e.scope, e.created_at, e.updated_at,
   o.name AS office_name,
   ec.candidate_id,
   u.first_name AS candidate_first_name,
@@ -861,30 +864,31 @@ type ListElectionInstancesParams struct {
 }
 
 type ListElectionInstancesRow struct {
-	ID                    int32              `json:"id"`
-	FakeID                pgtype.Int8        `json:"fake_id"`
-	ElectionGroupID       int32              `json:"election_group_id"`
-	StateID               pgtype.Int2        `json:"state_id"`
-	SenatorialDistrictID  pgtype.Int4        `json:"senatorial_district_id"`
-	FederalConstituencyID pgtype.Int4        `json:"federal_constituency_id"`
-	StateConstituencyID   pgtype.Int4        `json:"state_constituency_id"`
-	LgaID                 pgtype.Int4        `json:"lga_id"`
-	WardID                pgtype.Int4        `json:"ward_id"`
-	OfficeID              int16              `json:"office_id"`
-	Name                  string             `json:"name"`
-	ElectionDate          pgtype.Date        `json:"election_date"`
-	Scope                 string             `json:"scope"`
-	CreatedAt             pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
-	OfficeName            string             `json:"office_name"`
-	CandidateID           pgtype.Int8        `json:"candidate_id"`
-	CandidateFirstName    pgtype.Text        `json:"candidate_first_name"`
-	CandidateLastName     pgtype.Text        `json:"candidate_last_name"`
-	CandidateAvatar       pgtype.Text        `json:"candidate_avatar"`
-	RunningMateID         pgtype.Int8        `json:"running_mate_id"`
-	RunningMateFirstName  pgtype.Text        `json:"running_mate_first_name"`
-	RunningMateLastName   pgtype.Text        `json:"running_mate_last_name"`
-	RunningMateAvatar     pgtype.Text        `json:"running_mate_avatar"`
+	ID                        int32              `json:"id"`
+	FakeID                    pgtype.Int8        `json:"fake_id"`
+	InecElectionIDForThatYear pgtype.Text        `json:"inec_election_id_for_that_year"`
+	ElectionGroupID           int32              `json:"election_group_id"`
+	StateID                   pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID      pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID     pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID       pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                     pgtype.Int4        `json:"lga_id"`
+	WardID                    pgtype.Int4        `json:"ward_id"`
+	OfficeID                  int16              `json:"office_id"`
+	Name                      string             `json:"name"`
+	ElectionDate              pgtype.Date        `json:"election_date"`
+	Scope                     string             `json:"scope"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	OfficeName                string             `json:"office_name"`
+	CandidateID               pgtype.Int8        `json:"candidate_id"`
+	CandidateFirstName        pgtype.Text        `json:"candidate_first_name"`
+	CandidateLastName         pgtype.Text        `json:"candidate_last_name"`
+	CandidateAvatar           pgtype.Text        `json:"candidate_avatar"`
+	RunningMateID             pgtype.Int8        `json:"running_mate_id"`
+	RunningMateFirstName      pgtype.Text        `json:"running_mate_first_name"`
+	RunningMateLastName       pgtype.Text        `json:"running_mate_last_name"`
+	RunningMateAvatar         pgtype.Text        `json:"running_mate_avatar"`
 }
 
 func (q *Queries) ListElectionInstances(ctx context.Context, arg ListElectionInstancesParams) ([]ListElectionInstancesRow, error) {
@@ -913,6 +917,7 @@ func (q *Queries) ListElectionInstances(ctx context.Context, arg ListElectionIns
 		if err := rows.Scan(
 			&i.ID,
 			&i.FakeID,
+			&i.InecElectionIDForThatYear,
 			&i.ElectionGroupID,
 			&i.StateID,
 			&i.SenatorialDistrictID,
@@ -948,7 +953,7 @@ func (q *Queries) ListElectionInstances(ctx context.Context, arg ListElectionIns
 
 const listElectionsDetailedByGroupID = `-- name: ListElectionsDetailedByGroupID :many
 SELECT
-  e.id, e.fake_id, e.election_group_id, e.state_id, e.senatorial_district_id, e.federal_constituency_id, e.state_constituency_id, e.lga_id, e.ward_id, e.office_id, e.name, e.election_date, e.scope, e.created_at, e.updated_at,
+  e.id, e.fake_id, e.inec_election_id_for_that_year, e.election_group_id, e.state_id, e.senatorial_district_id, e.federal_constituency_id, e.state_constituency_id, e.lga_id, e.ward_id, e.office_id, e.name, e.election_date, e.scope, e.created_at, e.updated_at,
   o.election AS office_election,
   o.name AS office_name
 FROM elections e
@@ -957,23 +962,24 @@ WHERE e.election_group_id = $1
 `
 
 type ListElectionsDetailedByGroupIDRow struct {
-	ID                    int32              `json:"id"`
-	FakeID                pgtype.Int8        `json:"fake_id"`
-	ElectionGroupID       int32              `json:"election_group_id"`
-	StateID               pgtype.Int2        `json:"state_id"`
-	SenatorialDistrictID  pgtype.Int4        `json:"senatorial_district_id"`
-	FederalConstituencyID pgtype.Int4        `json:"federal_constituency_id"`
-	StateConstituencyID   pgtype.Int4        `json:"state_constituency_id"`
-	LgaID                 pgtype.Int4        `json:"lga_id"`
-	WardID                pgtype.Int4        `json:"ward_id"`
-	OfficeID              int16              `json:"office_id"`
-	Name                  string             `json:"name"`
-	ElectionDate          pgtype.Date        `json:"election_date"`
-	Scope                 string             `json:"scope"`
-	CreatedAt             pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
-	OfficeElection        pgtype.Text        `json:"office_election"`
-	OfficeName            string             `json:"office_name"`
+	ID                        int32              `json:"id"`
+	FakeID                    pgtype.Int8        `json:"fake_id"`
+	InecElectionIDForThatYear pgtype.Text        `json:"inec_election_id_for_that_year"`
+	ElectionGroupID           int32              `json:"election_group_id"`
+	StateID                   pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID      pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID     pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID       pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                     pgtype.Int4        `json:"lga_id"`
+	WardID                    pgtype.Int4        `json:"ward_id"`
+	OfficeID                  int16              `json:"office_id"`
+	Name                      string             `json:"name"`
+	ElectionDate              pgtype.Date        `json:"election_date"`
+	Scope                     string             `json:"scope"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	OfficeElection            pgtype.Text        `json:"office_election"`
+	OfficeName                string             `json:"office_name"`
 }
 
 func (q *Queries) ListElectionsDetailedByGroupID(ctx context.Context, electionGroupID int32) ([]ListElectionsDetailedByGroupIDRow, error) {
@@ -988,6 +994,7 @@ func (q *Queries) ListElectionsDetailedByGroupID(ctx context.Context, electionGr
 		if err := rows.Scan(
 			&i.ID,
 			&i.FakeID,
+			&i.InecElectionIDForThatYear,
 			&i.ElectionGroupID,
 			&i.StateID,
 			&i.SenatorialDistrictID,
@@ -1076,7 +1083,7 @@ const updateElectionInstance = `-- name: UpdateElectionInstance :one
 UPDATE elections
 SET name = $1, election_date = $2, election_group_id = $3, updated_at = NOW()
 WHERE id = $4
-RETURNING id, fake_id, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at
+RETURNING id, fake_id, inec_election_id_for_that_year, election_group_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, office_id, name, election_date, scope, created_at, updated_at
 `
 
 type UpdateElectionInstanceParams struct {
@@ -1097,6 +1104,7 @@ func (q *Queries) UpdateElectionInstance(ctx context.Context, arg UpdateElection
 	err := row.Scan(
 		&i.ID,
 		&i.FakeID,
+		&i.InecElectionIDForThatYear,
 		&i.ElectionGroupID,
 		&i.StateID,
 		&i.SenatorialDistrictID,

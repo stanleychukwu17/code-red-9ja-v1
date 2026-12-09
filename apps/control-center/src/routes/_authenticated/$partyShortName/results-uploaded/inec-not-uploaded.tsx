@@ -70,8 +70,6 @@ function InecNotUploadedPage() {
   // Join all loaded pages into one list of polling units
   const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
 
-  console.log(results)
-
   return (
     <div className="space-y-4">
       <div>
@@ -117,13 +115,22 @@ function InecNotUploadedPage() {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end px-1">
+              <div className="flex flex-col items-end gap-1.5 px-1">
                 <Link
                   to="/"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline group"
                 >
                   <span>see it on irev</span>
                   <MoveRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline group text-right"
+                >
+                  <span>see agent update</span>
+                  <MoveRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </div>
             </article>

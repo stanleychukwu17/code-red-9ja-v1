@@ -63,10 +63,11 @@ type Config struct {
 	JWTSecret            string
 	JWTAccessExpiration  time.Duration
 	JWTRefreshExpiration time.Duration
-	WorkerConcurrency    int  // Concurrency for Asynq background workers (default 10)
-	INECUploadToR2       bool // Default: upload scraped INEC sheets to R2
-	INECAIExtract        bool // Default: run Gemini OCR on scraped INEC sheets
-	INECSaveToLocal      bool // Default (dev only): save scraped INEC sheets to local folder
+	WorkerConcurrency    int    // Concurrency for Asynq background workers (default 10)
+	INECAPIBaseURL       string // Upstream INEC IReV API base URL
+	INECUploadToR2       bool   // Default: upload scraped INEC sheets to R2
+	INECAIExtract        bool   // Default: run Gemini OCR on scraped INEC sheets
+	INECSaveToLocal      bool   // Default (dev only): save scraped INEC sheets to local folder
 }
 
 var (
@@ -222,6 +223,7 @@ func LoadConfig() (*Config, error) {
 		WorkerConcurrency: GetIntEnv("WORKER_CONCURRENCY", 10),
 
 		// INEC Result Grabber defaults (can be overridden per-environment via .env)
+		INECAPIBaseURL:  GetEnv("INEC_API_BASE_URL", "https://dolphin-app-sleqh.ondigitalocean.app/api/v1"),
 		INECUploadToR2:  GetBoolEnv("INEC_UPLOAD_TO_R2", true),
 		INECAIExtract:   GetBoolEnv("INEC_AI_EXTRACT", true),
 		INECSaveToLocal: GetBoolEnv("INEC_SAVE_TO_LOCAL", false),

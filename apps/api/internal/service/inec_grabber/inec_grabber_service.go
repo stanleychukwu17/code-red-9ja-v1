@@ -80,7 +80,6 @@ type SyncOptions struct {
 	UploadToR2 *bool `json:"upload_to_r2"`
 	AIExtract  *bool `json:"ai_extract"`
 	Force      *bool `json:"force"`
-	MaxPUs     *int  `json:"max_pus"`
 }
 
 type INECAPIConfig struct {
@@ -179,9 +178,10 @@ type INECDocument struct {
 
 // DONE: reviewed
 func (s *INECGrabberService) GetINECAPIConfig(ctx context.Context) (INECAPIConfig, error) {
+	// Load app settings (R2 upload, local save, and AI extraction)
 	appCfg := config.Load()
-	defaultCfg := INECAPIConfig{
-		BaseURL:             "https://dolphin-app-sleqh.ondigitalocean.app/api/v1",
+	return INECAPIConfig{
+		BaseURL:             strings.TrimRight(cleanStr(appCfg.INECAPIBaseURL), "/"),
 		SyncIntervalMinutes: 15,
 		ActiveSyncDaysLimit: 14,
 		UploadToR2Default:   appCfg.INECUploadToR2,
@@ -193,28 +193,29 @@ func (s *INECGrabberService) GetINECAPIConfig(ctx context.Context) (INECAPIConfi
 			StateLGAs:    "/elections/{election_id}/lga/state/{state_id}",
 			PollingUnits: "/elections/{election_id}/pus?ward={ward_id}",
 		},
+	}, nil
+}
+
+// Stop if the grabber is paused or already done, unless force is true.
+func validateGrabberSync(ElectionG queries.GetINECResultGrabberByIDRow, opts SyncOptions) error {
+	if ElectionG.SyncStatus == "paused" && (opts.Force == nil || !*opts.Force) {
+		return fmt.Errorf("This INEC result grabber is currently paused. Resume it to allow syncing.")
 	}
 
-	setting, err := s.queries.GetSystemSetting(ctx, "inec_api_config")
-	if err != nil || len(setting.Value) == 0 {
-		return defaultCfg, nil
+	if ElectionG.SyncStatus == "completed" && (opts.Force == nil || !*opts.Force) {
+		return fmt.Errorf("This INEC result grabber has already completed all polling unit results for this election.")
 	}
 
-	cfg := defaultCfg
-	if err := json.Unmarshal(setting.Value, &cfg); err != nil {
-		return defaultCfg, nil
+	return nil
+}
+
+// ValidateSync checks whether a grabber exists and is eligible to start a sync run.
+func (s *INECGrabberService) ValidateSync(ctx context.Context, grabberID int64, opts SyncOptions) error {
+	ElectionG, err := s.queries.GetINECResultGrabberByID(ctx, grabberID)
+	if err != nil {
+		return fmt.Errorf("grabber not found: %w", err)
 	}
-	cfg.BaseURL = strings.TrimRight(cleanStr(cfg.BaseURL), "/")
-	if cfg.BaseURL == "" {
-		cfg.BaseURL = defaultCfg.BaseURL
-	}
-	if cfg.SyncIntervalMinutes <= 0 {
-		cfg.SyncIntervalMinutes = 15
-	}
-	if cfg.ActiveSyncDaysLimit <= 0 {
-		cfg.ActiveSyncDaysLimit = 14
-	}
-	return cfg, nil
+	return validateGrabberSync(ElectionG, opts)
 }
 
 // DONE: reviewed
@@ -243,15 +244,12 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	)
 
 	// Check if paused or completed and force is not requested (do NOT insert log records)
-	if ElectionG.SyncStatus == "paused" && (opts.Force == nil || !*opts.Force) {
-		slog.Warn("INEC SyncGrabber skipped: grabber is paused", "grabber_id", grabberID)
-		return nil, fmt.Errorf("This INEC result grabber is currently paused. Resume it to allow syncing.")
-	}
-	if ElectionG.SyncStatus == "completed" && (opts.Force == nil || !*opts.Force) {
-		slog.Warn("INEC SyncGrabber skipped: grabber is already completed", "grabber_id", grabberID)
-		return nil, fmt.Errorf("This INEC result grabber has already completed all polling unit results for this election.")
+	if err := validateGrabberSync(ElectionG, opts); err != nil {
+		slog.Warn("INEC SyncGrabber skipped", "grabber_id", grabberID, "sync_status", ElectionG.SyncStatus, "reason", err.Error())
+		return nil, err
 	}
 
+	// Load the INEC API link and default sync settings.
 	config, err := s.GetINECAPIConfig(ctx)
 	if err != nil {
 		slog.Error("INEC grabber failed to load API config", "err", err)
@@ -268,8 +266,12 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	// Crawl upstream IReV: resolves matching election, traverses scoped LGAs/wards, and ingests new PU results
 	newResultsCount, syncErr := s.executeSync(ctx, ElectionG, config, opts)
 
+	// Use a detached context when recording final status/logs so even a cancelled run never stays stuck in "syncing"
+	finalCtx, finalCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer finalCancel()
+
 	// Check if all LGAs have complete results
-	metrics, calcErr := s.queries.CalculateElectionMetrics(ctx, ElectionG.ElectionID)
+	metrics, calcErr := s.queries.CalculateElectionMetrics(finalCtx, ElectionG.ElectionID)
 	isFullyComplete := calcErr == nil && metrics.TotalLgasCount > 0 && metrics.LgasWithCompleteResultsCount >= metrics.TotalLgasCount
 
 	// Record execution end time and resolve final status based on errors or full LGA completion
@@ -287,14 +289,14 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	}
 
 	// Update grabber sync status
-	_, _ = s.queries.UpdateINECResultGrabberSyncStatus(ctx, queries.UpdateINECResultGrabberSyncStatusParams{
+	_, _ = s.queries.UpdateINECResultGrabberSyncStatus(finalCtx, queries.UpdateINECResultGrabberSyncStatusParams{
 		ID:               ElectionG.ID,
 		SyncStatus:       statusStr,
 		SyncErrorMessage: errMsg,
 	})
 
 	// Create execution log
-	logRecord, logErr := s.queries.CreateINECResultGrabberLog(ctx, queries.CreateINECResultGrabberLogParams{
+	logRecord, logErr := s.queries.CreateINECResultGrabberLog(finalCtx, queries.CreateINECResultGrabberLogParams{
 		InecResultGrabberID:   ElectionG.ID,
 		ElectionGroupID:       ElectionG.ElectionGroupID,
 		ElectionID:            ElectionG.ElectionID,
@@ -399,7 +401,7 @@ func (s *INECGrabberService) DiscoverINECElections(ctx context.Context, officeID
 // DONE: reviewed
 // filterINECElections fetches INEC elections for an office type + optional state and filters by year.
 func (s *INECGrabberService) filterINECElections(ctx context.Context, inecTypeID string, stateID pgtype.Int2, year *int) ([]INECElection, error) {
-	// Load base URL and INEC API settings from system_settings
+	// Load base URL and INEC API settings from config
 	cfg, err := s.GetINECAPIConfig(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load inec api config: %w", err)
@@ -513,7 +515,7 @@ func (s *INECGrabberService) syncLGAsAndWardsMongoIDs(ctx context.Context, lgas 
 // SyncAllStatesMongoIDs loops through all states (1..37) with bounded concurrency (5 workers)
 // for a nationwide INEC election and batch-backfills lgas.mongo_id and wards.mongo_id.
 func (s *INECGrabberService) SyncAllStatesMongoIDs(ctx context.Context, inecElectionID string) (int, int, error) {
-	// Load INEC base URL from system_settings
+	// Load INEC base URL from config
 	cfg, err := s.GetINECAPIConfig(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to load inec api config: %w", err)
@@ -571,124 +573,137 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 	// Base URL for the upstream INEC IReV API
 	baseURL := config.BaseURL
 
-	// Grab the list of elections from INEC for this election type (and state, if set),
-	// so we can pick the one that matches our election's year and name
 	var matchedINECElection *INECElection
-	electionsData, err := s.fetchINECElections(ctx, baseURL, inecTypeID, ElectionG.StateID)
-	if err != nil {
-		slog.Error("INEC SyncGrabber: failed fetching elections list", "grabber_id", ElectionG.ID, "err", err)
-		return 0, err
-	}
+	savedINECElectionID := cleanStr(ElectionG.InecElectionIDForThatYear.String)
 
-	// Exit early with 0 results if IReV returned no candidate elections
-	if len(electionsData) == 0 {
-		slog.Info("INEC SyncGrabber: no elections returned from INEC API", "grabber_id", ElectionG.ID)
-		return 0, nil
-	}
-
-	// Log the number of elections received from IReV
-	slog.Info("INEC SyncGrabber: received elections list from INEC API", "grabber_id", ElectionG.ID, "count", len(electionsData))
-
-	// Use the linked election's year for matching upstream INEC elections
-	appYear := ElectionG.ElectionDate.Time.Year()
-
-	// Pick the boundary ID that matches this election's scope
-	expectedDomainID := 0
-	switch ElectionG.Scope {
-	case "state":
-		if ElectionG.StateID.Valid && ElectionG.StateID.Int16 > 0 {
-			expectedDomainID = int(ElectionG.StateID.Int16)
-		}
-	case "senatorial-district":
-		if ElectionG.SenatorialDistrictID.Valid && ElectionG.SenatorialDistrictID.Int32 > 0 {
-			expectedDomainID = int(ElectionG.SenatorialDistrictID.Int32)
-		}
-	case "federal-constituency":
-		if ElectionG.FederalConstituencyID.Valid && ElectionG.FederalConstituencyID.Int32 > 0 {
-			expectedDomainID = int(ElectionG.FederalConstituencyID.Int32)
-		}
-	case "state-constituency":
-		if ElectionG.StateConstituencyID.Valid && ElectionG.StateConstituencyID.Int32 > 0 {
-			expectedDomainID = int(ElectionG.StateConstituencyID.Int32)
-		}
-	case "lga":
-		if ElectionG.LgaID.Valid && ElectionG.LgaID.Int32 > 0 {
-			expectedDomainID = int(ElectionG.LgaID.Int32)
-		}
-	case "ward":
-		if ElectionG.WardID.Valid && ElectionG.WardID.Int32 > 0 {
-			expectedDomainID = int(ElectionG.WardID.Int32)
-		}
-	}
-
-	// loops through the electionData received from inec
-	// we want to find the matching election from the list returned from inec
-	for i := range electionsData {
-		// Skip elections that aren't from the same year
-		returnedInecElection := &electionsData[i]
-		elDate, err := time.Parse(time.RFC3339, returnedInecElection.ElectionDate)
+	// Reuse stored INEC election ID for that year when already known; otherwise query INEC and save it on match.
+	if ElectionG.InecElectionIDForThatYear.Valid && savedINECElectionID != "" {
+		matchedINECElection = &INECElection{ID: savedINECElectionID}
+		slog.Info("INEC SyncGrabber: reusing saved inec_election_id_for_that_year", "grabber_id", ElectionG.ID, "inec_election_id_for_that_year", savedINECElectionID)
+	} else {
+		inecElectionData, err := s.fetchINECElections(ctx, baseURL, inecTypeID, ElectionG.StateID)
 		if err != nil {
-			elDate, _ = time.Parse("2006-01-02", returnedInecElection.ElectionDate)
-		}
-		if elDate.Year() != appYear {
-			continue
+			slog.Error("INEC SyncGrabber: failed fetching elections list", "grabber_id", ElectionG.ID, "err", err)
+			return 0, err
 		}
 
-		// Nationwide elections aren't tied to one area, so the first one from this year is our match
-		if ElectionG.Scope == "nationwide" {
-			matchedINECElection = returnedInecElection
-			break
+		// Exit early with 0 results if IReV returned no candidate elections
+		if len(inecElectionData) == 0 {
+			slog.Info("INEC SyncGrabber: no elections returned from INEC API", "grabber_id", ElectionG.ID)
+			return 0, nil
 		}
 
-		// Match directly by INEC's domain_id when we have a boundary ID
-		if expectedDomainID > 0 {
-			if returnedInecElection.DomainID == expectedDomainID {
+		// Log the number of elections received from IReV
+		slog.Info("INEC SyncGrabber: received elections list from INEC API", "grabber_id", ElectionG.ID, "count", len(inecElectionData))
+
+		// Use the linked election's year for matching upstream INEC elections
+		appYear := ElectionG.ElectionDate.Time.Year()
+
+		// Pick the boundary ID that matches this election's scope
+		expectedDomainID := 0
+		switch ElectionG.Scope {
+		case "state":
+			if ElectionG.StateID.Valid && ElectionG.StateID.Int16 > 0 {
+				expectedDomainID = int(ElectionG.StateID.Int16)
+			}
+		case "senatorial-district":
+			if ElectionG.SenatorialDistrictID.Valid && ElectionG.SenatorialDistrictID.Int32 > 0 {
+				expectedDomainID = int(ElectionG.SenatorialDistrictID.Int32)
+			}
+		case "federal-constituency":
+			if ElectionG.FederalConstituencyID.Valid && ElectionG.FederalConstituencyID.Int32 > 0 {
+				expectedDomainID = int(ElectionG.FederalConstituencyID.Int32)
+			}
+		case "state-constituency":
+			if ElectionG.StateConstituencyID.Valid && ElectionG.StateConstituencyID.Int32 > 0 {
+				expectedDomainID = int(ElectionG.StateConstituencyID.Int32)
+			}
+		case "lga":
+			if ElectionG.LgaID.Valid && ElectionG.LgaID.Int32 > 0 {
+				expectedDomainID = int(ElectionG.LgaID.Int32)
+			}
+		case "ward":
+			if ElectionG.WardID.Valid && ElectionG.WardID.Int32 > 0 {
+				expectedDomainID = int(ElectionG.WardID.Int32)
+			}
+		}
+
+		// loops through the electionData received from inec
+		// we want to find the matching election from the list returned from inec
+		for i := range inecElectionData {
+			// Skip elections that aren't from the same year
+			returnedInecElection := &inecElectionData[i]
+			elDate, err := time.Parse(time.RFC3339, returnedInecElection.ElectionDate)
+			if err != nil {
+				elDate, _ = time.Parse("2006-01-02", returnedInecElection.ElectionDate)
+			}
+			if elDate.Year() != appYear {
+				continue
+			}
+
+			// Nationwide elections aren't tied to one area, so the first one from this year is our match
+			if ElectionG.Scope == "nationwide" {
 				matchedINECElection = returnedInecElection
 				break
 			}
 
-			continue
+			// Match directly by INEC's domain_id when we have a boundary ID
+			if expectedDomainID > 0 {
+				if returnedInecElection.DomainID == expectedDomainID {
+					matchedINECElection = returnedInecElection
+					break
+				}
+
+				continue
+			}
+		}
+
+		// Stop here if we didn't find any matching election on INEC
+		if matchedINECElection == nil {
+			slog.Warn("INEC SyncGrabber: no matching INEC election found", "grabber_id", ElectionG.ID, "target_year", ElectionG.ElectionDate.Time.Year(), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
+			return 0, nil
+		}
+
+		slog.Info("INEC SyncGrabber: matched INEC election successfully", "grabber_id", ElectionG.ID, "inec_election_id", matchedINECElection.ID, "inec_full_name", matchedINECElection.FullName, "inec_domain", matchedINECElection.Domain.Name)
+
+		// Persist the matched INEC election ID for that year on both inec_result_grabber and elections for future syncs
+		if inecElectionID := cleanStr(matchedINECElection.ID); inecElectionID != "" {
+			inecElectionText := utils.PgTextFromString(inecElectionID)
+			if err := s.queries.UpdateINECGrabberINECElectionIDForThatYear(ctx, queries.UpdateINECGrabberINECElectionIDForThatYearParams{
+				ID:                        ElectionG.ID,
+				InecElectionIDForThatYear: inecElectionText,
+			}); err != nil {
+				slog.Warn("INEC SyncGrabber: failed saving inec_election_id_for_that_year on grabber", "grabber_id", ElectionG.ID, "err", err)
+			}
+
+			if err := s.queries.UpdateElectionINECElectionIDForThatYear(ctx, queries.UpdateElectionINECElectionIDForThatYearParams{
+				ID:                        ElectionG.ElectionID,
+				InecElectionIDForThatYear: inecElectionText,
+			}); err != nil {
+				slog.Warn("INEC SyncGrabber: failed saving inec_election_id_for_that_year on election", "election_id", ElectionG.ElectionID, "err", err)
+			}
 		}
 	}
 
-	// Stop here if we didn't find any matching election on INEC
-	if matchedINECElection == nil {
-		slog.Warn("INEC SyncGrabber: no matching INEC election found", "grabber_id", ElectionG.ID, "target_year", ElectionG.ElectionDate.Time.Year(), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
-		return 0, nil
-	}
-
-	slog.Info("INEC SyncGrabber: matched INEC election successfully", "grabber_id", ElectionG.ID, "inec_election_id", matchedINECElection.ID, "inec_full_name", matchedINECElection.FullName, "inec_domain", matchedINECElection.Domain.Name)
-
-	// Optional cap on how many polling units to grab in one run (0 = no limit)
-	maxPUs := 0
-	if opts.MaxPUs != nil && *opts.MaxPUs > 0 {
-		maxPUs = *opts.MaxPUs
-	}
-	budget := &scrapeBudget{limit: int64(maxPUs)}
-
-	// Feature flags from config (upload sheets to R2, save locally, or run AI extraction)
-	uploadToR2 := config.UploadToR2Default
-	saveToLocal := config.SaveToLocalDefault
-	aiExtract := config.AIExtractDefault
+	inecElectionID := cleanStr(matchedINECElection.ID)
+	var collected atomic.Int64
 
 	// Nationwide election scoped to a single state: INEC needs the state ID in the URL
 	if ElectionG.Scope == "nationwide" && ElectionG.StateID.Valid && ElectionG.StateID.Int16 > 0 {
 		stID := ElectionG.StateID.Int16
-		lgasURL := fmt.Sprintf("%s/elections/%s/lga/state/%d", baseURL, cleanStr(matchedINECElection.ID), stID)
+		lgasURL := fmt.Sprintf("%s/elections/%s/lga/state/%d", baseURL, inecElectionID, stID)
 		lgas, err := s.fetchLGAsWithWards(ctx, lgasURL)
 		if err != nil {
 			return 0, fmt.Errorf("failed to fetch LGAs for state %d: %w", stID, err)
 		}
 
+		// Scrape every ward and polling unit in these LGAs
 		s.traverseLGAs(ctx, traverseLGAsParams{
 			ElectionG:      ElectionG,
-			inecElectionID: matchedINECElection.ID,
+			inecElectionID: inecElectionID,
 			lgas:           lgas,
-			baseURL:        baseURL,
-			uploadToR2:     uploadToR2,
-			saveToLocal:    saveToLocal,
-			aiExtract:      aiExtract,
-			budget:         budget,
+			stateName:      ElectionG.StateName,
+			collected:      &collected,
 		})
 	} else if ElectionG.Scope == "nationwide" {
 		// Full nationwide election: INEC requires fetching LGAs one state at a time across all 37 states
@@ -697,114 +712,83 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 			return 0, fmt.Errorf("failed to fetch Nigerian states from DB: %w", err)
 		}
 
-		// Fan out state-level LGA fetches and ward scraping across a bounded pool of 3 state workers
+		// Start 3 helpers that wait for states to arrive
 		const stateWorkers = 3
 		stateCh := make(chan queries.CState)
-		var stateWG sync.WaitGroup
+		var stateWaitGroup sync.WaitGroup
 		for range stateWorkers {
-			stateWG.Add(1)
+			stateWaitGroup.Add(1)
+
 			go func() {
-				defer stateWG.Done()
+				defer stateWaitGroup.Done()
+				// Wait for the next state (loops until stateCh is closed)
 				for st := range stateCh {
-					if budget.exhausted() || ctx.Err() != nil {
+					if ctx.Err() != nil {
 						continue
 					}
-					lgasURL := fmt.Sprintf("%s/elections/%s/lga/state/%d", baseURL, cleanStr(matchedINECElection.ID), st.ID)
+
+					// Get all LGAs and wards for this state
+					lgasURL := fmt.Sprintf("%s/elections/%s/lga/state/%d", baseURL, inecElectionID, st.ID)
 					lgas, err := s.fetchLGAsWithWards(ctx, lgasURL)
 					if err != nil {
 						slog.Warn("failed to fetch LGAs for state", "state_id", st.ID, "err", err)
 						continue
 					}
+
+					// Scrape every ward and polling unit in this state
 					s.traverseLGAs(ctx, traverseLGAsParams{
 						ElectionG:      ElectionG,
-						inecElectionID: matchedINECElection.ID,
+						inecElectionID: inecElectionID,
 						lgas:           lgas,
 						stateName:      st.Name,
-						baseURL:        baseURL,
-						uploadToR2:     uploadToR2,
-						saveToLocal:    saveToLocal,
-						aiExtract:      aiExtract,
-						budget:         budget,
+						collected:      &collected,
 					})
 				}
 			}()
 		}
 
+		// Send each state to a waiting helper (pauses if all 3 are busy)
 		for _, st := range states {
-			if budget.exhausted() || ctx.Err() != nil {
+			if ctx.Err() != nil {
 				break
 			}
 			stateCh <- st
 		}
+
+		// Tell helpers no more states are coming, then wait for them to finish
 		close(stateCh)
-		stateWG.Wait()
+		stateWaitGroup.Wait()
 	} else {
 		// Non-nationwide election (state, senatorial, constituency, etc.): INEC returns all LGAs in one call
-		lgasURL := fmt.Sprintf("%s/elections/%s/lga", baseURL, cleanStr(matchedINECElection.ID))
+		lgasURL := fmt.Sprintf("%s/elections/%s/lga", baseURL, inecElectionID)
 		lgas, err := s.fetchLGAsWithWards(ctx, lgasURL)
 		if err != nil {
-			return 0, fmt.Errorf("failed to fetch LGAs for inec election %s: %w", matchedINECElection.ID, err)
+			return 0, fmt.Errorf("failed to fetch LGAs for inec election %s: %w", inecElectionID, err)
 		}
 
-		stateName := ""
-		if matchedINECElection.State != nil {
+		// Grab the state name from INEC response, falling back to our DB state name
+		stateName := ElectionG.StateName
+		if matchedINECElection.State != nil && matchedINECElection.State.Name != "" {
 			stateName = matchedINECElection.State.Name
 		}
 
+		// Scrape every ward and polling unit in these LGAs
 		s.traverseLGAs(ctx, traverseLGAsParams{
 			ElectionG:      ElectionG,
-			inecElectionID: matchedINECElection.ID,
+			inecElectionID: inecElectionID,
 			lgas:           lgas,
 			stateName:      stateName,
-			baseURL:        baseURL,
-			uploadToR2:     uploadToR2,
-			saveToLocal:    saveToLocal,
-			aiExtract:      aiExtract,
-			budget:         budget,
+			collected:      &collected,
 		})
 	}
 
-	return int(budget.collected.Load()), nil
-}
-
-// DONE: reviewed
-// scrapeBudget coordinates max_polling_units across concurrent state/ward workers without overshooting.
-type scrapeBudget struct {
-	limit     int64
-	claimed   atomic.Int64
-	collected atomic.Int64
-}
-
-// DONE: reviewed
-// exhausted reports whether we've already hit the max_pus cap (if one was set).
-func (b *scrapeBudget) exhausted() bool {
-	return b.limit > 0 && b.claimed.Load() >= b.limit
-}
-
-// DONE: reviewed
-// tryClaim safely reserves 1 PU slot across concurrent workers, returning false once the cap is full.
-func (b *scrapeBudget) tryClaim() bool {
-	if b.limit <= 0 {
-		return true
+	// If cancelled early, return how many we got so far plus the error
+	if ctx.Err() != nil {
+		return int(collected.Load()), ctx.Err()
 	}
 
-	for {
-		cur := b.claimed.Load()
-		if cur >= b.limit {
-			return false
-		}
-
-		// Atomically bump claimed so two workers can't grab the same last slot
-		if b.claimed.CompareAndSwap(cur, cur+1) {
-			return true
-		}
-	}
-}
-
-// DONE: reviewed
-// addCollected increments the count of polling units actually saved during this run.
-func (b *scrapeBudget) addCollected() {
-	b.collected.Add(1)
+	// All done — return total polling units saved
+	return int(collected.Load()), nil
 }
 
 type traverseLGAsParams struct {
@@ -812,11 +796,7 @@ type traverseLGAsParams struct {
 	inecElectionID string
 	lgas           []INECLGA
 	stateName      string
-	baseURL        string
-	uploadToR2     bool
-	saveToLocal    bool
-	aiExtract      bool
-	budget         *scrapeBudget
+	collected      *atomic.Int64
 }
 
 type processWardPUsParams struct {
@@ -826,40 +806,36 @@ type processWardPUsParams struct {
 	wardName       string
 	lgaName        string
 	stateName      string
-	baseURL        string
-	uploadToR2     bool
-	saveToLocal    bool
-	aiExtract      bool
-	budget         *scrapeBudget
+	collected      *atomic.Int64
 }
 
 // DONE: reviewed
 // traverseLGAs collects every ward across the given LGAs and scrapes their polling units using up to 5 concurrent workers.
 func (s *INECGrabberService) traverseLGAs(ctx context.Context, params traverseLGAsParams) {
-	type wardTask struct {
+	type wardJob struct {
 		lgaName string
 		ward    INECWard
 	}
 
 	// Flatten all wards across every LGA into one list (keeping each ward's LGA name) so workers can process them concurrently
-	var tasks []wardTask
+	var wardJobs []wardJob
 	for _, lga := range params.lgas {
 		for _, ward := range lga.Wards {
-			tasks = append(tasks, wardTask{lgaName: lga.Name, ward: ward})
+			wardJobs = append(wardJobs, wardJob{lgaName: lga.Name, ward: ward})
 		}
 	}
-	if len(tasks) == 0 {
+	if len(wardJobs) == 0 {
 		return
 	}
 
 	// Process wards concurrently using a bounded pool of up to 5 workers
 	workerCount := 5
-	if len(tasks) < workerCount {
-		workerCount = len(tasks)
+	if len(wardJobs) < workerCount {
+		workerCount = len(wardJobs)
 	}
 
-	// Create a job queue (taskCh) and start up to 5 background workers waiting for wards
-	taskCh := make(chan wardTask)
+	// Create a job queue (wardJobCh) and start up to 5 background workers waiting for wards
+	wardJobCh := make(chan wardJob)
 	var wg sync.WaitGroup
 	for range workerCount {
 		wg.Add(1)
@@ -867,42 +843,38 @@ func (s *INECGrabberService) traverseLGAs(ctx context.Context, params traverseLG
 		go func() {
 			defer wg.Done()
 
-			// Wait for the next ward from taskCh; loop exits automatically when taskCh is closed
-			for t := range taskCh {
-				if params.budget.exhausted() || ctx.Err() != nil {
+			// Wait for the next ward from wardJobCh; loop exits automatically when wardJobCh is closed
+			for job := range wardJobCh {
+				if ctx.Err() != nil {
 					continue
 				}
 
 				if _, err := s.processWardPUs(ctx, processWardPUsParams{
 					ElectionG:      params.ElectionG,
 					inecElectionID: params.inecElectionID,
-					wardID:         t.ward.ID,
-					wardName:       t.ward.Name,
-					lgaName:        t.lgaName,
+					wardID:         job.ward.ID,
+					wardName:       job.ward.Name,
+					lgaName:        job.lgaName,
 					stateName:      params.stateName,
-					baseURL:        params.baseURL,
-					uploadToR2:     params.uploadToR2,
-					saveToLocal:    params.saveToLocal,
-					aiExtract:      params.aiExtract,
-					budget:         params.budget,
+					collected:      params.collected,
 				}); err != nil {
-					slog.Warn("error processing ward PUs", "ward_id", t.ward.ID, "err", err)
+					slog.Warn("error processing ward PUs", "ward_id", job.ward.ID, "err", err)
 				}
 			}
 		}()
 	}
 
-	// Feed every ward into taskCh one by one (pauses if all 5 workers are busy)
-	for _, t := range tasks {
-		if params.budget.exhausted() || ctx.Err() != nil {
+	// Feed every ward into wardJobCh one by one (pauses if all 5 workers are busy)
+	for _, job := range wardJobs {
+		if ctx.Err() != nil {
 			break
 		}
 
-		taskCh <- t
+		wardJobCh <- job
 	}
 
 	// Tell workers no more wards are coming, then wait for all in-flight scrapes to finish
-	close(taskCh)
+	close(wardJobCh)
 	wg.Wait()
 }
 
@@ -944,10 +916,11 @@ func (s *INECGrabberService) fetchLGAsWithWards(ctx context.Context, url string)
 
 // DONE: reviewed
 // processWardPUs fetches polling unit results for a single ward from INEC, skips already-ingested PUs,
-// claims a max_pus budget slot, optionally uploads/saves the sheet and runs Gemini OCR, and upserts the result.
+// optionally uploads/saves the sheet and runs Gemini OCR, and upserts the result.
 func (s *INECGrabberService) processWardPUs(ctx context.Context, params processWardPUsParams) (int, error) {
 	// Build the ward polling-unit results endpoint URL and prepare the GET request
-	pusURL := fmt.Sprintf("%s/elections/%s/pus?ward=%s", params.baseURL, cleanStr(params.inecElectionID), url.QueryEscape(cleanStr(params.wardID)))
+	baseURL := strings.TrimRight(cleanStr(config.Load().INECAPIBaseURL), "/")
+	pusURL := fmt.Sprintf("%s/elections/%s/pus?ward=%s", baseURL, cleanStr(params.inecElectionID), url.QueryEscape(cleanStr(params.wardID)))
 	slog.Info("INEC SyncGrabber: fetching ward PUs from INEC API", "ward_id", params.wardID, "ward_name", params.wardName, "lga_name", params.lgaName, "url", pusURL)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pusURL, nil)
@@ -965,242 +938,307 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 	defer resp.Body.Close()
 
 	// Decode the ward PUs JSON payload from IReV
-	var pusResp INECPUsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&pusResp); err != nil {
+	var wardPUsResponse INECPUsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&wardPUsResponse); err != nil {
 		slog.Error("INEC SyncGrabber: failed to parse ward PUs JSON", "ward_id", params.wardID, "err", err)
 		return 0, err
 	}
 
-	slog.Info("INEC SyncGrabber: received ward PUs from INEC API", "ward_name", params.wardName, "pu_count", len(pusResp.Data))
+	slog.Info("INEC SyncGrabber: received ward PUs from INEC API", "ward_name", params.wardName, "pu_count", len(wardPUsResponse.Data))
 
-	// Iterate through each polling unit in the ward and ingest any new result sheets until budget is exhausted
-	newResults := 0
-	for _, item := range pusResp.Data {
-		if params.budget.exhausted() || ctx.Err() != nil {
+	if len(wardPUsResponse.Data) == 0 {
+		return 0, nil
+	}
+
+	// Process polling units within the ward concurrently using a bounded worker pool
+	workerCount := 8
+	if len(wardPUsResponse.Data) < workerCount {
+		workerCount = len(wardPUsResponse.Data)
+	}
+
+	puCh := make(chan INECPU)
+	var newResults atomic.Int32
+	var wg sync.WaitGroup
+	for range workerCount {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for inecPU := range puCh {
+				if ctx.Err() != nil {
+					continue
+				}
+
+				if s.processSingleWardPU(ctx, params, inecPU) {
+					newResults.Add(1)
+				}
+			}
+		}()
+	}
+
+	for _, inecPU := range wardPUsResponse.Data {
+		if ctx.Err() != nil {
 			break
 		}
+		puCh <- inecPU
+	}
+	close(puCh)
+	wg.Wait()
 
-		// Skip polling units that haven't uploaded a result sheet yet
-		docURL := ""
-		if item.Document != nil && item.Document.URL != "" {
-			docURL = cleanStr(item.Document.URL)
+	return int(newResults.Load()), ctx.Err()
+}
+
+// processSingleWardPU ingests one polling unit's INEC result sheet (skip check, R2 upload, AI OCR, DB upsert).
+func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params processWardPUsParams, inecPU INECPU) bool {
+	// Skip polling units that haven't uploaded a result sheet yet
+	docURL := ""
+	if inecPU.Document != nil && inecPU.Document.URL != "" {
+		docURL = cleanStr(inecPU.Document.URL)
+	}
+	if docURL == "" {
+		return false
+	}
+
+	// Skip if INEC didn't include a polling unit code
+	rawPUCode := inecPU.PUCode
+	if rawPUCode == "" {
+		return false
+	}
+
+	// Replace "/" with "-" so PU codes work safely as filenames in R2 and local storage
+	formattedPUCode := strings.ReplaceAll(rawPUCode, "/", "-")
+	puName := inecPU.Name
+
+	// Look up this polling unit in our DB by its PU code
+	pu, puErr := s.queries.GetPollingUnitByPUCode(ctx, utils.PgTextFromString(rawPUCode))
+	if puErr == nil {
+		// Skip if we already saved this exact sheet URL
+		if existing, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
+			ElectionID:    params.ElectionG.ElectionID,
+			PollingUnitID: pu.ID,
+		}); err == nil && existing.IrevDocumentUrl.String == docURL {
+			slog.Debug("INEC SyncGrabber: PU result already ingested, skipping", "pu_code", rawPUCode)
+			return false
 		}
-		if docURL == "" {
-			continue
+	} else {
+		// Check if already queued in unmatched_polling_unit_results
+		alreadyUnmatched, _ := s.queries.CheckUnmatchedPollingUnitResultExists(ctx, queries.CheckUnmatchedPollingUnitResultExistsParams{
+			ElectionID:         params.ElectionG.ElectionID,
+			RawPollingUnitCode: utils.PgTextFromString(rawPUCode),
+		})
+		if alreadyUnmatched {
+			slog.Debug("INEC SyncGrabber: PU result already in unmatched queue, skipping", "raw_pu_code", rawPUCode)
+			return false
 		}
+	}
 
-		// Skip if INEC didn't include a polling unit code
-		rawPUCode := item.PUCode
-		if rawPUCode == "" {
-			continue
-		}
+	// Load app settings (R2 upload, local save, and AI extraction)
+	appCfg := config.Load()
 
-		// Replace "/" with "-" so PU codes work safely as filenames in R2 and local storage
-		formattedPUCode := strings.ReplaceAll(rawPUCode, "/", "-")
-		puName := item.Name
+	// Load dev cache once so DB resets reuse saved R2 URL, local image path, and Gemini OCR
+	devCache, hasDevCache := loadDevGeminiCache(docURL)
+	devCacheDirty := false
 
-		// Look up this polling unit in our DB by its PU code
-		pu, puErr := s.queries.GetPollingUnitByPUCode(ctx, pgtype.Text{String: rawPUCode, Valid: true})
-		if puErr == nil {
-			if existing, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
-				ElectionID:    params.ElectionG.ElectionID,
-				PollingUnitID: pu.ID,
-			}); err == nil && existing.IrevDocumentUrl.String == docURL {
-				slog.Debug("INEC SyncGrabber: PU result already ingested, skipping", "pu_code", rawPUCode)
-				continue
-			}
+	// Final Result Image URL
+	finalImageURL := docURL
+	if appCfg.INECUploadToR2 {
+		// Skip R2 upload if we already cached its R2 link
+		if hasDevCache && devCache.R2URL != "" {
+			finalImageURL = devCache.R2URL
+			slog.Info("INEC SyncGrabber: using cached dev R2 URL", "pu_code", rawPUCode)
 		} else {
-			// Check if already queued in unmatched_polling_unit_results
-			alreadyUnmatched, _ := s.queries.CheckUnmatchedPollingUnitResultExists(ctx, queries.CheckUnmatchedPollingUnitResultExistsParams{
-				ElectionID:         params.ElectionG.ElectionID,
-				RawPollingUnitCode: pgtype.Text{String: rawPUCode, Valid: rawPUCode != ""},
-			})
-			if alreadyUnmatched {
-				slog.Debug("INEC SyncGrabber: PU result already in unmatched queue, skipping", "raw_pu_code", rawPUCode)
-				continue
-			}
-		}
-
-		// Atomically claim a max_pus slot before doing R2/local/OCR/DB work
-		if !params.budget.tryClaim() {
-			break
-		}
-
-		// Final Result Image URL
-		finalImageURL := docURL
-		if params.uploadToR2 && s.r2Svc != nil {
 			slog.Info("INEC SyncGrabber: uploading result sheet image to Cloudflare R2", "pu_code", rawPUCode)
 
 			r2URL, uploadErr := s.uploadImageToR2(ctx, docURL, formattedPUCode)
 			if uploadErr == nil && r2URL != "" {
-				finalImageURL = r2URL
+				finalImageURL = r2URL    // Use the new R2 link
+				devCache.DocURL = docURL // Remember which INEC link this came from
+				devCache.R2URL = r2URL   // Save R2 link so dev runs don't re-upload
+				devCacheDirty = true     // Tell the end of this function to save to disk
 			} else if uploadErr != nil {
 				slog.Warn("INEC SyncGrabber: R2 upload failed, falling back to CDN URL", "pu_code", rawPUCode, "err", uploadErr)
 			}
 		}
+	}
 
-		if params.saveToLocal && isDevEnv() {
+	// Save a copy of the sheet image on disk in dev mode
+	if appCfg.INECSaveToLocal && isDevEnv() {
+		// Skip saving if the cached file is still on disk
+		if hasDevCache && devCache.LocalPath != "" {
+			if _, statErr := os.Stat(devCache.LocalPath); statErr == nil {
+				slog.Info("INEC SyncGrabber: using cached local result sheet image", "pu_code", rawPUCode, "path", devCache.LocalPath)
+			} else {
+				hasDevCache = false
+			}
+		}
+
+		// Download and save locally if we don't have it yet
+		if !hasDevCache || devCache.LocalPath == "" {
 			if localPath, saveErr := s.saveImageLocally(ctx, docURL, params.ElectionG.ElectionDate.Time.Year(), params.ElectionG.OfficeName, params.stateName, params.lgaName, params.wardName, formattedPUCode); saveErr == nil {
 				slog.Info("INEC SyncGrabber: saved result sheet image locally", "pu_code", rawPUCode, "path", localPath)
+				devCache.DocURL = docURL       // Remember which INEC link this came from
+				devCache.LocalPath = localPath // Save disk path so dev runs don't re-save
+				devCacheDirty = true           // Tell the end of this function to save to disk
 			} else {
 				slog.Warn("INEC SyncGrabber: failed saving result sheet locally", "pu_code", rawPUCode, "err", saveErr)
 			}
 		}
-
-		// AI extraction via Gemini if enabled
-		var registeredVoters, accreditedVoters, ballotPapersIssued, unusedBallotPapers, spoiledBallotPapers, usedBallotPapers, votesCast, validVotes, rejectedVotes int32
-		var serialNumber, presidingOfficerName pgtype.Text
-		var sheetDate pgtype.Date
-		var hasPresidingOfficerSignature bool
-		candidateResultsBytes := []byte("[]")
-		var extractedParties []utils.GeminiExtractedPartyScore
-		statusStr := constants.ResultStatusSubmitted
-		var rawJSONBytes []byte
-		var isValidResultSheet, isAIGenerated pgtype.Bool
-		var confidenceScore pgtype.Numeric
-		var disputeCodes []string
-		var disputedReason pgtype.Text
-
-		// if Ai Extraction is enabled, attempt to extract result sheet counts via Gemini AI Vision API
-		if params.aiExtract && s.geminiAPIKey != "" {
-			var extractedData *utils.GeminiExtractedResult
-			var rawJSON []byte
-
-			// In dev mode, reuse previously extracted Gemini JSON from .data/inec-gemini-cache so DB resets don't re-call Gemini
-			if cachedData, cachedRaw, ok := loadDevGeminiCache(docURL); ok {
-				extractedData = cachedData
-				rawJSON = cachedRaw
-				slog.Info("INEC SyncGrabber: using cached dev Gemini extraction", "pu_code", rawPUCode)
-			} else {
-				appCfg := config.Load()
-
-				// Pass 1: run fast, low-thinking OCR with the primary model
-				var aiErr error
-				extractedData, rawJSON, aiErr = utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiModel, finalImageURL, true)
-				if aiErr != nil {
-					slog.Warn(
-						"AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr,
-					)
-				} else if extractedData != nil {
-					// Pass 2: if it's a real EC8A sheet with math mismatches or low confidence, retry with the stronger fallback model
-					if extractedData.IsValidEC8AForm && !extractedData.IsAIGenerated && utils.NeedsFallbackEscalation(extractedData) {
-						slog.Warn("INEC SyncGrabber: escalating ambiguous sheet to fallback Gemini model", "pu_code", rawPUCode, "fallback_model", appCfg.GeminiFallbackModel, "confidence", extractedData.ConfidenceScore)
-
-						if fbData, fbRawJSON, fbErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiFallbackModel, finalImageURL, false); fbErr != nil {
-							slog.Warn("INEC SyncGrabber: fallback Gemini extraction failed, keeping primary result", "pu_code", rawPUCode, "err", fbErr)
-						} else {
-							extractedData = fbData
-							rawJSON = fbRawJSON
-						}
-					}
-
-					// Persist extraction locally in dev mode so future DB resets skip Gemini
-					saveDevGeminiCache(docURL, extractedData, rawJSON)
-				}
-			}
-
-			// Map extracted fields (from either dev cache or Gemini) into DB-ready values
-			if extractedData != nil {
-				// extract some of the detailed items we need from the extraction
-				registeredVoters = int32(max(0, extractedData.RegisteredVoters))
-				accreditedVoters = int32(max(0, extractedData.AccreditedVoters))
-				ballotPapersIssued = int32(max(0, extractedData.BallotPapersIssued))
-				unusedBallotPapers = int32(max(0, extractedData.UnusedBallotPapers))
-				spoiledBallotPapers = int32(max(0, extractedData.SpoiledBallotPapers))
-				usedBallotPapers = int32(max(0, extractedData.UsedBallotPapers))
-				votesCast = int32(max(0, extractedData.VotesCast))
-				validVotes = int32(max(0, extractedData.ValidVotes))
-				rejectedVotes = int32(max(0, extractedData.RejectedVotes))
-				serialNumber = utils.PgTextFromString(strings.TrimSpace(extractedData.SerialNumber))
-				sheetDate = utils.PgDateFromString(strings.TrimSpace(extractedData.SheetDate))
-				presidingOfficerName = utils.PgTextFromString(strings.TrimSpace(extractedData.PresidingOfficerName))
-				hasPresidingOfficerSignature = extractedData.HasPresidingOfficerSignature
-				rawJSONBytes = rawJSON
-				isValidResultSheet = utils.PgBool(extractedData.IsValidEC8AForm)
-				isAIGenerated = utils.PgBool(extractedData.IsAIGenerated)
-
-				// Check math, turnout, and form validity; flag as disputed if anything looks off
-				validation := utils.ValidateEC8AExtraction(extractedData)
-				statusStr = validation.Status
-				disputeCodes = validation.DisputeCodes
-				disputedReason = utils.PgTextFromString(validation.DisputedReason)
-				_ = confidenceScore.Scan(validation.ConfidenceScore)
-
-				// Save party vote counts and convert them to JSON for JSONB columns
-				if len(extractedData.Parties) > 0 {
-					extractedParties = extractedData.Parties
-					if cBytes, err := json.Marshal(extractedData.Parties); err == nil {
-						candidateResultsBytes = cBytes
-					}
-				}
-
-				slog.Info("INEC SyncGrabber: AI extraction successful", "pu_code", rawPUCode, "status", statusStr, "valid_votes", validVotes)
-			}
-		}
-
-		// we did not find the polling unit in our polling units database
-		if puErr != nil {
-			// UNMATCHED: Queue in unmatched_polling_unit_results
-			slog.Warn("INEC SyncGrabber: Polling unit code not matched in database, queuing as unmatched result", "raw_pu_code", rawPUCode, "pu_name", puName, "ward_name", params.wardName)
-			_ = s.createUnmatchedRecord(ctx, params.ElectionG, rawPUCode, puName, params.wardName, params.lgaName, params.stateName, finalImageURL, accreditedVoters, votesCast, validVotes, rejectedVotes, candidateResultsBytes)
-			newResults++
-			params.budget.addCollected()
-			continue
-		}
-
-		// Insert or update in inec_polling_unit_results
-		submittedRes, err := s.queries.UpsertINECPollingUnitResult(ctx, queries.UpsertINECPollingUnitResultParams{
-			ElectionID:                   params.ElectionG.ElectionID,
-			ElectionGroupID:              params.ElectionG.ElectionGroupID,
-			PollingUnitID:                pu.ID,
-			StateID:                      utils.PgInt2FromPositive(pu.StateID),
-			SenatorialDistrictID:         pu.SenatorialDistrictID,
-			FederalConstituencyID:        pu.FederalConstituencyID,
-			StateConstituencyID:          pu.StateConstituencyID,
-			LgaID:                        utils.PgInt4FromInt32(pu.LgaID),
-			WardID:                       utils.PgInt4FromInt32(pu.WardID),
-			RegisteredVoters:             registeredVoters,
-			AccreditedVoters:             accreditedVoters,
-			BallotPapersIssued:           ballotPapersIssued,
-			UnusedBallotPapers:           unusedBallotPapers,
-			SpoiledBallotPapers:          spoiledBallotPapers,
-			RejectedVotes:                rejectedVotes,
-			ValidVotes:                   validVotes,
-			UsedBallotPapers:             usedBallotPapers,
-			VotesCast:                    votesCast,
-			ResultSheetImageUrl:          utils.PgTextFromString(finalImageURL),
-			IrevDocumentUrl:              utils.PgTextFromString(docURL),
-			SerialNumber:                 serialNumber,
-			SheetDate:                    sheetDate,
-			PresidingOfficerName:         presidingOfficerName,
-			HasPresidingOfficerSignature: hasPresidingOfficerSignature,
-			Status:                       utils.PgTextFromString(statusStr),
-			AiExtractedData:              rawJSONBytes,
-			IsValidResultSheet:           isValidResultSheet,
-			ResultIsAiGenerated:          isAIGenerated,
-			AiConfidenceScore:            confidenceScore,
-			DisputeCodes:                 disputeCodes,
-			DisputedReason:               disputedReason,
-		})
-
-		if err != nil {
-			slog.Error("failed to submit INEC polling unit result", "pu_code", rawPUCode, "err", err)
-			continue
-		}
-
-		s.saveINECResultScores(ctx, submittedRes.ID, params.ElectionG.ElectionGroupID, params.ElectionG.ElectionID, pu.ID, extractedParties)
-		slog.Info("INEC SyncGrabber: successfully ingested matched PU result", "pu_code", rawPUCode, "pu_id", pu.ID, "pu_name", pu.Name, "result_id", submittedRes.ID, "election_id", params.ElectionG.ElectionID, "status", statusStr)
-
-		// Notify background task processor if notifier callback is present
-		if s.resultNotifier != nil {
-			s.resultNotifier(ctx, params.ElectionG.ElectionID, pu.ID)
-		}
-
-		newResults++
-		params.budget.addCollected()
 	}
 
-	return newResults, nil
+	// AI extraction via Gemini if enabled
+	var registeredVoters, accreditedVoters, ballotPapersIssued, unusedBallotPapers, spoiledBallotPapers, usedBallotPapers, votesCast, validVotes, rejectedVotes int32
+	var serialNumber, presidingOfficerName pgtype.Text
+	var sheetDate pgtype.Date
+	var hasPresidingOfficerSignature bool
+	candidateResultsBytes := []byte("[]")
+	var extractedParties []utils.GeminiExtractedPartyScore
+	statusStr := constants.ResultStatusSubmitted
+	var rawJSONBytes []byte
+	var isValidResultSheet, isAIGenerated pgtype.Bool
+	var confidenceScore pgtype.Numeric
+	var disputeCodes []string
+	var disputedReason pgtype.Text
+
+	// if Ai Extraction is enabled, attempt to extract result sheet counts via Gemini AI Vision API
+	if appCfg.INECAIExtract && s.geminiAPIKey != "" {
+		var extractedData *utils.GeminiExtractedResult
+		var rawJSON []byte
+
+		// In dev mode, reuse previously extracted Gemini JSON from .data/inec-gemini-cache so DB resets don't re-call Gemini
+		if devCache.Data != nil {
+			extractedData = devCache.Data
+			rawJSON = []byte(devCache.RawJSON)
+			slog.Info("INEC SyncGrabber: using cached dev Gemini extraction", "pu_code", rawPUCode)
+		} else {
+			// Pass 1: run fast, low-thinking OCR with the primary model
+			var aiErr error
+			extractedData, rawJSON, aiErr = utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiModel, finalImageURL, true)
+			if aiErr != nil {
+				slog.Warn("AI result extraction failed for INEC PU sheet", "pu_code", rawPUCode, "err", aiErr)
+			} else if extractedData != nil {
+				// Pass 2: if it's a real EC8A sheet with math mismatches or low confidence, retry with the stronger fallback model
+				if extractedData.IsValidEC8AForm && !extractedData.IsAIGenerated && utils.NeedsFallbackEscalation(extractedData) {
+					slog.Warn("INEC SyncGrabber: escalating ambiguous sheet to fallback Gemini model", "pu_code", rawPUCode, "fallback_model", appCfg.GeminiFallbackModel, "confidence", extractedData.ConfidenceScore)
+
+					if fbData, fbRawJSON, fbErr := utils.ExtractPollingUnitResultFromImage(ctx, s.geminiAPIKey, appCfg.GeminiFallbackModel, finalImageURL, false); fbErr != nil {
+						slog.Warn("INEC SyncGrabber: fallback Gemini extraction failed, keeping primary result", "pu_code", rawPUCode, "err", fbErr)
+					} else {
+						extractedData = fbData
+						rawJSON = fbRawJSON
+					}
+				}
+
+				devCache.DocURL = docURL                    // Remember which INEC link this came from
+				devCache.Data = extractedData               // Save AI numbers so dev runs skip Gemini
+				devCache.RawJSON = json.RawMessage(rawJSON) // Save raw AI JSON too
+				devCacheDirty = true                        // Tell the end of this function to save to disk
+			}
+		}
+
+		// Map extracted fields (from either dev cache or Gemini) into DB-ready values
+		if extractedData != nil {
+			// extract some of the detailed items we need from the extraction
+			registeredVoters = int32(max(0, extractedData.RegisteredVoters))
+			accreditedVoters = int32(max(0, extractedData.AccreditedVoters))
+			ballotPapersIssued = int32(max(0, extractedData.BallotPapersIssued))
+			unusedBallotPapers = int32(max(0, extractedData.UnusedBallotPapers))
+			spoiledBallotPapers = int32(max(0, extractedData.SpoiledBallotPapers))
+			usedBallotPapers = int32(max(0, extractedData.UsedBallotPapers))
+			votesCast = int32(max(0, extractedData.VotesCast))
+			validVotes = int32(max(0, extractedData.ValidVotes))
+			rejectedVotes = int32(max(0, extractedData.RejectedVotes))
+			serialNumber = utils.PgTextFromString(strings.TrimSpace(extractedData.SerialNumber))
+			sheetDate = utils.PgDateFromString(strings.TrimSpace(extractedData.SheetDate))
+			presidingOfficerName = utils.PgTextFromString(strings.TrimSpace(extractedData.PresidingOfficerName))
+			hasPresidingOfficerSignature = extractedData.HasPresidingOfficerSignature
+			rawJSONBytes = rawJSON
+			isValidResultSheet = utils.PgBool(extractedData.IsValidEC8AForm)
+			isAIGenerated = utils.PgBool(extractedData.IsAIGenerated)
+
+			// Check math, turnout, and form validity; flag as disputed if anything looks off
+			validation := utils.ValidateEC8AExtraction(extractedData)
+			statusStr = validation.Status
+			disputeCodes = validation.DisputeCodes
+			disputedReason = utils.PgTextFromString(validation.DisputedReason)
+			_ = confidenceScore.Scan(validation.ConfidenceScore)
+
+			// Save party vote counts and convert them to JSON for JSONB columns
+			if len(extractedData.Parties) > 0 {
+				extractedParties = extractedData.Parties
+				if cBytes, err := json.Marshal(extractedData.Parties); err == nil {
+					candidateResultsBytes = cBytes
+				}
+			}
+
+			slog.Info("INEC SyncGrabber: AI extraction successful", "pu_code", rawPUCode, "status", statusStr, "valid_votes", validVotes)
+		}
+	}
+
+	// Persist updated R2 URL, local path, and/or Gemini extraction in dev cache
+	if devCacheDirty {
+		saveDevGeminiCache(devCache)
+	}
+
+	// we did not find the polling unit in our polling units database
+	if puErr != nil {
+		// UNMATCHED: Queue in unmatched_polling_unit_results
+		slog.Warn("INEC SyncGrabber: Polling unit code not matched in database, queuing as unmatched result", "raw_pu_code", rawPUCode, "pu_name", puName, "ward_name", params.wardName)
+		_ = s.createUnmatchedRecord(ctx, params.ElectionG, rawPUCode, puName, params.wardName, params.lgaName, params.stateName, finalImageURL, accreditedVoters, votesCast, validVotes, rejectedVotes, candidateResultsBytes)
+		params.collected.Add(1)
+		return true
+	}
+
+	// Insert or update in inec_polling_unit_results
+	submittedRes, err := s.queries.UpsertINECPollingUnitResult(ctx, queries.UpsertINECPollingUnitResultParams{
+		ElectionID:                   params.ElectionG.ElectionID,
+		ElectionGroupID:              params.ElectionG.ElectionGroupID,
+		PollingUnitID:                pu.ID,
+		StateID:                      utils.PgInt2FromPositive(pu.StateID),
+		SenatorialDistrictID:         pu.SenatorialDistrictID,
+		FederalConstituencyID:        pu.FederalConstituencyID,
+		StateConstituencyID:          pu.StateConstituencyID,
+		LgaID:                        utils.PgInt4FromInt32(pu.LgaID),
+		WardID:                       utils.PgInt4FromInt32(pu.WardID),
+		RegisteredVoters:             registeredVoters,
+		AccreditedVoters:             accreditedVoters,
+		BallotPapersIssued:           ballotPapersIssued,
+		UnusedBallotPapers:           unusedBallotPapers,
+		SpoiledBallotPapers:          spoiledBallotPapers,
+		RejectedVotes:                rejectedVotes,
+		ValidVotes:                   validVotes,
+		UsedBallotPapers:             usedBallotPapers,
+		VotesCast:                    votesCast,
+		ResultSheetImageUrl:          utils.PgTextFromString(finalImageURL),
+		IrevDocumentUrl:              utils.PgTextFromString(docURL),
+		SerialNumber:                 serialNumber,
+		SheetDate:                    sheetDate,
+		PresidingOfficerName:         presidingOfficerName,
+		HasPresidingOfficerSignature: hasPresidingOfficerSignature,
+		Status:                       utils.PgTextFromString(statusStr),
+		AiExtractedData:              rawJSONBytes,
+		IsValidResultSheet:           isValidResultSheet,
+		ResultIsAiGenerated:          isAIGenerated,
+		AiConfidenceScore:            confidenceScore,
+		DisputeCodes:                 disputeCodes,
+		DisputedReason:               disputedReason,
+	})
+
+	if err != nil {
+		slog.Error("failed to submit INEC polling unit result", "pu_code", rawPUCode, "err", err)
+		return false
+	}
+
+	// Save each party's vote count for this polling unit
+	s.saveINECResultScores(ctx, submittedRes.ID, params.ElectionG.ElectionGroupID, params.ElectionG.ElectionID, pu.ID, extractedParties)
+	slog.Info("INEC SyncGrabber: successfully ingested matched PU result", "pu_code", rawPUCode, "pu_id", pu.ID, "pu_name", pu.Name, "result_id", submittedRes.ID, "election_id", params.ElectionG.ElectionID, "status", statusStr)
+
+	// Notify background task processor if notifier callback is present
+	if s.resultNotifier != nil {
+		s.resultNotifier(ctx, params.ElectionG.ElectionID, pu.ID)
+	}
+
+	// Add 1 to the total polling units saved
+	params.collected.Add(1)
+	return true
 }
 
 // DONE: reviewed
@@ -1531,38 +1569,39 @@ func devGeminiCachePath(docURL string) string {
 	return filepath.Join(".data", "inec-gemini-cache", hex.EncodeToString(sum[:])+".json")
 }
 
-// devGeminiCacheEntry is the JSON structure saved to disk for each cached INEC sheet extraction.
+// devGeminiCacheEntry is the JSON structure saved to disk for each cached INEC sheet.
 type devGeminiCacheEntry struct {
-	DocURL  string                       `json:"doc_url"`
-	Data    *utils.GeminiExtractedResult `json:"data"`
-	RawJSON json.RawMessage              `json:"raw_json,omitempty"`
+	DocURL    string                       `json:"doc_url"`
+	R2URL     string                       `json:"r2_url,omitempty"`
+	LocalPath string                       `json:"local_path,omitempty"`
+	Data      *utils.GeminiExtractedResult `json:"data,omitempty"`
+	RawJSON   json.RawMessage              `json:"raw_json,omitempty"`
 }
 
-// loadDevGeminiCache returns a previously extracted EC8A payload from .data/inec-gemini-cache in dev mode.
-func loadDevGeminiCache(docURL string) (*utils.GeminiExtractedResult, []byte, bool) {
+// loadDevGeminiCache returns a previously cached INEC sheet entry from .data/inec-gemini-cache in dev mode.
+func loadDevGeminiCache(docURL string) (devGeminiCacheEntry, bool) {
 	if !isDevEnv() || docURL == "" {
-		return nil, nil, false
+		return devGeminiCacheEntry{}, false
 	}
 
 	// Look up the cached JSON file for this docURL; cache miss if not found
 	b, err := os.ReadFile(devGeminiCachePath(docURL))
 	if err != nil {
-		return nil, nil, false
+		return devGeminiCacheEntry{}, false
 	}
 
-	// Parse the cached JSON back into the Gemini result struct
+	// Parse the cached JSON back into the cache entry struct
 	var entry devGeminiCacheEntry
-	if err := json.Unmarshal(b, &entry); err != nil || entry.Data == nil {
-		return nil, nil, false
+	if err := json.Unmarshal(b, &entry); err != nil {
+		return devGeminiCacheEntry{}, false
 	}
 
-	// Return the cached extraction and raw Gemini JSON so we skip the API call
-	return entry.Data, []byte(entry.RawJSON), true
+	return entry, true
 }
 
-// saveDevGeminiCache persists a Gemini EC8A extraction to .data/inec-gemini-cache in dev mode.
-func saveDevGeminiCache(docURL string, data *utils.GeminiExtractedResult, rawJSON []byte) {
-	if !isDevEnv() || docURL == "" || data == nil {
+// saveDevGeminiCache persists the R2 URL, local file path, and/or Gemini extraction to .data/inec-gemini-cache in dev mode.
+func saveDevGeminiCache(entry devGeminiCacheEntry) {
+	if !isDevEnv() || entry.DocURL == "" || (entry.R2URL == "" && entry.LocalPath == "" && entry.Data == nil) {
 		return
 	}
 
@@ -1572,16 +1611,12 @@ func saveDevGeminiCache(docURL string, data *utils.GeminiExtractedResult, rawJSO
 		return
 	}
 
-	// Format the extracted result and raw JSON as readable indented JSON
-	payload, err := json.MarshalIndent(devGeminiCacheEntry{
-		DocURL:  docURL,
-		Data:    data,
-		RawJSON: json.RawMessage(rawJSON),
-	}, "", "  ")
+	// Format the cache entry as readable indented JSON
+	payload, err := json.MarshalIndent(entry, "", "  ")
 	if err != nil {
 		return
 	}
 
-	// Write the cached extraction to disk (best-effort; ignore write errors in dev)
-	_ = os.WriteFile(devGeminiCachePath(docURL), payload, 0o644)
+	// Write the cached entry to disk (best-effort; ignore write errors in dev)
+	_ = os.WriteFile(devGeminiCachePath(entry.DocURL), payload, 0o644)
 }

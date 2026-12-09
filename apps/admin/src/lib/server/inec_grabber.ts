@@ -66,7 +66,6 @@ export const syncINECResultGrabber = createServerFn({ method: "POST" })
       inecElectionId?: string;
       lgaId?: string;
       wardId?: string;
-      maxPUs?: number;
     }) => data,
   )
   .handler(async ({ data }) => {
@@ -79,8 +78,6 @@ export const syncINECResultGrabber = createServerFn({ method: "POST" })
       if (data.inecElectionId) body.inec_election_id = data.inecElectionId;
       if (data.lgaId) body.lga_id = data.lgaId;
       if (data.wardId) body.ward_id = data.wardId;
-      if (data.maxPUs !== undefined && data.maxPUs > 0)
-        body.max_pus = data.maxPUs;
 
       return await apiFetchJson(
         API_URL.syncINECResultGrabber(data.id, data.uploadToR2, data.aiExtract),

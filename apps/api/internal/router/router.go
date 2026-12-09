@@ -191,17 +191,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pageVerificationsService := pageverificationsservice.NewPageVerificationsService(q, rdb, usersService, partiesService, auditService)
 	filesService := filesservice.NewFilesService(q, r2Svc, distributor)
 	campaignGroupsService := campaigngroupsservice.NewCampaignGroupsService(q, pool, rdb, partiesService)
-	controlCenterService := controlcenterservice.NewService(
-		q,
-		rdb,
-		senatorialDistrictsService,
-		federalConstituenciesService,
-		stateAssemblyConstituenciesService,
-		bodiesService,
-		wardsService,
-		pollingUnitsService,
-		electionsService,
-	)
+	controlCenterService := controlcenterservice.NewService(q, rdb, senatorialDistrictsService, federalConstituenciesService, stateAssemblyConstituenciesService, bodiesService, wardsService, pollingUnitsService, electionsService)
 	teamService := teamservice.NewService(q, rdb)
 
 	// Wire services needed for background task processing
@@ -275,7 +265,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	// Initialize INEC Result Grabber service (with Gemini OCR and final result notifier) and its admin handler
 	geminiKey := cfg.GeminiAPIKey
 	inecGrabberService := inecgrabberservice.NewINECGrabberService(q, pool, rdb, r2Svc, geminiKey, notifier)
-	inecGrabberHandler := inecgrabberhandler.NewINECGrabberHandler(inecGrabberService, utilsInstance)
+	processor.SetINECGrabberService(inecGrabberService)
+	inecGrabberHandler := inecgrabberhandler.NewINECGrabberHandler(inecGrabberService, distributor, utilsInstance)
 
 	// Core middleware
 	mainRouter.Use(corsMiddleware)                     // Handles Cross-Origin Resource Sharing

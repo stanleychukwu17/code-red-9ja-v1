@@ -56,7 +56,7 @@ function InecUploadedPage() {
           ...filters,
           partyId: party?.id as number,
           cursor: pageParam,
-          limit: 30,
+          limit: 20,
         },
       }),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
@@ -102,7 +102,7 @@ function InecUploadedPage() {
       <div className="flex flex-col lg:flex-row items-start gap-6">
         <div className="w-full lg:max-w-[80%] flex-1 min-w-0">
           {!selectedElection?.id ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">
+            <div className="py-12 text-center text-sm text-red-600">
               Please select an election from the filter bar above to view INEC uploaded results.
             </div>
           ) : isLoading ? (

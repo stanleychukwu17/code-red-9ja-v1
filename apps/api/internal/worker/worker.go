@@ -39,10 +39,12 @@ type TaskProcessor interface {
 	ProcessTaskSendNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSendPartyNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRunSimulationDemo(ctx context.Context, task *asynq.Task) error
+	ProcessTaskSyncINECGrabber(ctx context.Context, task *asynq.Task) error
 	SetCampaignGroupsService(campaignGroupsService CampaignGroupsService)
 	SetEarningsService(earningsService EarningsService)
 	SetNotificationsService(notificationsService NotificationsService)
 	SetSimulationService(simulationService SimulationService)
+	SetINECGrabberService(inecGrabberService INECGrabberSyncService)
 	ProcessDailyMarketingCampaignDeductions()
 	ProcessINECResultGrabberSync()
 }
@@ -60,6 +62,7 @@ type RedisTaskProcessor struct {
 	earningsService       EarningsService
 	notificationsService  NotificationsService
 	simulationService     SimulationService
+	inecGrabberService    INECGrabberSyncService
 }
 
 func (redisTaskProcessor *RedisTaskProcessor) SetCampaignGroupsService(campaignGroupsService CampaignGroupsService) {
@@ -76,6 +79,10 @@ func (redisTaskProcessor *RedisTaskProcessor) SetNotificationsService(notificati
 
 func (redisTaskProcessor *RedisTaskProcessor) SetSimulationService(simulationService SimulationService) {
 	redisTaskProcessor.simulationService = simulationService
+}
+
+func (redisTaskProcessor *RedisTaskProcessor) SetINECGrabberService(inecGrabberService INECGrabberSyncService) {
+	redisTaskProcessor.inecGrabberService = inecGrabberService
 }
 
 func NewRedisTaskProcessor(redisOpt asynq.RedisClientOpt, q *queries.Queries, pool *pgxpool.Pool, rdb *redis.Client, distributor TaskDistributor, cfg *config.Config, r2Svc *r2service.R2Service) TaskProcessor {
@@ -118,6 +125,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskSendNotification, redisTaskProcessor.ProcessTaskSendNotification)
 	mux.HandleFunc(TaskSendPartyNotification, redisTaskProcessor.ProcessTaskSendPartyNotification)
 	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
+	mux.HandleFunc(TaskSyncINECGrabber, redisTaskProcessor.ProcessTaskSyncINECGrabber)
 
 	// Daily Marketing Campaign Deductions & Auto-Completion Worker (runs every day at 00:05 AM)
 	// Recommended schedule: "5 0 * * *" (5 minutes past midnight) to process previous day's campaign allocations cleanly.
@@ -143,8 +151,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 // ProcessINECResultGrabberSync runs periodically (every 15 mins) to poll INEC IReV
 // for newly uploaded polling unit result sheets (EC8A) across all active election grabbers.
 func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
-	defer cancel()
+	ctx := context.Background()
 
 	// 1. Acquire distributed lock in Redis to ensure only ONE instance/container executes this sync
 	// In multi-container ECS deployments, all containers trigger the cron at the same time;

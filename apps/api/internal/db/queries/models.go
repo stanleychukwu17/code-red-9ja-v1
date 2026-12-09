@@ -259,21 +259,22 @@ type ControlCenterAccess struct {
 }
 
 type Election struct {
-	ID                    int32              `json:"id"`
-	FakeID                pgtype.Int8        `json:"fake_id"`
-	ElectionGroupID       int32              `json:"election_group_id"`
-	StateID               pgtype.Int2        `json:"state_id"`
-	SenatorialDistrictID  pgtype.Int4        `json:"senatorial_district_id"`
-	FederalConstituencyID pgtype.Int4        `json:"federal_constituency_id"`
-	StateConstituencyID   pgtype.Int4        `json:"state_constituency_id"`
-	LgaID                 pgtype.Int4        `json:"lga_id"`
-	WardID                pgtype.Int4        `json:"ward_id"`
-	OfficeID              int16              `json:"office_id"`
-	Name                  string             `json:"name"`
-	ElectionDate          pgtype.Date        `json:"election_date"`
-	Scope                 string             `json:"scope"`
-	CreatedAt             pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	ID                        int32              `json:"id"`
+	FakeID                    pgtype.Int8        `json:"fake_id"`
+	InecElectionIDForThatYear pgtype.Text        `json:"inec_election_id_for_that_year"`
+	ElectionGroupID           int32              `json:"election_group_id"`
+	StateID                   pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID      pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID     pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID       pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                     pgtype.Int4        `json:"lga_id"`
+	WardID                    pgtype.Int4        `json:"ward_id"`
+	OfficeID                  int16              `json:"office_id"`
+	Name                      string             `json:"name"`
+	ElectionDate              pgtype.Date        `json:"election_date"`
+	Scope                     string             `json:"scope"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 }
 
 type ElectionCandidate struct {
@@ -485,16 +486,17 @@ type InecPollingUnitResultScore struct {
 }
 
 type InecResultGrabber struct {
-	ID               int64              `json:"id"`
-	ElectionGroupID  int32              `json:"election_group_id"`
-	ElectionID       int32              `json:"election_id"`
-	Name             pgtype.Text        `json:"name"`
-	Scope            string             `json:"scope"`
-	ElectionDate     pgtype.Date        `json:"election_date"`
-	SyncStatus       string             `json:"sync_status"`
-	SyncErrorMessage pgtype.Text        `json:"sync_error_message"`
-	CreatedAt        pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ID                        int64              `json:"id"`
+	ElectionGroupID           int32              `json:"election_group_id"`
+	ElectionID                int32              `json:"election_id"`
+	Name                      pgtype.Text        `json:"name"`
+	InecElectionIDForThatYear pgtype.Text        `json:"inec_election_id_for_that_year"`
+	Scope                     string             `json:"scope"`
+	ElectionDate              pgtype.Date        `json:"election_date"`
+	SyncStatus                string             `json:"sync_status"`
+	SyncErrorMessage          pgtype.Text        `json:"sync_error_message"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 }
 
 type InecResultGrabberLog struct {

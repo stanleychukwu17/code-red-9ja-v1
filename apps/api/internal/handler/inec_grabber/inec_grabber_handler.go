@@ -10,19 +10,22 @@ import (
 
 	inecservice "free9ja/api/internal/service/inec_grabber"
 	"free9ja/api/internal/utils"
+	"free9ja/api/internal/worker"
 
 	"github.com/go-chi/chi/v5"
 )
 
 type INECGrabberHandler struct {
-	svc   *inecservice.INECGrabberService
-	utils *utils.Utils
+	svc         *inecservice.INECGrabberService
+	distributor worker.TaskDistributor
+	utils       *utils.Utils
 }
 
-func NewINECGrabberHandler(svc *inecservice.INECGrabberService, u *utils.Utils) *INECGrabberHandler {
+func NewINECGrabberHandler(svc *inecservice.INECGrabberService, distributor worker.TaskDistributor, u *utils.Utils) *INECGrabberHandler {
 	return &INECGrabberHandler{
-		svc:   svc,
-		utils: u,
+		svc:         svc,
+		distributor: distributor,
+		utils:       u,
 	}
 }
 
@@ -47,6 +50,7 @@ func (h *INECGrabberHandler) SyncGrabber(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Read extra sync settings if the caller sent any.
 	var opts inecservice.SyncOptions
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&opts)
@@ -54,41 +58,31 @@ func (h *INECGrabberHandler) SyncGrabber(w http.ResponseWriter, r *http.Request)
 
 	slog.Info("INEC SyncGrabber API hit", "grabber_id", grabberID, "upload_to_r2", opts.UploadToR2, "ai_extract", opts.AIExtract, "force", opts.Force)
 
-	// Scrapes can take several minutes; decouple from request deadline with a 15-minute window
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	defer cancel()
-
-	// Trigger the grabber sync: scrapes upstream IReV results, stores sheets, and records an execution log
-	logRecord, syncErr := h.svc.SyncGrabber(ctx, grabberID, opts)
-	if syncErr != nil {
-		slog.Error("INEC SyncGrabber API execution failed", "grabber_id", grabberID, "err", syncErr)
-
-		// Return 400 if validation/pre-checks failed before a run log was created, otherwise 500
-		if logRecord == nil {
-			h.utils.RespondError(w, http.StatusBadRequest, syncErr.Error())
-			return
-		}
-
-		// Sync failed during execution; a log record was persisted in the DB
-		h.utils.RespondError(w, http.StatusInternalServerError, syncErr.Error())
+	// Validate grabber status before enqueueing so paused/completed errors return 400 immediately
+	if err := h.svc.ValidateSync(r.Context(), grabberID, opts); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	// Sync completed; log outcome and return the execution log record
-	slog.Info("INEC SyncGrabber API execution completed successfully",
-		"grabber_id", grabberID,
-		"log_id", logRecord.ID,
-		"results_collected", logRecord.ResultsCollectedCount,
-		"status", logRecord.Status,
-	)
+	// Dispatch the scrape to the Asynq background worker with no 15-minute HTTP deadline
+	if err := h.distributor.DistributeTaskSyncINECGrabber(r.Context(), &worker.SyncINECGrabberPayload{
+		GrabberID: grabberID,
+		Options:   opts,
+	}); err != nil {
+		slog.Error("INEC SyncGrabber failed to enqueue background job", "grabber_id", grabberID, "err", err)
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to queue INEC grabber sync")
+		return
+	}
 
-	h.utils.RespondSuccess(w, http.StatusOK, "INEC result grabber sync completed", map[string]interface{}{
-		"log": logRecord,
+	h.utils.RespondSuccess(w, http.StatusAccepted, "INEC result grabber sync queued in background", map[string]interface{}{
+		"grabber_id": grabberID,
+		"queued":     true,
 	})
 }
 
 // PreviewElections fetches matching upstream INEC elections for a grabber, optionally filtered by year.
 func (h *INECGrabberHandler) PreviewElections(w http.ResponseWriter, r *http.Request) {
+	// Parse and validate the grabber ID path parameter
 	idStr := chi.URLParam(r, "id")
 	grabberID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
@@ -96,6 +90,7 @@ func (h *INECGrabberHandler) PreviewElections(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parse optional year query filter
 	var year *int
 	if yStr := r.URL.Query().Get("year"); yStr != "" {
 		if y, err := strconv.Atoi(yStr); err == nil && y > 0 {
@@ -103,6 +98,7 @@ func (h *INECGrabberHandler) PreviewElections(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// Fetch matching upstream INEC elections for this grabber
 	elections, err := h.svc.PreviewINECElections(r.Context(), grabberID, year)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusBadRequest, err.Error())

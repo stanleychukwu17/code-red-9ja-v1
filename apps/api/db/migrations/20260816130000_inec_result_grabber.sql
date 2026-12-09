@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS inec_result_grabber (
   election_id INT UNIQUE NOT NULL REFERENCES elections(id) ON DELETE CASCADE,
 
   name VARCHAR(255), -- name
+  inec_election_id_for_that_year VARCHAR(100), -- Upstream INEC IReV election ID for that year
   scope VARCHAR(50) NOT NULL, -- nationwide, state, senatorial-district, federal-constituency, lga, state-constituency, ward
   election_date DATE NOT NULL,
 
@@ -28,8 +29,8 @@ CREATE TABLE IF NOT EXISTS inec_result_grabber (
 CREATE OR REPLACE FUNCTION create_inec_result_grabber_record()
 RETURNS TRIGGER AS $$
 BEGIN
-  INSERT INTO inec_result_grabber (election_group_id, election_id, name, scope, election_date)
-  VALUES (NEW.election_group_id, NEW.id, NEW.name, NEW.scope, NEW.election_date)
+  INSERT INTO inec_result_grabber (election_group_id, election_id, name, inec_election_id_for_that_year, scope, election_date)
+  VALUES (NEW.election_group_id, NEW.id, NEW.name, NEW.inec_election_id_for_that_year, NEW.scope, NEW.election_date)
   ON CONFLICT (election_id) DO NOTHING;
   RETURN NEW;
 END;

@@ -41,6 +41,7 @@ EXECUTE FUNCTION set_election_group_fake_id();
 CREATE TABLE elections (
   id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   fake_id BIGINT UNIQUE,                                   -- Public-facing obfuscated identifier for clean URLs
+  inec_election_id_for_that_year VARCHAR(100),             -- Upstream INEC IReV election ID for that year (e.g. Mongo ObjectId)
   election_group_id INT REFERENCES election_groups(id) ON DELETE RESTRICT NOT NULL, -- Umbrella election cycle
   
   -- Geographic boundary targeting (populated according to scope; NULL if outside scope)

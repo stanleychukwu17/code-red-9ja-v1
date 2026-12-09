@@ -52,6 +52,21 @@ type InecResultSheetCardProps = {
   onPreview: (sheet: InecResultSheetPreview) => void;
 };
 
+// Uses Cloudflare Image Transformations for grid thumbnails on free9ja.com CDN URLs.
+function getCloudflareThumbnailUrl(url: string, width = 400): string {
+  try {
+    const parsed = new URL(url);
+    const isFree9jaCdn = parsed.hostname === "free9ja.com" || parsed.hostname.endsWith(".free9ja.com");
+    const isPdf = parsed.pathname.toLowerCase().endsWith(".pdf");
+    if (!isFree9jaCdn || isPdf || parsed.pathname.startsWith("/cdn-cgi/image/")) {
+      return url;
+    }
+    return `${parsed.origin}/cdn-cgi/image/format=auto,width=${width},quality=75${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+}
+
 // Shows one INEC uploaded EC8A sheet card with location info and top 2 parties
 export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResultSheetCardProps) {
   const mappedScores: BreakdownScore[] = (item.scores ?? []).slice(0, 2).map((sc: any) => ({
@@ -61,6 +76,7 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
   }));
 
   const imageUrl = item.result_sheet_image_url || "/nigerian_result_sheet_mockup.png";
+  const thumbnailUrl = getCloudflareThumbnailUrl(imageUrl);
   const isFlagged = item.status === "disputed" || item.status === "nullified";
 
   const metadataRows = [
@@ -91,10 +107,15 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
           </span>
         )}
         <img
-          src={imageUrl}
+          src={thumbnailUrl}
           alt={`Result sheet for PU ${item.polling_unit_code}`}
           loading="lazy"
           decoding="async"
+          onError={(e) => {
+            if (e.currentTarget.src !== imageUrl) {
+              e.currentTarget.src = imageUrl;
+            }
+          }}
           className="w-full h-full object-cover"
         />
       </button>
