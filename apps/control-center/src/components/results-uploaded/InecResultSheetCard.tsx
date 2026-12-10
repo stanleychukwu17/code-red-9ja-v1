@@ -1,3 +1,5 @@
+import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
+
 type BreakdownScore = {
   party: string;
   barColor: string;
@@ -40,16 +42,10 @@ function CandidateBreakdownList({ results }: { results: BreakdownScore[] }) {
   );
 }
 
-export type InecResultSheetPreview = {
-  imageUrl: string;
-  puName: string;
-  puCode: string;
-};
-
 type InecResultSheetCardProps = {
   item: any;
   partyColorMap: Map<string, string>;
-  onPreview: (sheet: InecResultSheetPreview) => void;
+  onPreview: (sheet: ResultSheetPreviewData) => void;
 };
 
 // Uses Cloudflare Image Transformations for grid thumbnails on free9ja.com CDN URLs.
@@ -94,9 +90,12 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
         type="button"
         onClick={() =>
           onPreview({
-            imageUrl,
-            puName: item.polling_unit_name,
-            puCode: item.polling_unit_code,
+            inec_data: item,
+            scores: (item.scores ?? []).map((sc: any) => ({
+              partyShortName: sc.party_short_name,
+              barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
+              inecVotes: sc.vote_count ?? 0,
+            })),
           })
         }
         className="relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"

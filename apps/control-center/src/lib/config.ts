@@ -77,6 +77,7 @@ export const API_URL = {
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
   resultsUploadedInecNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec-not-uploaded`, query),
   resultsUploadedAgentsNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/agents-not-uploaded`, query),
+  resultsUploadedPUDetails: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/pu-details`, query),
   // Combined geo + final result endpoints (election_id required)
 
   // the below is from electoral-race in the partyAdmin app

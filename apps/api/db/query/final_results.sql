@@ -224,3 +224,29 @@ WHERE pua.election_group_id = sqlc.arg('election_group_id')
       AND fr.party_id = sqlc.arg('party_id')
       AND fr.polling_unit_id = pua.polling_unit_id
   );
+
+-- name: ListControlCenterPUAgentsWithSubmissions :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone,
+  r.id AS polling_unit_result_id,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status,
+  COALESCE(r.pu_outcome, '')::text AS pu_outcome,
+  r.created_at AS submitted_at
+FROM polling_unit_assignments pua
+JOIN users u ON pua.user_id = u.id
+LEFT JOIN polling_unit_results r
+  ON r.election_id = sqlc.arg('election_id')
+  AND r.party_id = pua.party_id
+  AND r.polling_unit_id = pua.polling_unit_id
+  AND r.submitted_by = pua.user_id
+WHERE pua.election_group_id = sqlc.arg('election_group_id')
+  AND pua.party_id = sqlc.arg('party_id')
+  AND pua.polling_unit_id = sqlc.arg('polling_unit_id')
+ORDER BY r.id IS NULL ASC, pua.id ASC;

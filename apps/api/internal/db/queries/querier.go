@@ -391,6 +391,7 @@ type Querier interface {
 	ListCollationResultsByScope(ctx context.Context, arg ListCollationResultsByScopeParams) ([]CollationResult, error)
 	ListContestedOffices(ctx context.Context) ([]Office, error)
 	ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error)
+	ListControlCenterPUAgentsWithSubmissions(ctx context.Context, arg ListControlCenterPUAgentsWithSubmissionsParams) ([]ListControlCenterPUAgentsWithSubmissionsRow, error)
 	ListCountries(ctx context.Context) ([]ListCountriesRow, error)
 	ListCustomPartyPositions(ctx context.Context, partyID pgtype.Int2) ([]PartyPosition, error)
 	ListDefaultPartyPositions(ctx context.Context) ([]PartyPosition, error)

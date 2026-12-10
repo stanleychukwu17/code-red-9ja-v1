@@ -120,7 +120,7 @@ type UploadDonutCardProps = {
 // Shows one donut chart card with its title and list of numbers.
 function UploadDonutCard({ title, stats, highlighted = false }: UploadDonutCardProps) {
   return (
-    <div className="lg:col-span-5 space-y-2.5 mt-5">
+    <div className="col-span-5 space-y-2.5 mt-5">
       <h2 className="text-lg font-bold text-foreground px-1 py-2">{title}</h2>
       <div
         className={`rounded-2xl p-5 flex items-center gap-6 ${highlighted ? "bg-sidebar-softer/50" : ""}`}
@@ -252,7 +252,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
       />
 
       {/* Mismatch Callout */}
-      <div className="lg:col-span-3 flex flex-col justify-center cursor-pointer group px-1">
+      <div className="col-span-3 flex flex-col justify-center cursor-pointer group px-1">
         <div className="flex items-baseline gap-2">
           <span className="text-4xl sm:text-5xl font-bold tracking-tight text-[#FF3B30] tabular-nums">
             3500

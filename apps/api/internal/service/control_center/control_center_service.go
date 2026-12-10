@@ -759,10 +759,10 @@ func (s *Service) ListInecNotUploadedPollingUnits(ctx context.Context, params Li
 }
 
 type AgentsNotUploadedPage struct {
-	Total      *int64                                       `json:"total,omitempty"`
+	Total      *int64                                         `json:"total,omitempty"`
 	Results    []queries.ListPollingUnitsAgentsNotUploadedRow `json:"results"`
-	NextCursor *int64                                       `json:"next_cursor,omitempty"`
-	HasMore    bool                                         `json:"has_more"`
+	NextCursor *int64                                         `json:"next_cursor,omitempty"`
+	HasMore    bool                                           `json:"has_more"`
 }
 
 type ListAgentsNotUploadedParams struct {
@@ -863,5 +863,56 @@ func (s *Service) ListAgentsNotUploaded(ctx context.Context, params ListAgentsNo
 		Results:    rows,
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
+	}, nil
+}
+
+type PUDetailsINECResult struct {
+	ID                  int64                                `json:"id"`
+	ResultSheetImageURL string                               `json:"result_sheet_image_url"`
+	Status              string                               `json:"status"`
+	Scores              []queries.InecPollingUnitResultScore `json:"scores"`
+}
+
+type PUDetailsResponse struct {
+	Agents     []queries.ListControlCenterPUAgentsWithSubmissionsRow `json:"agents"`
+	InecResult *PUDetailsINECResult                                  `json:"inec_result,omitempty"`
+}
+
+// GetPollingUnitDetails returns assigned agents (and their submissions) plus any INEC result for one polling unit.
+func (s *Service) GetPollingUnitDetails(ctx context.Context, electionID int32, electionGroupID int32, partyID int16, pollingUnitID int32) (*PUDetailsResponse, error) {
+	agents, err := s.queries.ListControlCenterPUAgentsWithSubmissions(ctx, queries.ListControlCenterPUAgentsWithSubmissionsParams{
+		ElectionID:      electionID,
+		ElectionGroupID: electionGroupID,
+		PartyID:         partyID,
+		PollingUnitID:   pollingUnitID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if agents == nil {
+		agents = []queries.ListControlCenterPUAgentsWithSubmissionsRow{}
+	}
+
+	var inecResult *PUDetailsINECResult
+	inecRow, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
+		ElectionID:    electionID,
+		PollingUnitID: pollingUnitID,
+	})
+	if err == nil {
+		scores, scoreErr := s.queries.GetINECPollingUnitResultScoresByResultID(ctx, inecRow.ID)
+		if scoreErr != nil || scores == nil {
+			scores = []queries.InecPollingUnitResultScore{}
+		}
+		inecResult = &PUDetailsINECResult{
+			ID:                  inecRow.ID,
+			ResultSheetImageURL: inecRow.ResultSheetImageUrl.String,
+			Status:              inecRow.Status,
+			Scores:              scores,
+		}
+	}
+
+	return &PUDetailsResponse{
+		Agents:     agents,
+		InecResult: inecResult,
 	}, nil
 }

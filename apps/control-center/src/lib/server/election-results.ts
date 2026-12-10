@@ -77,3 +77,28 @@ export const getAgentsNotUploadedPollingUnits = createServerFn({ method: "GET" }
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedAgentsNotUploaded, data, "Failed to fetch agents who have not uploaded results"));
 
+type PollingUnitResultDetailsInput = {
+  partyId: number;
+  electionId: number;
+  electionGroupId: number;
+  pollingUnitId: number;
+};
+export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
+  .inputValidator((data: PollingUnitResultDetailsInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({
+        election_id: String(data.electionId),
+        election_group_id: String(data.electionGroupId),
+        polling_unit_id: String(data.pollingUnitId),
+      });
+      const response = await apiFetch(API_URL.resultsUploadedPUDetails(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch polling unit details: " + (error as Error).message,
+      };
+    }
+  });
+

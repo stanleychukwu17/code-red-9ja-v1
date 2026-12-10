@@ -11,10 +11,9 @@ import { useUserParty } from "#/hooks/useUserParty";
 import { ResultsUploadSummaryHeader } from "#/components/results-uploaded/ResultsUploadSummaryHeader";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded")({
-  head: () =>
-    getPageHeader({
-      title: "Results Uploaded | Free9ja Control Center",
-    }),
+  head: () => getPageHeader({
+    title: "Results Uploaded | Free9ja Control Center",
+  }),
   component: ResultsUploadedLayout,
 });
 
@@ -27,6 +26,7 @@ const RESULT_SUB_LINKS = [
   { label: "Inec uploaded", slug: "inec-uploaded" },
   { label: "inec not uploaded", slug: "inec-not-uploaded" },
   { label: "Inec uploads Flagged", slug: "inec-flagged" },
+  { label: "Result analysis", slug: "result-analysis" },
 ];
 
 function ResultsUploadedLayout() {

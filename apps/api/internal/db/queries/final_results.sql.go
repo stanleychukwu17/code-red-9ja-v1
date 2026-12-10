@@ -304,6 +304,93 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 	return items, nil
 }
 
+const listControlCenterPUAgentsWithSubmissions = `-- name: ListControlCenterPUAgentsWithSubmissions :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone,
+  r.id AS polling_unit_result_id,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status,
+  COALESCE(r.pu_outcome, '')::text AS pu_outcome,
+  r.created_at AS submitted_at
+FROM polling_unit_assignments pua
+JOIN users u ON pua.user_id = u.id
+LEFT JOIN polling_unit_results r
+  ON r.election_id = $1
+  AND r.party_id = pua.party_id
+  AND r.polling_unit_id = pua.polling_unit_id
+  AND r.submitted_by = pua.user_id
+WHERE pua.election_group_id = $2
+  AND pua.party_id = $3
+  AND pua.polling_unit_id = $4
+ORDER BY r.id IS NULL ASC, pua.id ASC
+`
+
+type ListControlCenterPUAgentsWithSubmissionsParams struct {
+	ElectionID      int32 `json:"election_id"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
+	PollingUnitID   int32 `json:"polling_unit_id"`
+}
+
+type ListControlCenterPUAgentsWithSubmissionsRow struct {
+	AssignmentID        int64              `json:"assignment_id"`
+	UserID              int64              `json:"user_id"`
+	FirstName           pgtype.Text        `json:"first_name"`
+	LastName            pgtype.Text        `json:"last_name"`
+	Avatar              string             `json:"avatar"`
+	Phone               string             `json:"phone"`
+	PollingUnitResultID pgtype.Int8        `json:"polling_unit_result_id"`
+	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl string             `json:"result_sheet_video_url"`
+	Status              string             `json:"status"`
+	PuOutcome           string             `json:"pu_outcome"`
+	SubmittedAt         pgtype.Timestamptz `json:"submitted_at"`
+}
+
+func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, arg ListControlCenterPUAgentsWithSubmissionsParams) ([]ListControlCenterPUAgentsWithSubmissionsRow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterPUAgentsWithSubmissions,
+		arg.ElectionID,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.PollingUnitID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterPUAgentsWithSubmissionsRow
+	for rows.Next() {
+		var i ListControlCenterPUAgentsWithSubmissionsRow
+		if err := rows.Scan(
+			&i.AssignmentID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Avatar,
+			&i.Phone,
+			&i.PollingUnitResultID,
+			&i.ResultSheetImageUrl,
+			&i.ResultSheetVideoUrl,
+			&i.Status,
+			&i.PuOutcome,
+			&i.SubmittedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPollingUnitFinalResults = `-- name: ListPollingUnitFinalResults :many
 SELECT 
   fr.id,

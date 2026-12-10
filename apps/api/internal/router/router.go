@@ -657,6 +657,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec", controlCenterHandler.GetInecUploadedResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec-not-uploaded", controlCenterHandler.GetInecNotUploadedPollingUnits)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/agents-not-uploaded", controlCenterHandler.GetAgentsNotUploaded)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/pu-details", controlCenterHandler.GetPollingUnitResultDetails)
 		})
 
 		// polling unit results routes

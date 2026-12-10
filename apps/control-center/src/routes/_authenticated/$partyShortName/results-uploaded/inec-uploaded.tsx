@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { Loader2 } from "lucide-react";
 import { useIntersectionObserver } from "usehooks-ts";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
-import { InecResultSheetCard, type InecResultSheetPreview } from "#/components/results-uploaded/InecResultSheetCard";
+import { InecResultSheetCard } from "#/components/results-uploaded/InecResultSheetCard";
+import { ResultSheetPreviewDialog, type ResultSheetPreviewData } from "#/components/results-uploaded/ResultSheetPreviewDialog";
 import { UploadSummaryCard } from "#/components/results-uploaded/UploadSummaryCard";
 import { useActiveParties } from "#/hooks/useActiveParties";
 import { useElection } from "#/hooks/useElection";
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
 
 // Page that shows INEC uploaded result sheets
 function InecUploadedPage() {
-  const [previewSheet, setPreviewSheet] = useState<InecResultSheetPreview | null>(null);
+  const [previewSheet, setPreviewSheet] = useState<ResultSheetPreviewData | null>(null);
   const { party } = useUserParty();
   const { activeParties } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
@@ -160,24 +160,12 @@ function InecUploadedPage() {
       </div>
 
       {/* Large EC8A Sheet Preview Modal */}
-      <Dialog open={Boolean(previewSheet)} onOpenChange={(open) => !open && setPreviewSheet(null)}>
-        <DialogContent className="max-w-4xl w-[95vw] p-4 rounded-2xl bg-card border border-border">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-semibold">
-              {previewSheet?.puName} ({previewSheet?.puCode})
-            </DialogTitle>
-          </DialogHeader>
-          {previewSheet && (
-            <div className="w-full flex justify-center bg-muted/40 rounded-xl overflow-hidden">
-              <img
-                src={previewSheet.imageUrl}
-                alt={`Result sheet for PU ${previewSheet.puCode}`}
-                className="max-h-[80vh] w-full object-contain"
-              />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {previewSheet && (
+        <ResultSheetPreviewDialog
+          data={previewSheet}
+          onOpenChange={(open) => !open && setPreviewSheet(null)}
+        />
+      )}
     </div>
   );
 }

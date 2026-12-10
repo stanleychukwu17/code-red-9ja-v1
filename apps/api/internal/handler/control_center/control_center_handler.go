@@ -330,3 +330,25 @@ func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Agents without uploaded results fetched", page)
 }
+
+// GetPollingUnitResultDetails returns assigned party agents (and their uploads) plus INEC result for one polling unit.
+func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	pollingUnitID := parsePositiveInt32(q.Get("polling_unit_id"))
+	if electionID == nil || electionGroupID == nil || pollingUnitID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id, election_group_id, and polling_unit_id are required")
+		return
+	}
+
+	details, err := h.service.GetPollingUnitDetails(r.Context(), *electionID, *electionGroupID, access.PartyID, *pollingUnitID)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling unit details")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Polling unit details fetched", details)
+}

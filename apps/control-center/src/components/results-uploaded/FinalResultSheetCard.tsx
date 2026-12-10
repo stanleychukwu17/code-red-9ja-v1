@@ -1,4 +1,5 @@
 import { CheckCircle2, XCircle } from "lucide-react";
+import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
 type BreakdownScore = {
   party: string;
@@ -42,16 +43,10 @@ function CandidateBreakdownList({ results }: { results: BreakdownScore[] }) {
   );
 }
 
-export type FinalResultSheetPreview = {
-  imageUrl: string;
-  puName: string;
-  puCode: string;
-};
-
 type FinalResultSheetCardProps = {
   item: any;
   partyColorMap: Map<string, string>;
-  onPreview: (sheet: FinalResultSheetPreview) => void;
+  onPreview: (sheet: ResultSheetPreviewData) => void;
 };
 
 // Uses Cloudflare Image Transformations for grid thumbnails on free9ja.com CDN URLs.
@@ -76,8 +71,8 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
     : Array.isArray(item.candidate_results)
       ? item.candidate_results
       : [];
-  const mappedScores: BreakdownScore[] = [...rawScores]
-    .sort((a: any, b: any) => (b.vote_count ?? 0) - (a.vote_count ?? 0))
+  const sortedScores = [...rawScores].sort((a: any, b: any) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
+  const mappedScores: BreakdownScore[] = sortedScores
     .slice(0, 2)
     .map((sc: any) => ({
       party: sc.party_short_name,
@@ -88,14 +83,14 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
   const imageUrl = item.result_sheet_image_url || "/nigerian_result_sheet_mockup.png";
   const thumbnailUrl = getCloudflareThumbnailUrl(imageUrl);
   const matchesInecVal = item.matches_inec ?? item.matches_inec_result;
+  const matchedInec = matchesInecVal === true;
+  const mismatchedInec = matchesInecVal === false;
   const isFlagged =
     item.status === "disputed" ||
     item.status === "nullified" ||
     item.pu_outcome === "disrupted" ||
     Boolean(item.is_disrupted) ||
     matchesInecVal === false;
-  const matchedInec = matchesInecVal === true;
-  const mismatchedInec = matchesInecVal === false;
 
   const metadataRows = [
     { label: "State", value: item.state_name },
@@ -110,12 +105,20 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
       {/* Uploaded EC8A Sheet Image */}
       <button
         type="button"
-        onClick={() =>
+        onClick={() => {
           onPreview({
-            imageUrl,
-            puName: item.polling_unit_name,
-            puCode: item.polling_unit_code,
+            pu_data: item,
+            electionGroupId: item.election_group_id,
+            electionId: item.election_id,
+            partyId: item.party_id,
+            pollingUnitId: item.polling_unit_id,
+            scores: sortedScores.map((sc: any) => ({
+              partyShortName: sc.party_short_name,
+              barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
+              agentVotes: sc.vote_count ?? 0,
+            })),
           })
+        }
         }
         className="relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"
       >
