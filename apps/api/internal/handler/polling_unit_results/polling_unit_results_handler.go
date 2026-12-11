@@ -137,15 +137,17 @@ type PollingUnitFinalResultsListResponse struct {
 }
 
 type SubmitResultRequest struct {
-	AssignmentID        *int64 `json:"assignment_id,omitempty"`
-	ElectionID          int32  `json:"election_id" validate:"required,gt=0"`
-	ElectionGroupID     int32  `json:"election_group_id" validate:"required,gt=0"`
-	PollingUnitID       int32  `json:"polling_unit_id"`
-	ResultSheetImageURL string `json:"result_sheet_image_url"`
-	ResultSheetVideoURL string `json:"result_sheet_video_url"`
-	PUOutcome           string `json:"pu_outcome,omitempty"`
-	DisruptionCode      string `json:"disruption_code,omitempty"`
-	DisruptionReason    string `json:"disruption_reason,omitempty"`
+	AssignmentID           *int64 `json:"assignment_id,omitempty"`
+	ElectionID             int32  `json:"election_id" validate:"required,gt=0"`
+	ElectionGroupID        int32  `json:"election_group_id" validate:"required,gt=0"`
+	PollingUnitID          int32  `json:"polling_unit_id"`
+	ResultSheetImageURL    string `json:"result_sheet_image_url"`
+	ResultSheetVideoURL    string `json:"result_sheet_video_url"`
+	ResultSheetImageFileID *int64 `json:"result_sheet_image_file_id,omitempty"`
+	ResultSheetVideoFileID *int64 `json:"result_sheet_video_file_id,omitempty"`
+	PUOutcome              string `json:"pu_outcome,omitempty"`
+	DisruptionCode         string `json:"disruption_code,omitempty"`
+	DisruptionReason       string `json:"disruption_reason,omitempty"`
 }
 
 // ── Handlers ───────────────────────────────────────────────────────────────
@@ -266,8 +268,10 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			SenatorialDistrictID:  pu.SenatorialDistrictID,
 			FederalConstituencyID: pu.FederalConstituencyID,
 			StateConstituencyID:   pu.StateConstituencyID,
-			ResultSheetImageURL:   req.ResultSheetImageURL,
-			ResultSheetVideoURL:   req.ResultSheetVideoURL,
+			ResultSheetImageURL:    req.ResultSheetImageURL,
+			ResultSheetVideoURL:    req.ResultSheetVideoURL,
+			ResultSheetImageFileID: req.ResultSheetImageFileID,
+			ResultSheetVideoFileID: req.ResultSheetVideoFileID,
 			PUOutcome:             req.PUOutcome,
 			DisruptionCode:        req.DisruptionCode,
 			DisruptionReason:      req.DisruptionReason,

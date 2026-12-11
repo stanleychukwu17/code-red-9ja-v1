@@ -1,20 +1,103 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
-import { MoveRight, Phone } from "lucide-react";
+import { Loader2, MoveRight, Phone } from "lucide-react";
+import { useElectionGroup } from "#/hooks/useElectionGroup";
+import { useUserParty } from "#/hooks/useUserParty";
+import { getControlCenterPUAgents } from "#/lib/server/agents";
 
 type AgentNotUploadedCardProps = {
   item: any;
 };
 
-const MOCK_PU_AGENTS = [
-  { id: 1, name: "Chinedu Okafor", phones: ["+234 803 412 8890", "+234 812 555 0194"] },
-  { id: 2, name: "Amina Bello", phones: ["+234 809 774 3312"] },
-];
+function ContactListSection({
+  title,
+  people,
+  emptyText,
+}: {
+  title: string;
+  people: any[];
+  emptyText: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
+      {people.length === 0 ? (
+        <p className="py-3 text-xs text-muted-foreground">{emptyText}</p>
+      ) : (
+        <div className="space-y-2.5">
+          {people.map((person) => {
+            const fullName = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || "Party Agent";
+            const initials = fullName
+              .split(" ")
+              .map((n: string) => n[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase();
+            const phones: string[] = person.phone ? [person.phone] : [];
+
+            return (
+              <div
+                key={person.assignment_id ?? person.user_id}
+                className="rounded-xl bg-sidebar-softer/70 p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="size-8 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
+                    {initials}
+                  </span>
+                  <p className="text-sm font-semibold text-foreground">{fullName}</p>
+                </div>
+                {phones.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pl-10">
+                    {phones.map((phone) => (
+                      <a
+                        key={phone}
+                        href={`tel:${phone.replace(/\s+/g, "")}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors tabular-nums"
+                      >
+                        <Phone className="size-3.5 shrink-0 text-primary" />
+                        <span>{phone}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Shows one polling unit where the party agent has not uploaded results yet.
 export function AgentNotUploadedCard({ item }: AgentNotUploadedCardProps) {
   const [isAgentsModalOpen, setIsAgentsModalOpen] = useState(false);
+  const { party } = useUserParty();
+  const { selectedGroup } = useElectionGroup();
+
+  const pollingUnitId = item.polling_unit_id ?? item.id;
+  const electionGroupId = selectedGroup?.id;
+  const partyId = party?.id;
+
+  const fetchPUAgents = useServerFn(getControlCenterPUAgents);
+  const { data: puAgentsRes, isLoading: isLoadingAgents } = useQuery({
+    queryKey: ["pu-agents", electionGroupId, partyId, pollingUnitId],
+    queryFn: () => fetchPUAgents({
+      data: {
+        partyId: partyId as number,
+        electionGroupId: electionGroupId as number,
+        pollingUnitId: pollingUnitId as number,
+      },
+    }),
+    enabled: Boolean(isAgentsModalOpen && partyId && electionGroupId && pollingUnitId),
+    staleTime: Infinity,
+  });
+
+  const agents: any[] = puAgentsRes?.data?.agents ?? [];
+  const wardSupervisors: any[] = puAgentsRes?.data?.ward_supervisors ?? [];
   const metadataRows = [
     { label: "State", value: item.state_name },
     { label: "LGA", value: item.lga_name },
@@ -67,41 +150,25 @@ export function AgentNotUploadedCard({ item }: AgentNotUploadedCardProps) {
               PU Code: {item.polling_unit_code}
             </p>
           </DialogHeader>
-          <div className="space-y-3 pt-1">
-            {MOCK_PU_AGENTS.map((agent) => {
-              const initials = agent.name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
-
-              return (
-                <div
-                  key={agent.id}
-                  className="rounded-xl bg-sidebar-softer/70 p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="size-8 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
-                      {initials}
-                    </span>
-                    <p className="text-sm font-semibold text-foreground">{agent.name}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pl-10">
-                    {agent.phones.map((phone) => (
-                      <a
-                        key={phone}
-                        href={`tel:${phone.replace(/\s+/g, "")}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors tabular-nums"
-                      >
-                        <Phone className="size-3.5 shrink-0 text-primary" />
-                        <span>{phone}</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="space-y-5 pt-1">
+            {isLoadingAgents ? (
+              <div className="py-8 flex justify-center">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <>
+                <ContactListSection
+                  title="Polling Unit Agents"
+                  people={agents}
+                  emptyText="No agents assigned to this polling unit."
+                />
+                <ContactListSection
+                  title="Ward Supervisors"
+                  people={wardSupervisors}
+                  emptyText="No ward supervisor assigned to this ward."
+                />
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

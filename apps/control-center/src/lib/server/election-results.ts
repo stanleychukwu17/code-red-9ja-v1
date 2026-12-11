@@ -82,6 +82,8 @@ type PollingUnitResultDetailsInput = {
   electionId: number;
   electionGroupId: number;
   pollingUnitId: number;
+  includeInec?: boolean;
+  includeFinal?: boolean;
 };
 export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
   .inputValidator((data: PollingUnitResultDetailsInput) => data)
@@ -92,6 +94,8 @@ export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
         election_group_id: String(data.electionGroupId),
         polling_unit_id: String(data.pollingUnitId),
       });
+      if (data.includeInec) params.set("include_inec", "true");
+      if (data.includeFinal) params.set("include_final", "true");
       const response = await apiFetch(API_URL.resultsUploadedPUDetails(data.partyId, params));
       return response.json();
     } catch (error) {

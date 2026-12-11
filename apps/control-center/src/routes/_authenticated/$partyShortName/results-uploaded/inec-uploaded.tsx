@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
 function InecUploadedPage() {
   const [previewSheet, setPreviewSheet] = useState<ResultSheetPreviewData | null>(null);
   const { party } = useUserParty();
-  const { activeParties } = useActiveParties();
+  const { partyColorMap } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId } = useOperationalFilters();
@@ -81,17 +81,6 @@ function InecUploadedPage() {
   // Join all loaded pages into one list of results
   const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
   const totalCount = (data?.pages?.[0] as any)?.data?.total;
-
-  // Save each party's color by its short name
-  const partyColorMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of activeParties) {
-      if (p.short_name && p.color_hex) {
-        map.set(p.short_name.toUpperCase(), p.color_hex);
-      }
-    }
-    return map;
-  }, [activeParties]);
 
   return (
     <div className="space-y-4">

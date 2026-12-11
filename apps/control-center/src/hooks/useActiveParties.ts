@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicParties } from "#/lib/server/parties";
@@ -18,5 +19,22 @@ export const useActiveParties = (options?: { enabled?: boolean }) => {
 
 	const activeParties = publicPartiesData?.data?.parties || [];
 
-	return { activeParties, isLoading, isFetching, refetch };
+	// Map each party's short name (UPPERCASE) to its brand color and logo URL
+	const { partyColorMap, partyLogoMap } = useMemo(() => {
+		const colorMap = new Map<string, string>();
+		const logoMap = new Map<string, string>();
+
+		// Save each party's color and logo by its short name
+		for (const p of activeParties) {
+			const key = p.short_name?.toUpperCase();
+
+			if (!key) continue;
+			if (p.color_hex) colorMap.set(key, p.color_hex);
+			if (p.logo) logoMap.set(key, p.logo);
+		}
+
+		return { partyColorMap: colorMap, partyLogoMap: logoMap };
+	}, [activeParties]);
+
+	return { activeParties, partyColorMap, partyLogoMap, isLoading, isFetching, refetch };
 };

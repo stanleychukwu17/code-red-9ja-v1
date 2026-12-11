@@ -15,26 +15,26 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
 
   try {
     // Upload result sheet or scene image to R2 if attached
-    const imageUrl = item.image ? (
-      await uploadOutboxMediaBlob({
-        blob: item.image.blob,
-        name: item.image.name,
-        folder: "results/images",
-        mediaType: "image",
-      })
-    ).public_url : undefined;
+    const uploadedImage = item.image
+      ? await uploadOutboxMediaBlob({
+          blob: item.image.blob,
+          name: item.image.name,
+          folder: "results/images",
+          mediaType: "image",
+        })
+      : undefined;
 
     // Upload optional verification video to R2 if attached
-    const videoUrl = item.video ? (
-      await uploadOutboxMediaBlob({
-        blob: item.video.blob,
-        name: item.video.name,
-        folder: "results/videos",
-        mediaType: "video",
-      })
-    ).public_url : undefined;
+    const uploadedVideo = item.video
+      ? await uploadOutboxMediaBlob({
+          blob: item.video.blob,
+          name: item.video.name,
+          folder: "results/videos",
+          mediaType: "video",
+        })
+      : undefined;
 
-    // Submit result record to API with uploaded media URLs
+    // Submit result record to API with uploaded media URLs and file IDs
     const payload: Parameters<typeof submitPollingUnitResult>[0]["data"] = {
       assignment_id: item.assignmentId,
       election_id: item.electionId,
@@ -45,12 +45,14 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
       disruption_reason: item.disruptionReason,
     };
 
-    if (imageUrl) {
-      payload.result_sheet_image_url = imageUrl;
+    if (uploadedImage) {
+      payload.result_sheet_image_url = uploadedImage.public_url;
+      payload.result_sheet_image_file_id = uploadedImage.file_id;
     }
 
-    if (videoUrl) {
-      payload.result_sheet_video_url = videoUrl;
+    if (uploadedVideo) {
+      payload.result_sheet_video_url = uploadedVideo.public_url;
+      payload.result_sheet_video_file_id = uploadedVideo.file_id;
     }
 
     // Record submission on the API server

@@ -93,8 +93,10 @@ type SubmitResultInput struct {
 	SenatorialDistrictID  pgtype.Int4
 	FederalConstituencyID pgtype.Int4
 	StateConstituencyID   pgtype.Int4
-	ResultSheetImageURL   string
-	ResultSheetVideoURL   string
+	ResultSheetImageURL    string
+	ResultSheetVideoURL    string
+	ResultSheetImageFileID *int64
+	ResultSheetVideoFileID *int64
 	PUOutcome             string
 	DisruptionCode        string
 	DisruptionReason      string
@@ -162,8 +164,10 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 		StateConstituencyID:   input.StateConstituencyID,
 		LgaID:                 utils.PgInt4FromInt32(input.LgaID),
 		WardID:                utils.PgInt4FromInt32(input.WardID),
-		ResultSheetImageUrl:   utils.PgTextFromString(input.ResultSheetImageURL),
-		ResultSheetVideoUrl:   utils.PgTextFromString(input.ResultSheetVideoURL),
+		ResultSheetImageUrl:    utils.PgTextFromString(input.ResultSheetImageURL),
+		ResultSheetVideoUrl:    utils.PgTextFromString(input.ResultSheetVideoURL),
+		ResultSheetImageFileID: utils.PgInt8FromPositivePtr(input.ResultSheetImageFileID),
+		ResultSheetVideoFileID: utils.PgInt8FromPositivePtr(input.ResultSheetVideoFileID),
 		Status:                utils.PgTextFromString(initialStatus),
 		PuOutcome:             utils.PgTextFromString(puOutcome),
 		DisruptionCode:        utils.PgTextFromString(input.DisruptionCode),

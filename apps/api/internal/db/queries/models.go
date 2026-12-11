@@ -981,6 +981,8 @@ type PollingUnitResult struct {
 	HasPresidingOfficerSignature bool               `json:"has_presiding_officer_signature"`
 	ResultSheetImageUrl          pgtype.Text        `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl          pgtype.Text        `json:"result_sheet_video_url"`
+	ResultSheetImageFileID       pgtype.Int8        `json:"result_sheet_image_file_id"`
+	ResultSheetVideoFileID       pgtype.Int8        `json:"result_sheet_video_file_id"`
 	Status                       string             `json:"status"`
 	PuOutcome                    string             `json:"pu_outcome"`
 	DisruptionCode               pgtype.Text        `json:"disruption_code"`

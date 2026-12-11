@@ -96,9 +96,11 @@ CREATE TABLE polling_unit_results (
   has_presiding_officer_signature BOOLEAN  NOT NULL DEFAULT FALSE,
 
 
-  -- Evidence (exactly two URL slots)
-  result_sheet_image_url   TEXT,   -- Gemini scans this to extract & verify data
-  result_sheet_video_url   TEXT,   -- On-site video proof
+  -- Evidence (exactly two URL slots + backing files.id references)
+  result_sheet_image_url     TEXT,   -- Gemini scans this to extract & verify data
+  result_sheet_video_url     TEXT,   -- On-site video proof
+  result_sheet_image_file_id BIGINT,
+  result_sheet_video_file_id BIGINT,
 
   -- Gemini AI verification lifecycle
   status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'confirmed', 'disputed', 'nullified')),
@@ -133,6 +135,10 @@ CREATE TABLE polling_unit_results (
 CREATE UNIQUE INDEX uq_result_submission ON polling_unit_results (election_id, party_id, polling_unit_id, submitted_by);
 CREATE INDEX idx_pu_results_assignment ON polling_unit_results (assignment_id);
 CREATE INDEX idx_pu_results_verified_parties ON polling_unit_results (election_id, polling_unit_id, party_id) WHERE status = 'ai_verified';
+
+-- Partial indexes so orphan-file checks can quickly see if an image or video file is still in use
+CREATE INDEX idx_pu_results_image_file_id ON polling_unit_results (result_sheet_image_file_id) WHERE result_sheet_image_file_id IS NOT NULL;
+CREATE INDEX idx_pu_results_video_file_id ON polling_unit_results (result_sheet_video_file_id) WHERE result_sheet_video_file_id IS NOT NULL;
 
 
 

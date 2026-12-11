@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/hibiken/asynq"
@@ -81,17 +82,24 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskCheckOrphanFile(ctx con
 		return nil
 	}
 
-	// 2. Check if file is in active use across domain tables
+	// 2. Check if file is in active use, routed by folder so unrelated tables are not scanned
 	var inUse bool
-	query := `
-		SELECT EXISTS (
-			SELECT 1 FROM users WHERE avatar_file_id = $1
-			UNION ALL
-			SELECT 1 FROM parties WHERE logo_file_id = $1 OR cover_image_file_id = $1
-			UNION ALL
-			SELECT 1 FROM polling_unit_update_media WHERE file_id = $1
-		)
-	`
+	var query string
+	switch {
+	case strings.HasPrefix(file.Folder, "avatars"):
+		query = `SELECT EXISTS (SELECT 1 FROM users WHERE avatar_file_id = $1)`
+	case strings.HasPrefix(file.Folder, "parties"):
+		query = `SELECT EXISTS (SELECT 1 FROM parties WHERE logo_file_id = $1 OR cover_image_file_id = $1)`
+	case strings.HasPrefix(file.Folder, "situation-updates"):
+		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_update_media WHERE file_id = $1)`
+	case file.Folder == "results/images":
+		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_image_file_id = $1)`
+	case file.Folder == "results/videos":
+		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_video_file_id = $1)`
+	default:
+		slog.Debug("untracked folder for orphan check, skipping", "file_id", payload.FileID, "folder", file.Folder)
+		return nil
+	}
 	if err := redisTaskProcessor.pool.QueryRow(ctx, query, payload.FileID).Scan(&inUse); err != nil {
 		return fmt.Errorf("failed to check if file %d is in use: %w", payload.FileID, err)
 	}

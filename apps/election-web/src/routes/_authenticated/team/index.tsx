@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Users, UserCheck, ShieldCheck, UserCog, Phone } from "lucide-react";
+import { Users, UserCheck, ShieldCheck, UserCog, Phone, AlertCircle } from "lucide-react";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
 import { TeamRoleBadge, type TeamRoleType } from "@repo/ui/components/custom/team-role-badge";
 import { AppAvatar } from "@repo/ui/components/avatar";
@@ -268,16 +268,8 @@ function TeamPage() {
 
   // Query team members scoped to active tab & territory filters
   const fetchTeamMembers = useServerFn(getTeamMembers);
-  const { data: teamResponse, isLoading: isTeamLoading } = useQuery({
-    queryKey: [
-      "teamMembers",
-      activeTab,
-      election_group_id,
-      filters.stateId ?? state_id,
-      filters.lgaId ?? lga_id,
-      filters.wardId ?? ward_id,
-      filters.pollingUnitId ?? polling_unit_id,
-    ],
+  const { data: teamResponse, isLoading: isTeamLoading, isError: isTeamError, error: teamError, refetch: refetchTeamMembers } = useQuery({
+    queryKey: ["teamMembers", activeTab, election_group_id, filters.stateId ?? state_id, filters.lgaId ?? lga_id, filters.wardId ?? ward_id, filters.pollingUnitId ?? polling_unit_id],
     queryFn: async () => {
       const res = await fetchTeamMembers({
         data: {
@@ -289,14 +281,19 @@ function TeamPage() {
           polling_unit_id: filters.pollingUnitId ?? polling_unit_id ?? undefined,
         },
       });
-      return res?.data ?? { items: [] };
+
+      // Throw on unsuccessful API responses so React Query surfaces the error instead of caching an empty list
+      if (!res?.success) {
+        throw new Error(res?.message || "Failed to fetch team members");
+      }
+
+      return res.data ?? { items: [] };
     },
     enabled: !!hasActiveAssignment && !!election_group_id &&
       (activeTab !== "polling_agent" || !!(filters.wardId ?? ward_id)),
-    staleTime: Infinity,
+    staleTime: 1000 * 60 * 30, // 30 minutes
   });
 
-  console.log(teamResponse)
 
   // Map server response to TeamMember items
   const members: TeamMember[] = (teamResponse?.items || []).map((item: any) => ({
@@ -387,7 +384,21 @@ function TeamPage() {
       />
 
       {/* returned users here */}
-      {activeTab === "polling_agent" && !(filters.wardId ?? ward_id) ? (
+      {isTeamError ? (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertCircle className="size-4 shrink-0" />
+            <p className="truncate">{(teamError as Error)?.message || "Failed to fetch team members"}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => refetchTeamMembers()}
+            className="shrink-0 rounded-md bg-destructive/15 px-2.5 py-1 text-xs font-medium hover:bg-destructive/25 transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : activeTab === "polling_agent" && !(filters.wardId ?? ward_id) ? (
         <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
           <Users className="size-10 mb-2 opacity-40" />
           <p className="font-medium text-foreground">Select a ward to view polling agents</p>

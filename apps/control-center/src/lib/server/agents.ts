@@ -84,3 +84,27 @@ export const getAgentPerformanceStats = createServerFn({ method: "GET" })
       return { success: false, data: [] };
     }
   });
+
+type ControlCenterPUAgentsInput = {
+  partyId: number;
+  electionGroupId: number;
+  pollingUnitId: number;
+};
+
+export const getControlCenterPUAgents = createServerFn({ method: "GET" })
+  .inputValidator((data: ControlCenterPUAgentsInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({
+        election_group_id: String(data.electionGroupId),
+        polling_unit_id: String(data.pollingUnitId),
+      });
+      const response = await apiFetch(API_URL.controlCenterPUAgents(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch polling unit agents: " + (error as Error).message,
+      };
+    }
+  });

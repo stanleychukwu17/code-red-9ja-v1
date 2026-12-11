@@ -421,6 +421,54 @@ func (s *Service) InvalidateApplicationByID(ctx context.Context, id int64) error
 	return s.rdb.Del(ctx, cacheKey).Err()
 }
 
+// InvalidateTeamRosterCache clears the cached team roster keys for any role (polling agent or supervisor) and its territory scopes.
+func (s *Service) InvalidateTeamRosterCache(ctx context.Context, roleType string, electionGroupID int32, partyID int16, stateID int16, lgaID, wardID, pollingUnitID int32) {
+	if electionGroupID <= 0 || partyID <= 0 {
+		return
+	}
+
+	var keys []string
+	switch roleType {
+	case constants.RolePollingAgent:
+		if pollingUnitID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:pu:%d", db.RedisTeamAgents, electionGroupID, partyID, pollingUnitID))
+		}
+		if wardID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:ward:%d", db.RedisTeamAgents, electionGroupID, partyID, wardID))
+		}
+	case constants.RoleWardElectionSupervisor:
+		if wardID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:ward:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, wardID))
+		}
+		if lgaID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:lga:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, lgaID))
+		}
+		if stateID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:state:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, stateID))
+		}
+	case constants.RoleLgaElectionSupervisor:
+		if lgaID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:lga:%d", db.RedisTeamLgaSupervisor, electionGroupID, partyID, lgaID))
+		}
+		if stateID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:state:%d", db.RedisTeamLgaSupervisor, electionGroupID, partyID, stateID))
+		}
+	case constants.RoleStateElectionSupervisor:
+		if stateID > 0 {
+			keys = append(keys, fmt.Sprintf("%s%d:%d:state:%d", db.RedisTeamStateSupervisor, electionGroupID, partyID, stateID))
+		}
+	}
+
+	if len(keys) > 0 {
+		_ = s.rdb.Del(ctx, keys...).Err()
+	}
+}
+
+// InvalidateTeamAgentsCache clears the cached polling unit and ward team agent rosters for an election group and party.
+func (s *Service) InvalidateTeamAgentsCache(ctx context.Context, electionGroupID int32, partyID int16, pollingUnitID, wardID int32) {
+	s.InvalidateTeamRosterCache(ctx, constants.RolePollingAgent, electionGroupID, partyID, 0, 0, wardID, pollingUnitID)
+}
+
 // InvalidateUserPollingUnitAssignment clears the cached polling unit and supervisor assignments for an agent in an election group.
 func (s *Service) InvalidateUserPollingUnitAssignment(ctx context.Context, userID int64, electionGroupID int32) error {
 	return s.rdb.Del(ctx,
@@ -1067,6 +1115,7 @@ func (s *Service) ApproveApplication(ctx context.Context, input ApproveApplicati
 	_ = s.InvalidateUserHasActiveAgentApp(ctx, app.UserID)
 	_ = s.InvalidateApplicationByID(ctx, input.ApplicationID)
 	_ = s.InvalidateUserPollingUnitAssignment(ctx, app.UserID, app.ElectionGroupID)
+	s.InvalidateTeamRosterCache(ctx, roleType, electionGroupID, partyID, stateID, lgaID, wardID, pollingUnitID)
 
 	// Referral stat update on acceptance in background (best-effort)
 	go func(acceptedUserID int64, pID int16, egID int32) {
@@ -1287,6 +1336,7 @@ func (s *Service) BatchApproveApplications(ctx context.Context, input BatchAppro
 		_ = s.InvalidateUserHasActiveAgentApp(ctx, app.UserID)
 		_ = s.InvalidateApplicationByID(ctx, app.ID)
 		_ = s.InvalidateUserPollingUnitAssignment(ctx, app.UserID, input.ElectionGroupID)
+		s.InvalidateTeamAgentsCache(ctx, input.ElectionGroupID, input.PartyID, puID, wardID)
 
 		approvedList = append(approvedList, ApprovedAgentInfo{
 			ApplicationID: app.ID,
@@ -1687,6 +1737,7 @@ func (s *Service) ChangeAgentRole(ctx context.Context, input ChangeAgentRoleInpu
 	// Invalidate cached application details
 	_ = s.InvalidateApplicationByID(ctx, app.ID)
 	_ = s.InvalidateUserPollingUnitAssignment(ctx, input.UserID, input.ElectionGroupID)
+	s.InvalidateTeamRosterCache(ctx, newRole, input.ElectionGroupID, input.PartyID, stateID, lgaID, wardID, pollingUnitID)
 
 	return &ChangeAgentRoleResult{
 		UserID:  input.UserID,
@@ -1722,12 +1773,14 @@ func (s *Service) RevokeAgent(ctx context.Context, input RevokeAgentInput) (*Rev
 	var partyID int16
 	var electionGroupID int32
 	var userID int64
+	var stateID int16
+	var lgaID, wardID, pollingUnitID int32
 	var err error
 
 	switch roleType {
 	case constants.RolePollingAgent:
 		// Verify assignment exists and matches target party
-		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id FROM polling_unit_assignments WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID)
+		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id, polling_unit_id, ward_id FROM polling_unit_assignments WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID, &pollingUnitID, &wardID)
 		if errQuery != nil {
 			return nil, errors.New("assignment not found")
 		}
@@ -1739,7 +1792,7 @@ func (s *Service) RevokeAgent(ctx context.Context, input RevokeAgentInput) (*Rev
 
 	case constants.RoleWardElectionSupervisor:
 		// Verify supervisor exists and matches target party
-		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id FROM ward_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID)
+		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id, state_id, lga_id, ward_id FROM ward_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID, &stateID, &lgaID, &wardID)
 		if errQuery != nil {
 			return nil, errors.New("assignment not found")
 		}
@@ -1751,7 +1804,7 @@ func (s *Service) RevokeAgent(ctx context.Context, input RevokeAgentInput) (*Rev
 
 	case constants.RoleLgaElectionSupervisor:
 		// Verify supervisor exists and matches target party
-		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id FROM lga_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID)
+		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id, state_id, lga_id FROM lga_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID, &stateID, &lgaID)
 		if errQuery != nil {
 			return nil, errors.New("assignment not found")
 		}
@@ -1763,7 +1816,7 @@ func (s *Service) RevokeAgent(ctx context.Context, input RevokeAgentInput) (*Rev
 
 	case constants.RoleStateElectionSupervisor:
 		// Verify supervisor exists and matches target party
-		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id FROM state_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID)
+		errQuery := s.pool.QueryRow(ctx, "SELECT party_id, election_group_id, user_id, state_id FROM state_election_supervisors WHERE id = $1", input.AssignmentID).Scan(&partyID, &electionGroupID, &userID, &stateID)
 		if errQuery != nil {
 			return nil, errors.New("assignment not found")
 		}
@@ -1783,6 +1836,7 @@ func (s *Service) RevokeAgent(ctx context.Context, input RevokeAgentInput) (*Rev
 
 	// Invalidate cached assignment in Redis for any revoked agent/supervisor
 	_ = s.InvalidateUserPollingUnitAssignment(ctx, userID, electionGroupID)
+	s.InvalidateTeamRosterCache(ctx, roleType, electionGroupID, partyID, stateID, lgaID, wardID, pollingUnitID)
 
 	return &RevokedAgentResult{
 		UserID:          userID,

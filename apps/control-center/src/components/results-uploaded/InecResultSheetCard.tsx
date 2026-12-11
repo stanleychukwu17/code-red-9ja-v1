@@ -94,7 +94,7 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
             scores: (item.scores ?? []).map((sc: any) => ({
               partyShortName: sc.party_short_name,
               barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
-              inecVotes: sc.vote_count ?? 0,
+              inecPartyVote: sc.vote_count ?? 0,
             })),
           })
         }

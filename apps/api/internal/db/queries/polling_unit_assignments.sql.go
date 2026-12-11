@@ -188,6 +188,7 @@ SELECT
   a.id,
   a.user_id,
   a.polling_unit_id,
+  a.ward_id,
   a.election_group_id,
   a.party_id,
   a.role_type,
@@ -221,6 +222,7 @@ type GetAssignmentByIDRow struct {
 	ID                int64              `json:"id"`
 	UserID            int64              `json:"user_id"`
 	PollingUnitID     int32              `json:"polling_unit_id"`
+	WardID            int32              `json:"ward_id"`
 	ElectionGroupID   int32              `json:"election_group_id"`
 	PartyID           int16              `json:"party_id"`
 	RoleType          pgtype.Text        `json:"role_type"`
@@ -252,6 +254,7 @@ func (q *Queries) GetAssignmentByID(ctx context.Context, id int64) (GetAssignmen
 		&i.ID,
 		&i.UserID,
 		&i.PollingUnitID,
+		&i.WardID,
 		&i.ElectionGroupID,
 		&i.PartyID,
 		&i.RoleType,
@@ -327,6 +330,7 @@ SELECT
   a.id,
   a.user_id,
   a.polling_unit_id,
+  a.ward_id,
   a.election_group_id,
   a.party_id,
   a.role_type,
@@ -355,6 +359,7 @@ type GetUserActiveAssignmentRow struct {
 	ID                int64              `json:"id"`
 	UserID            int64              `json:"user_id"`
 	PollingUnitID     int32              `json:"polling_unit_id"`
+	WardID            int32              `json:"ward_id"`
 	ElectionGroupID   int32              `json:"election_group_id"`
 	PartyID           int16              `json:"party_id"`
 	RoleType          pgtype.Text        `json:"role_type"`
@@ -363,7 +368,7 @@ type GetUserActiveAssignmentRow struct {
 	ElectionEndedAt   pgtype.Timestamptz `json:"election_ended_at"`
 	PollingUnitName   string             `json:"polling_unit_name"`
 	PollingUnitPuCode pgtype.Text        `json:"polling_unit_pu_code"`
-	WardID            int32              `json:"ward_id"`
+	WardID_2          int32              `json:"ward_id_2"`
 	WardName          string             `json:"ward_name"`
 	LgaID             int32              `json:"lga_id"`
 	LgaName           string             `json:"lga_name"`
@@ -378,6 +383,7 @@ func (q *Queries) GetUserActiveAssignment(ctx context.Context, userID int64) (Ge
 		&i.ID,
 		&i.UserID,
 		&i.PollingUnitID,
+		&i.WardID,
 		&i.ElectionGroupID,
 		&i.PartyID,
 		&i.RoleType,
@@ -386,7 +392,7 @@ func (q *Queries) GetUserActiveAssignment(ctx context.Context, userID int64) (Ge
 		&i.ElectionEndedAt,
 		&i.PollingUnitName,
 		&i.PollingUnitPuCode,
-		&i.WardID,
+		&i.WardID_2,
 		&i.WardName,
 		&i.LgaID,
 		&i.LgaName,
@@ -401,6 +407,7 @@ SELECT
   a.id,
   a.user_id,
   a.polling_unit_id,
+  a.ward_id,
   a.election_group_id,
   a.party_id,
   a.role_type,
@@ -430,6 +437,7 @@ type GetUserAssignmentRow struct {
 	ID                int64              `json:"id"`
 	UserID            int64              `json:"user_id"`
 	PollingUnitID     int32              `json:"polling_unit_id"`
+	WardID            int32              `json:"ward_id"`
 	ElectionGroupID   int32              `json:"election_group_id"`
 	PartyID           int16              `json:"party_id"`
 	RoleType          pgtype.Text        `json:"role_type"`
@@ -438,7 +446,7 @@ type GetUserAssignmentRow struct {
 	ElectionEndedAt   pgtype.Timestamptz `json:"election_ended_at"`
 	PollingUnitName   string             `json:"polling_unit_name"`
 	PollingUnitPuCode pgtype.Text        `json:"polling_unit_pu_code"`
-	WardID            int32              `json:"ward_id"`
+	WardID_2          int32              `json:"ward_id_2"`
 	WardName          string             `json:"ward_name"`
 	LgaID             int32              `json:"lga_id"`
 	LgaName           string             `json:"lga_name"`
@@ -453,6 +461,7 @@ func (q *Queries) GetUserAssignment(ctx context.Context, arg GetUserAssignmentPa
 		&i.ID,
 		&i.UserID,
 		&i.PollingUnitID,
+		&i.WardID,
 		&i.ElectionGroupID,
 		&i.PartyID,
 		&i.RoleType,
@@ -461,7 +470,7 @@ func (q *Queries) GetUserAssignment(ctx context.Context, arg GetUserAssignmentPa
 		&i.ElectionEndedAt,
 		&i.PollingUnitName,
 		&i.PollingUnitPuCode,
-		&i.WardID,
+		&i.WardID_2,
 		&i.WardName,
 		&i.LgaID,
 		&i.LgaName,
@@ -525,6 +534,7 @@ SELECT
   a.id,
   a.user_id,
   a.polling_unit_id,
+  a.ward_id,
   a.election_group_id,
   a.party_id,
   a.role_type,
@@ -573,6 +583,7 @@ type ListAssignmentsRow struct {
 	ID                int64              `json:"id"`
 	UserID            int64              `json:"user_id"`
 	PollingUnitID     int32              `json:"polling_unit_id"`
+	WardID            int32              `json:"ward_id"`
 	ElectionGroupID   int32              `json:"election_group_id"`
 	PartyID           int16              `json:"party_id"`
 	RoleType          pgtype.Text        `json:"role_type"`
@@ -617,6 +628,7 @@ func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams
 			&i.ID,
 			&i.UserID,
 			&i.PollingUnitID,
+			&i.WardID,
 			&i.ElectionGroupID,
 			&i.PartyID,
 			&i.RoleType,

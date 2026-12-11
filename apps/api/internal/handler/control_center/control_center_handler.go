@@ -80,8 +80,10 @@ func (h *Handler) resolveScopedFilters(ctx context.Context, access apimiddleware
 
 // GetNewsLead handles deliberate news lead fetches using operational geography filters.
 func (h *Handler) GetNewsLead(w http.ResponseWriter, r *http.Request) {
+	// Check which party this user belongs to
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
+	// Read the election, group, and polling unit IDs from the link
 	q := r.URL.Query()
 	selectorType := q.Get("selector_type")
 	geo := h.resolveScopedFilters(r.Context(), access, q)
@@ -333,8 +335,10 @@ func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
 
 // GetPollingUnitResultDetails returns assigned party agents (and their uploads) plus INEC result for one polling unit.
 func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Request) {
+	// Check which party this user belongs to
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
+	// Read the election, group, and polling unit IDs from the link
 	q := r.URL.Query()
 	electionID := parsePositiveInt32(q.Get("election_id"))
 	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
@@ -344,11 +348,44 @@ func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	details, err := h.service.GetPollingUnitDetails(r.Context(), *electionID, *electionGroupID, access.PartyID, *pollingUnitID)
+	// Check if the caller also wants INEC or final results
+	includeINEC := q.Get("include_inec") == "true"
+	includeFinal := q.Get("include_final") == "true"
+
+	// Get the agents and results for this polling unit
+	details, err := h.service.GetPollingUnitDetails(r.Context(), controlcenterservice.GetPollingUnitDetailsParams{
+		ElectionID:      *electionID,
+		ElectionGroupID: *electionGroupID,
+		PartyID:         access.PartyID,
+		PollingUnitID:   *pollingUnitID,
+		IncludeINEC:     includeINEC,
+		IncludeFinal:    includeFinal,
+	})
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling unit details")
 		return
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Polling unit details fetched", details)
+}
+
+// GetPollingUnitAgents returns assigned polling unit agents and ward supervisors for one polling unit.
+func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	pollingUnitID := parsePositiveInt32(q.Get("polling_unit_id"))
+	if electionGroupID == nil || pollingUnitID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id and polling_unit_id are required")
+		return
+	}
+
+	data, err := h.service.GetPUAgentsAndWardSupervisors(r.Context(), *electionGroupID, access.PartyID, *pollingUnitID)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling unit agents")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Polling unit agents fetched", data)
 }

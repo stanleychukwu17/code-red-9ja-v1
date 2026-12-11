@@ -873,18 +873,34 @@ type PUDetailsINECResult struct {
 	Scores              []queries.InecPollingUnitResultScore `json:"scores"`
 }
 
-type PUDetailsResponse struct {
-	Agents     []queries.ListControlCenterPUAgentsWithSubmissionsRow `json:"agents"`
-	InecResult *PUDetailsINECResult                                  `json:"inec_result,omitempty"`
+type PUDetailsFinalResult struct {
+	queries.GetControlCenterPUFinalResultRow
+	CandidateResults json.RawMessage `json:"candidate_results"`
 }
 
-// GetPollingUnitDetails returns assigned agents (and their submissions) plus any INEC result for one polling unit.
-func (s *Service) GetPollingUnitDetails(ctx context.Context, electionID int32, electionGroupID int32, partyID int16, pollingUnitID int32) (*PUDetailsResponse, error) {
+type PUDetailsResponse struct {
+	Agents      []queries.ListControlCenterPUAgentsWithSubmissionsRow `json:"agents"`
+	InecResult  *PUDetailsINECResult                                  `json:"inec_result,omitempty"`
+	FinalResult *PUDetailsFinalResult                                 `json:"final_result,omitempty"`
+}
+
+type GetPollingUnitDetailsParams struct {
+	ElectionID      int32
+	ElectionGroupID int32
+	PartyID         int16
+	PollingUnitID   int32
+	IncludeINEC     bool
+	IncludeFinal    bool
+}
+
+// GetPollingUnitDetails returns assigned agents (and their submissions) plus requested INEC/party final results for one polling unit.
+func (s *Service) GetPollingUnitDetails(ctx context.Context, params GetPollingUnitDetailsParams) (*PUDetailsResponse, error) {
+	// Get all party agents at this polling unit and what they uploaded
 	agents, err := s.queries.ListControlCenterPUAgentsWithSubmissions(ctx, queries.ListControlCenterPUAgentsWithSubmissionsParams{
-		ElectionID:      electionID,
-		ElectionGroupID: electionGroupID,
-		PartyID:         partyID,
-		PollingUnitID:   pollingUnitID,
+		ElectionID:      params.ElectionID,
+		ElectionGroupID: params.ElectionGroupID,
+		PartyID:         params.PartyID,
+		PollingUnitID:   params.PollingUnitID,
 	})
 	if err != nil {
 		return nil, err
@@ -893,26 +909,93 @@ func (s *Service) GetPollingUnitDetails(ctx context.Context, electionID int32, e
 		agents = []queries.ListControlCenterPUAgentsWithSubmissionsRow{}
 	}
 
+	// Only fetch INEC result when requested (e.g. opened from agent/final results view)
 	var inecResult *PUDetailsINECResult
-	inecRow, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
-		ElectionID:    electionID,
-		PollingUnitID: pollingUnitID,
-	})
-	if err == nil {
-		scores, scoreErr := s.queries.GetINECPollingUnitResultScoresByResultID(ctx, inecRow.ID)
-		if scoreErr != nil || scores == nil {
-			scores = []queries.InecPollingUnitResultScore{}
+	if params.IncludeINEC {
+		inecRow, err := s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
+			ElectionID:    params.ElectionID,
+			PollingUnitID: params.PollingUnitID,
+		})
+
+		if err == nil {
+			// If INEC has a result, grab all its party vote counts too
+			scores, scoreErr := s.queries.GetINECPollingUnitResultScoresByResultID(ctx, inecRow.ID)
+			if scoreErr != nil || scores == nil {
+				scores = []queries.InecPollingUnitResultScore{}
+			}
+
+			// Pack the INEC sheet info and party scores together
+			inecResult = &PUDetailsINECResult{
+				ID:                  inecRow.ID,
+				ResultSheetImageURL: inecRow.ResultSheetImageUrl.String,
+				Status:              inecRow.Status,
+				Scores:              scores,
+			}
 		}
-		inecResult = &PUDetailsINECResult{
-			ID:                  inecRow.ID,
-			ResultSheetImageURL: inecRow.ResultSheetImageUrl.String,
-			Status:              inecRow.Status,
-			Scores:              scores,
+	}
+
+	// Only fetch party final result when requested (e.g. opened from INEC uploaded view)
+	var finalResult *PUDetailsFinalResult
+	if params.IncludeFinal {
+		finalRow, err := s.queries.GetControlCenterPUFinalResult(ctx, queries.GetControlCenterPUFinalResultParams{
+			ElectionID:    params.ElectionID,
+			PartyID:       utils.PgInt2FromInt16(params.PartyID),
+			PollingUnitID: params.PollingUnitID,
+		})
+
+		if err == nil {
+			candJSON := json.RawMessage(finalRow.CandidateResults)
+			if len(candJSON) == 0 {
+				candJSON = json.RawMessage("[]")
+			}
+
+			finalResult = &PUDetailsFinalResult{
+				GetControlCenterPUFinalResultRow: finalRow,
+				CandidateResults:                 candJSON,
+			}
 		}
 	}
 
 	return &PUDetailsResponse{
-		Agents:     agents,
-		InecResult: inecResult,
+		Agents:      agents,
+		InecResult:  inecResult,
+		FinalResult: finalResult,
+	}, nil
+}
+
+type PUAgentsAndSupervisorsResponse struct {
+	Agents          []queries.ListControlCenterPUAgentsRow              `json:"agents"`
+	WardSupervisors []queries.ListControlCenterWardSupervisorsByPURow `json:"ward_supervisors"`
+}
+
+// GetPUAgentsAndWardSupervisors returns assigned polling unit agents and ward supervisors for one polling unit.
+func (s *Service) GetPUAgentsAndWardSupervisors(ctx context.Context, electionGroupID int32, partyID int16, pollingUnitID int32) (*PUAgentsAndSupervisorsResponse, error) {
+	agents, err := s.queries.ListControlCenterPUAgents(ctx, queries.ListControlCenterPUAgentsParams{
+		ElectionGroupID: electionGroupID,
+		PartyID:         partyID,
+		PollingUnitID:   pollingUnitID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if agents == nil {
+		agents = []queries.ListControlCenterPUAgentsRow{}
+	}
+
+	wardSupervisors, err := s.queries.ListControlCenterWardSupervisorsByPU(ctx, queries.ListControlCenterWardSupervisorsByPUParams{
+		PollingUnitID:   pollingUnitID,
+		ElectionGroupID: electionGroupID,
+		PartyID:         partyID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if wardSupervisors == nil {
+		wardSupervisors = []queries.ListControlCenterWardSupervisorsByPURow{}
+	}
+
+	return &PUAgentsAndSupervisorsResponse{
+		Agents:          agents,
+		WardSupervisors: wardSupervisors,
 	}, nil
 }

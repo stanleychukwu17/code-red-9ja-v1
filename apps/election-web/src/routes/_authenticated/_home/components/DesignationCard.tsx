@@ -27,17 +27,20 @@ export function DesignationCard() {
         Your Designation {electionDay ? "for today" : "on Election Day"}
       </SectionTitle>
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4 mt-1">
+      <div className="grid grid-cols-3 gap-x-6 gap-y-4 mt-1">
         {items.map((item) => (
-          <div key={item.label} className="flex items-center gap-2.5 min-w-0">
+          <div
+            key={item.label}
+            className={`flex items-start gap-2.5 min-w-0 ${item.label === "PU:" ? "col-span-full" : ""}`}
+          >
             <MapPin
               className="size-5 text-[#5B21B6] shrink-0"
               strokeWidth={1.75}
             />
-            <span className="text-sm font-bold text-c-90 shrink-0">
+            <span className="text-xs font-medium text-c-90 shrink-0">
               {item.label}
             </span>
-            <span className="text-sm font-bold text-c-90 truncate">
+            <span className="text-xs font-medium text-c-90">
               {item.value}
             </span>
           </div>

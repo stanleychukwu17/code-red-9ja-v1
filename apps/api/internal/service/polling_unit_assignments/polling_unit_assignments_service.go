@@ -13,18 +13,24 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+type PartyApplicationsService interface {
+	InvalidateTeamAgentsCache(ctx context.Context, electionGroupID int32, partyID int16, pollingUnitID, wardID int32)
+}
+
 type Service struct {
-	queries     *queries.Queries
-	rdb         *redis.Client
-	distributor worker.TaskDistributor
+	queries          *queries.Queries
+	rdb              *redis.Client
+	distributor      worker.TaskDistributor
+	partyAppsService PartyApplicationsService
 }
 
 // NewService initializes a new polling unit assignments service.
-func NewService(q *queries.Queries, rdb *redis.Client, distributor worker.TaskDistributor) *Service {
+func NewService(q *queries.Queries, rdb *redis.Client, distributor worker.TaskDistributor, partyAppsService PartyApplicationsService) *Service {
 	return &Service{
-		queries:     q,
-		rdb:         rdb,
-		distributor: distributor,
+		queries:          q,
+		rdb:              rdb,
+		distributor:      distributor,
+		partyAppsService: partyAppsService,
 	}
 }
 
@@ -103,10 +109,14 @@ func (s *Service) GetMyAssignment(ctx context.Context, userID int64, electionGro
 
 // DeleteAssignment removes a polling unit assignment record by its ID and invalidates cache.
 func (s *Service) DeleteAssignment(ctx context.Context, id int64) error {
-	// Look up assignment first to get userID and electionGroupID for cache invalidation
+	// Look up assignment first to get userID, electionGroupID, and territory IDs for cache invalidation
 	if assignment, err := s.queries.GetAssignmentByID(ctx, id); err == nil {
-		defer s.InvalidateUserAssignmentCache(ctx, assignment.UserID, assignment.ElectionGroupID)
+		defer func() {
+			s.InvalidateUserAssignmentCache(ctx, assignment.UserID, assignment.ElectionGroupID)
+			s.partyAppsService.InvalidateTeamAgentsCache(ctx, assignment.ElectionGroupID, assignment.PartyID, assignment.PollingUnitID, assignment.WardID)
+		}()
 	}
+
 	return s.queries.DeleteAssignment(ctx, id)
 }
 

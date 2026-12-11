@@ -14,7 +14,6 @@ import (
 )
 
 type PollingUnitAssignmentsService interface {
-	HasActiveAssignment(ctx context.Context, userID int64) (bool, error)
 	GetMyAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.GetUserAssignmentRow, error)
 }
 
@@ -70,19 +69,6 @@ func (h *Handler) GetTeamMembers(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	// Check active duty assignment using cached service
-	hasActive, err := h.puService.HasActiveAssignment(ctx, userID)
-	if err != nil {
-		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to check active assignment: "+err.Error())
-		return
-	}
-	if !hasActive {
-		h.utils.RespondSuccess(w, http.StatusOK, "You do not have an active assignment", map[string]interface{}{
-			"items": []teamservice.TeamMemberItem{},
-		})
-		return
-	}
-
 	// Derive user assignment details and territory scope
 	var partyID int16
 	var baseStateID int16
@@ -98,6 +84,7 @@ func (h *Handler) GetTeamMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Scope as polling agent when the user has a polling unit assignment
 	if pollingUnitAssignment != nil && pollingUnitAssignment.ID > 0 {
 		partyID = pollingUnitAssignment.PartyID
 		baseStateID = int16(pollingUnitAssignment.StateID)
@@ -135,9 +122,7 @@ func (h *Handler) GetTeamMembers(w http.ResponseWriter, r *http.Request) {
 
 	// If neither, user has no active assignment for this election group
 	if userRole == "" {
-		h.utils.RespondSuccess(w, http.StatusOK, "You do not have an active assignment", map[string]interface{}{
-			"items": []teamservice.TeamMemberItem{},
-		})
+		h.utils.RespondError(w, http.StatusForbidden, "You do not have an active assignment")
 		return
 	}
 

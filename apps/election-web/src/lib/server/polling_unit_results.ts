@@ -18,6 +18,8 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
       polling_unit_id: number;
       result_sheet_image_url?: string;
       result_sheet_video_url?: string;
+      result_sheet_image_file_id?: number;
+      result_sheet_video_file_id?: number;
       pu_outcome?: "concluded" | "disrupted";
       disruption_code?: string;
       disruption_reason?: string;

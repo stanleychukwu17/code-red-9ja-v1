@@ -67,6 +67,75 @@ func (q *Queries) CountPollingUnitsAgentsNotUploaded(ctx context.Context, arg Co
 	return column_1, err
 }
 
+const getControlCenterPUFinalResult = `-- name: GetControlCenterPUFinalResult :one
+SELECT
+  fr.id,
+  fr.polling_unit_result_id,
+  fr.candidate_results,
+  fr.matching_submissions_count,
+  fr.total_submissions_count,
+  fr.matches_inec,
+  fr.inec_mismatch_codes,
+  fr.inec_mismatch_reasons,
+  fr.all_agents_matched,
+  fr.pu_outcome,
+  fr.disruption_code,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status
+FROM election_polling_unit_final_results fr
+LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
+WHERE fr.election_id = $1
+  AND fr.party_id = $2
+  AND fr.polling_unit_id = $3
+LIMIT 1
+`
+
+type GetControlCenterPUFinalResultParams struct {
+	ElectionID    int32       `json:"election_id"`
+	PartyID       pgtype.Int2 `json:"party_id"`
+	PollingUnitID int32       `json:"polling_unit_id"`
+}
+
+type GetControlCenterPUFinalResultRow struct {
+	ID                       int64       `json:"id"`
+	PollingUnitResultID      pgtype.Int8 `json:"polling_unit_result_id"`
+	CandidateResults         []byte      `json:"candidate_results"`
+	MatchingSubmissionsCount int32       `json:"matching_submissions_count"`
+	TotalSubmissionsCount    int32       `json:"total_submissions_count"`
+	MatchesInec              pgtype.Bool `json:"matches_inec"`
+	InecMismatchCodes        []string    `json:"inec_mismatch_codes"`
+	InecMismatchReasons      []string    `json:"inec_mismatch_reasons"`
+	AllAgentsMatched         pgtype.Bool `json:"all_agents_matched"`
+	PuOutcome                string      `json:"pu_outcome"`
+	DisruptionCode           pgtype.Text `json:"disruption_code"`
+	ResultSheetImageUrl      string      `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl      string      `json:"result_sheet_video_url"`
+	Status                   string      `json:"status"`
+}
+
+func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetControlCenterPUFinalResultParams) (GetControlCenterPUFinalResultRow, error) {
+	row := q.db.QueryRow(ctx, getControlCenterPUFinalResult, arg.ElectionID, arg.PartyID, arg.PollingUnitID)
+	var i GetControlCenterPUFinalResultRow
+	err := row.Scan(
+		&i.ID,
+		&i.PollingUnitResultID,
+		&i.CandidateResults,
+		&i.MatchingSubmissionsCount,
+		&i.TotalSubmissionsCount,
+		&i.MatchesInec,
+		&i.InecMismatchCodes,
+		&i.InecMismatchReasons,
+		&i.AllAgentsMatched,
+		&i.PuOutcome,
+		&i.DisruptionCode,
+		&i.ResultSheetImageUrl,
+		&i.ResultSheetVideoUrl,
+		&i.Status,
+	)
+	return i, err
+}
+
 const getPartyResultUploadSummaryCounts = `-- name: GetPartyResultUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS uploaded_count,
@@ -304,6 +373,64 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 	return items, nil
 }
 
+const listControlCenterPUAgents = `-- name: ListControlCenterPUAgents :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone
+FROM polling_unit_assignments pua
+JOIN users u ON pua.user_id = u.id
+WHERE pua.election_group_id = $1
+  AND pua.party_id = $2
+  AND pua.polling_unit_id = $3
+ORDER BY pua.id ASC
+`
+
+type ListControlCenterPUAgentsParams struct {
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
+	PollingUnitID   int32 `json:"polling_unit_id"`
+}
+
+type ListControlCenterPUAgentsRow struct {
+	AssignmentID int64       `json:"assignment_id"`
+	UserID       int64       `json:"user_id"`
+	FirstName    pgtype.Text `json:"first_name"`
+	LastName     pgtype.Text `json:"last_name"`
+	Avatar       string      `json:"avatar"`
+	Phone        string      `json:"phone"`
+}
+
+func (q *Queries) ListControlCenterPUAgents(ctx context.Context, arg ListControlCenterPUAgentsParams) ([]ListControlCenterPUAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterPUAgents, arg.ElectionGroupID, arg.PartyID, arg.PollingUnitID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterPUAgentsRow
+	for rows.Next() {
+		var i ListControlCenterPUAgentsRow
+		if err := rows.Scan(
+			&i.AssignmentID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Avatar,
+			&i.Phone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listControlCenterPUAgentsWithSubmissions = `-- name: ListControlCenterPUAgentsWithSubmissions :many
 SELECT
   pua.id AS assignment_id,
@@ -380,6 +507,65 @@ func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, 
 			&i.Status,
 			&i.PuOutcome,
 			&i.SubmittedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listControlCenterWardSupervisorsByPU = `-- name: ListControlCenterWardSupervisorsByPU :many
+SELECT
+  wes.id AS assignment_id,
+  wes.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone
+FROM ward_election_supervisors wes
+JOIN users u ON wes.user_id = u.id
+JOIN polling_units pu ON pu.id = $1
+WHERE wes.election_group_id = $2
+  AND wes.party_id = $3
+  AND wes.ward_id = pu.ward_id
+ORDER BY wes.id ASC
+`
+
+type ListControlCenterWardSupervisorsByPUParams struct {
+	PollingUnitID   int32 `json:"polling_unit_id"`
+	ElectionGroupID int32 `json:"election_group_id"`
+	PartyID         int16 `json:"party_id"`
+}
+
+type ListControlCenterWardSupervisorsByPURow struct {
+	AssignmentID int64       `json:"assignment_id"`
+	UserID       int64       `json:"user_id"`
+	FirstName    pgtype.Text `json:"first_name"`
+	LastName     pgtype.Text `json:"last_name"`
+	Avatar       string      `json:"avatar"`
+	Phone        string      `json:"phone"`
+}
+
+func (q *Queries) ListControlCenterWardSupervisorsByPU(ctx context.Context, arg ListControlCenterWardSupervisorsByPUParams) ([]ListControlCenterWardSupervisorsByPURow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterWardSupervisorsByPU, arg.PollingUnitID, arg.ElectionGroupID, arg.PartyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterWardSupervisorsByPURow
+	for rows.Next() {
+		var i ListControlCenterWardSupervisorsByPURow
+		if err := rows.Scan(
+			&i.AssignmentID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Avatar,
+			&i.Phone,
 		); err != nil {
 			return nil, err
 		}

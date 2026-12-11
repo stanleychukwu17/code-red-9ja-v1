@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/notifications/")({
 
 type NotificationTab = "all" | "unread" | "party" | "election" | "social" | "other";
 
-export default function NotificationsPage() {
+function NotificationsPage() {
   const [activeTab, setActiveTab] = useState<NotificationTab>("all");
   const { data, isLoading, isError, refetch } = useNotifications(1, 50);
 

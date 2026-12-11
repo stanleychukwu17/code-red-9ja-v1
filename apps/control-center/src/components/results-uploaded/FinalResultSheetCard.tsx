@@ -108,14 +108,10 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
         onClick={() => {
           onPreview({
             pu_data: item,
-            electionGroupId: item.election_group_id,
-            electionId: item.election_id,
-            partyId: item.party_id,
-            pollingUnitId: item.polling_unit_id,
             scores: sortedScores.map((sc: any) => ({
               partyShortName: sc.party_short_name,
               barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
-              agentVotes: sc.vote_count ?? 0,
+              agentPartyVote: sc.vote_count ?? 0,
             })),
           })
         }

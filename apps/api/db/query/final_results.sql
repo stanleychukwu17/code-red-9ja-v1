@@ -250,3 +250,57 @@ WHERE pua.election_group_id = sqlc.arg('election_group_id')
   AND pua.party_id = sqlc.arg('party_id')
   AND pua.polling_unit_id = sqlc.arg('polling_unit_id')
 ORDER BY r.id IS NULL ASC, pua.id ASC;
+
+-- name: GetControlCenterPUFinalResult :one
+SELECT
+  fr.id,
+  fr.polling_unit_result_id,
+  fr.candidate_results,
+  fr.matching_submissions_count,
+  fr.total_submissions_count,
+  fr.matches_inec,
+  fr.inec_mismatch_codes,
+  fr.inec_mismatch_reasons,
+  fr.all_agents_matched,
+  fr.pu_outcome,
+  fr.disruption_code,
+  COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
+  COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.status, '')::text AS status
+FROM election_polling_unit_final_results fr
+LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
+WHERE fr.election_id = sqlc.arg('election_id')
+  AND fr.party_id = sqlc.arg('party_id')
+  AND fr.polling_unit_id = sqlc.arg('polling_unit_id')
+LIMIT 1;
+
+-- name: ListControlCenterPUAgents :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone
+FROM polling_unit_assignments pua
+JOIN users u ON pua.user_id = u.id
+WHERE pua.election_group_id = sqlc.arg('election_group_id')
+  AND pua.party_id = sqlc.arg('party_id')
+  AND pua.polling_unit_id = sqlc.arg('polling_unit_id')
+ORDER BY pua.id ASC;
+
+-- name: ListControlCenterWardSupervisorsByPU :many
+SELECT
+  wes.id AS assignment_id,
+  wes.user_id,
+  u.first_name,
+  u.last_name,
+  COALESCE(u.avatar, '')::text AS avatar,
+  COALESCE(u.phone, '')::text AS phone
+FROM ward_election_supervisors wes
+JOIN users u ON wes.user_id = u.id
+JOIN polling_units pu ON pu.id = sqlc.arg('polling_unit_id')
+WHERE wes.election_group_id = sqlc.arg('election_group_id')
+  AND wes.party_id = sqlc.arg('party_id')
+  AND wes.ward_id = pu.ward_id
+ORDER BY wes.id ASC;

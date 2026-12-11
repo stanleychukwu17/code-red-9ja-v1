@@ -178,7 +178,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pollingUnitResultsService := puresults.NewService(q, pool, rdb, distributor, earningsService)
 	collationResultsService := collationresults.NewService(q, pool)
 	supervisorAssignmentsService := supervisorassignmentsservice.NewService(q, rdb)
-	pollingUnitAssignmentsService := puassignments.NewService(q, rdb, distributor)
+	pollingUnitAssignmentsService := puassignments.NewService(q, rdb, distributor, partyApplicationsService)
 	partiesWalletService := partiesservice.NewPartiesWalletService(q, pool, rdb, utilsInstance, partiesService)
 	followsService := followsservice.NewFollowsService(q, rdb, partiesService, notificationsService)
 	electionGroupsService := electiongroupsservice.NewElectionGroupsService(q, rdb, distributor)
@@ -658,6 +658,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec-not-uploaded", controlCenterHandler.GetInecNotUploadedPollingUnits)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/agents-not-uploaded", controlCenterHandler.GetAgentsNotUploaded)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/pu-details", controlCenterHandler.GetPollingUnitResultDetails)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-units/agents", controlCenterHandler.GetPollingUnitAgents)
 		})
 
 		// polling unit results routes

@@ -11,7 +11,7 @@ import (
 	"free9ja/api/internal/utils"
 )
 
-const teamCacheTTL = db.RedisOneHourTTL
+const teamCacheTTL = db.RedisOneDayTTL
 
 // Team member representation for directory listings
 type TeamMemberItem struct {
@@ -141,7 +141,9 @@ func (s *Service) GetPollingAgents(ctx context.Context, partyID int16, electionG
 
 // Query ward election supervisors with territory boundaries
 func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32) ([]TeamMemberItem, error) {
+	// Narrowest scope first: return ward supervisors for a specific ward
 	if wardID > 0 {
+		// Check cache
 		cacheKey := fmt.Sprintf("%s%d:%d:ward:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, wardID)
 		if cached, ok := utils.GetCachedJSON[[]TeamMemberItem](ctx, s.rdb, cacheKey); ok {
 			return cached, nil
@@ -181,7 +183,9 @@ func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electio
 		return items, nil
 	}
 
+	// Next scope: return all ward supervisors across the requested LGA
 	if lgaID > 0 {
+		// Check cache
 		cacheKey := fmt.Sprintf("%s%d:%d:lga:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, lgaID)
 		if cached, ok := utils.GetCachedJSON[[]TeamMemberItem](ctx, s.rdb, cacheKey); ok {
 			return cached, nil
@@ -222,6 +226,7 @@ func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electio
 		return items, nil
 	}
 
+	// Fallback scope: return all ward supervisors across the state
 	cacheKey := fmt.Sprintf("%s%d:%d:state:%d", db.RedisTeamWardSupervisor, electionGroupID, partyID, stateID)
 	if cached, ok := utils.GetCachedJSON[[]TeamMemberItem](ctx, s.rdb, cacheKey); ok {
 		return cached, nil

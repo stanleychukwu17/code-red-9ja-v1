@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
-import { Award, CheckCircle2, Image as ImageIcon, MoveRight, Play, Video, X, XCircle } from "lucide-react";
+import { Image as ImageIcon, MoveRight, Play, Video, X } from "lucide-react";
+import { useElection } from "#/hooks/useElection";
+import { useElectionGroup } from "#/hooks/useElectionGroup";
+import { useUserParty } from "#/hooks/useUserParty";
 import { getPollingUnitResultDetails } from "#/lib/server/election-results";
+import { PreviewPartyScoresSidebar } from "./PreviewPartyScoresSidebar";
 
 export type PreviewPartyScore = {
   partyShortName: string;
   barColor?: string;
-  agentVotes?: number;
-  inecVotes?: number;
+  agentPartyVote?: number;
+  inecPartyVote?: number;
 };
 
 export type PreviewAgentSubmission = {
@@ -25,10 +29,6 @@ export type PreviewAgentSubmission = {
 export type ResultSheetPreviewData = {
   pu_data?: any;
   inec_data?: any;
-  electionGroupId?: number;
-  electionId?: number;
-  partyId?: number;
-  pollingUnitId?: number;
   scores?: PreviewPartyScore[];
   agents?: PreviewAgentSubmission[];
 };
@@ -40,60 +40,73 @@ type ResultSheetPreviewDialogProps = {
 
 // Displays side-by-side EC8A sheet images, party score comparisons, and agent submissions in a modal.
 export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPreviewDialogProps) {
+  const { party } = useUserParty();
+  const { selectedGroup } = useElectionGroup();
+  const { selectedElection } = useElection();
+  const electionGroupId = selectedGroup?.id;
+  const electionId = selectedElection?.id;
+  const partyId = party?.id;
+  const puData = data?.pu_data;
+  const inecData = data?.inec_data;
+  const includeInec = !inecData;   // Ask for INEC data only if we don't have it yet
+  const includeFinal = !puData;    // Ask for agent final data only if we don't have it yet
+  const pollingUnitId = puData?.polling_unit_id ?? inecData?.polling_unit_id;
+  const puName = puData?.polling_unit_name ?? inecData?.polling_unit_name ?? "";
+  const puCode = puData?.polling_unit_code ?? inecData?.polling_unit_code ?? "";
+
+  console.log(data)
+  // Track the INEC image, video toggle, and clicked agent inside the modal
   const [inec_result_image_url, setInecResultImageUrl] = useState<string | null>(null);
   const [showAgentVideo, setShowAgentVideo] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState<any>(null);
 
-  const puData = data?.pu_data;
-  const inecData = data?.inec_data;
 
-  const pollingUnitId = data?.pollingUnitId ?? puData?.polling_unit_id ?? inecData?.polling_unit_id;
-  const pollingUnitResultId = puData?.polling_unit_result_id;
-  const electionGroupId = data?.electionGroupId ?? puData?.election_group_id ?? inecData?.election_group_id;
-  const electionId = data?.electionId ?? puData?.election_id ?? inecData?.election_id;
-  const partyId = data?.partyId ?? puData?.party_id;
 
+  // Load this polling unit's agents and whichever result (INEC or final) the modal doesn't already have
   const fetchPUDetails = useServerFn(getPollingUnitResultDetails);
   const { data: puDetailsRes } = useQuery({
-    queryKey: ["pu-result-details", electionId, electionGroupId, partyId, pollingUnitId, pollingUnitResultId],
+    queryKey: ["pu-result-details", electionId, electionGroupId, partyId, pollingUnitId, includeInec, includeFinal],
     queryFn: () => fetchPUDetails({
       data: {
         partyId: partyId as number,
         electionId: electionId as number,
         electionGroupId: electionGroupId as number,
         pollingUnitId: pollingUnitId as number,
+        includeInec,
+        includeFinal,
       },
     }),
     enabled: Boolean(data && electionId && electionGroupId && partyId && pollingUnitId),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 10 * 60 * 1000, // 10minutes staleness
   });
+  const fetchedInecResult = puDetailsRes?.data?.inec_result; // the inec
+  const fetchedFinalResult = puDetailsRes?.data?.final_result;
+  const resolvedPuData = puData ?? fetchedFinalResult;
 
-  console.log(puDetailsRes)
+  // Show the clicked agent's image, or the main PU sheet image
+  const agentImageUrl = selectedAgent
+    ? selectedAgent.result_sheet_image_url || undefined
+    : resolvedPuData ? resolvedPuData.result_sheet_image_url || undefined : undefined;
 
-  const fetchedInecResult = puDetailsRes?.data?.inec_result;
+  // Show the clicked agent's video, or the main PU video
+  const agentVideoUrl = selectedAgent
+    ? selectedAgent.result_sheet_video_url || undefined
+    : resolvedPuData?.result_sheet_video_url || undefined;
 
   // Keep inec_result_image_url in sync whenever data or fetched PU details change
   useEffect(() => {
-    const nextInecUrl =
-      inecData?.result_sheet_image_url ?? fetchedInecResult?.result_sheet_image_url ?? null;
+    const nextInecUrl = inecData?.result_sheet_image_url ?? fetchedInecResult?.result_sheet_image_url ?? null;
     setInecResultImageUrl(nextInecUrl || null);
   }, [inecData, fetchedInecResult]);
 
-  const puName = puData?.polling_unit_name ?? inecData?.polling_unit_name ?? "";
-  const puCode = puData?.polling_unit_code ?? inecData?.polling_unit_code ?? "";
-  const agentImageUrl = selectedAgent
-    ? selectedAgent.result_sheet_image_url || undefined
-    : puData
-      ? (puData.result_sheet_image_url) : undefined;
-  const agentVideoUrl = selectedAgent
-    ? selectedAgent.result_sheet_video_url || undefined
-    : puData?.result_sheet_video_url || undefined;
 
+  // Add INEC and agent party vote counts so we can show if they match
   const scores = useMemo(() => {
     const baseScores = data?.scores ?? [];
     const fetchedInecScores: any[] = fetchedInecResult?.scores ?? [];
-    if (fetchedInecScores.length === 0) return baseScores;
+    const fetchedAgentScores: any[] = fetchedFinalResult?.candidate_results ?? [];
 
+    // Lookup table of INEC votes by party short name
     const inecVoteMap = new Map<string, number>();
     for (const sc of fetchedInecScores) {
       if (sc.party_short_name) {
@@ -101,17 +114,26 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
       }
     }
 
-    return baseScores.map((s) => ({
-      ...s,
-      inecVotes: s.inecVotes ?? inecVoteMap.get(s.partyShortName.toUpperCase()),
-    }));
-  }, [data?.scores, fetchedInecResult?.scores]);
+    // Lookup table of agent votes by party short name
+    const agentVoteMap = new Map<string, number>();
+    for (const sc of fetchedAgentScores) {
+      if (sc.party_short_name) {
+        agentVoteMap.set(sc.party_short_name.toUpperCase(), sc.vote_count ?? 0);
+      }
+    }
 
-  const maxVotes = Math.max(
-    ...scores.map((s) => Math.max(s.agentVotes ?? 0, s.inecVotes ?? 0)),
-    1,
-  );
+    return baseScores.map((s) => {
+      const key = s.partyShortName.toUpperCase();
+      return {
+        ...s,
+        agentPartyVote: s.agentPartyVote ?? agentVoteMap.get(key),
+        inecPartyVote: s.inecPartyVote ?? inecVoteMap.get(key),
+      };
+    });
+  }, [data?.scores, fetchedInecResult?.scores, fetchedFinalResult?.candidate_results]);
 
+
+  // Build the list of party agents and what happens when you click one
   const agents: PreviewAgentSubmission[] = useMemo(() => {
     if (data?.agents && data.agents.length > 0) return data.agents;
     const rawAgents: any[] = puDetailsRes?.data?.agents ?? [];
@@ -228,93 +250,12 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
               </div>
 
               {/* Right: Parties Scores Sidebar */}
-              <aside className="w-90 shrink-0 bg-card p-5 border-l border-border space-y-5">
-                <div>
-                  <h3 className="text-base font-semibold text-foreground inline-block border-b-2 border-emerald-400 pb-0.5">
-                    Parties scores
-                  </h3>
-                </div>
-
-                {scores.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No party scores extracted yet.</p>
-                ) : (
-                  <div className="space-y-5">
-                    {scores.map((sc, idx) => {
-                      const primaryVotes = sc.agentVotes ?? sc.inecVotes ?? 0;
-                      const widthPct = Math.max(12, Math.round((primaryVotes / maxVotes) * 100));
-                      const badgeColor = sc.barColor || "#10b981";
-                      const hasBoth = sc.agentVotes !== undefined && sc.inecVotes !== undefined;
-                      const isMatch = hasBoth && sc.agentVotes === sc.inecVotes;
-
-                      return (
-                        <div key={sc.partyShortName} className="flex items-start gap-3">
-                          <span
-                            className="size-10 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                            style={{ backgroundColor: badgeColor }}
-                          >
-                            {sc.partyShortName}
-                          </span>
-
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            {idx === 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                <Award className="size-3" />
-                                Leader
-                              </span>
-                            )}
-
-                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                              <div
-                                className="h-full rounded-full"
-                                style={{ width: `${widthPct}%`, backgroundColor: badgeColor }}
-                              />
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              {sc.agentVotes !== undefined && (
-                                <div className="min-w-0">
-                                  <p className="text-[10px] text-muted-foreground">Your agent</p>
-                                  <p className="font-semibold text-foreground tabular-nums">
-                                    {sc.partyShortName} - {sc.agentVotes}
-                                  </p>
-                                </div>
-                              )}
-
-                              {hasBoth && (
-                                <span
-                                  className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${isMatch ? "text-blue-600" : "text-red-600"
-                                    }`}
-                                >
-                                  {isMatch ? (
-                                    <CheckCircle2 className="size-3" />
-                                  ) : (
-                                    <XCircle className="size-3" />
-                                  )}
-                                  {isMatch ? "matches" : "mismatch"}
-                                </span>
-                              )}
-
-                              {sc.inecVotes !== undefined && (
-                                <div className="min-w-0 text-right ml-auto">
-                                  <p className="text-[10px] text-muted-foreground">Inec upload</p>
-                                  <p className="font-semibold text-foreground tabular-nums">
-                                    {sc.partyShortName} - {sc.inecVotes}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </aside>
+              <PreviewPartyScoresSidebar scores={scores} />
             </div>
 
             {/* Bottom: Agent Submissions Strip */}
             {agents.length > 0 && (
-              <div className="border-t border-border bg-muted/20 px-5 py-4 flex flex-wrap gap-3">
+              <div className="bg-muted/20 px-5 py-4 flex flex-wrap gap-3">
                 {agents.map((agent) => {
                   const initials = agent.agentName
                     .split(" ")
