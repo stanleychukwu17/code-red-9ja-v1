@@ -7,10 +7,10 @@
 import { SelectState } from "@repo/ui/components/selects/state-select";
 import { SelectLga } from "@repo/ui/components/selects/lga-select";
 import { SelectWard } from "@repo/ui/components/selects/ward-select";
+import { SelectPollingUnit } from "@repo/ui/components/selects/polling-unit-select";
 import { getStates } from "#/lib/server/countries";
 import { getLGAs, getPollingUnits, getWards } from "#/lib/server/applications";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
-import { useQuery } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
 
 export type ApplicationsFilterValues = {
@@ -19,7 +19,16 @@ export type ApplicationsFilterValues = {
   lgaId?: number;
   wardId?: number;
   pollingUnitId?: number;
+  role?: string;
 };
+
+const ROLE_FILTER_OPTIONS = [
+  { label: "All Roles", value: undefined },
+  { label: "Polling Agent", value: "polling_agent" },
+  { label: "Ward Supervisor", value: "ward_election_supervisor" },
+  { label: "LGA Supervisor", value: "lga_election_supervisor" },
+  { label: "State Supervisor", value: "state_election_supervisor" },
+] as const;
 
 export type ApplicationsFilterBarProps = {
   electionGroupId?: number;
@@ -32,6 +41,9 @@ export type ApplicationsFilterBarProps = {
   onWardChange?: (id?: number) => void;
   pollingUnitId?: number;
   onPollingUnitChange?: (id?: number) => void;
+  role?: string;
+  onRoleChange?: (role?: string) => void;
+  showRoleFilter?: boolean;
   onFiltersChange?: (filters: ApplicationsFilterValues) => void;
   onAcceptAll?: () => void;
   showAcceptAll?: boolean;
@@ -49,6 +61,9 @@ export function ApplicationsFilterBar({
   onWardChange,
   pollingUnitId,
   onPollingUnitChange,
+  role,
+  onRoleChange,
+  showRoleFilter = false,
   onFiltersChange,
   onAcceptAll,
   showAcceptAll = true,
@@ -57,28 +72,8 @@ export function ApplicationsFilterBar({
   // Load available election groups
   const { electionGroups, isLoading: isGroupsLoading } = useElectionGroup();
 
-  // Lazy-load polling units only after a ward is selected
-  const { data: unitsRes, isLoading: isUnitsLoading } = useQuery({
-    queryKey: ["polling-units-filter", stateId, lgaId, wardId],
-    queryFn: async () => {
-      const res = await getPollingUnits({
-        data: {
-          stateID: stateId,
-          lgaID: lgaId,
-          wardID: wardId,
-        },
-      });
-      return (res?.data?.polling_units ?? res?.data ?? []) as Array<{ id: number; name: string }>;
-    },
-    enabled: Boolean(wardId),
-    staleTime: Infinity,
-  });
-
-  // Normalize polling units list
-  const pollingUnits = Array.isArray(unitsRes) ? unitsRes : [];
-
   // Check if any filter is currently active
-  const hasActiveFilters = Boolean(electionGroupId || stateId || lgaId || wardId || pollingUnitId);
+  const hasActiveFilters = Boolean(electionGroupId || stateId || lgaId || wardId || pollingUnitId || role);
 
   const isLgaSelected = Boolean(lgaId);
   const acceptAllLabel = wardId ? "Accept all in Ward" : lgaId ? "Accept all in LGA" : "Accept all";
@@ -92,6 +87,7 @@ export function ApplicationsFilterBar({
         lgaId: undefined,
         wardId: undefined,
         pollingUnitId: undefined,
+        role: undefined,
       });
     }
     onElectionGroupChange?.(undefined);
@@ -99,10 +95,12 @@ export function ApplicationsFilterBar({
     onLgaChange?.(undefined);
     onWardChange?.(undefined);
     onPollingUnitChange?.(undefined);
+    onRoleChange?.(undefined);
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+    <div className="flex flex-col gap-2.5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
       {/* Left side: Cascaded Filter Dropdowns */}
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Election Group Selector (Native HTML Select) */}
@@ -117,6 +115,7 @@ export function ApplicationsFilterBar({
                 lgaId,
                 wardId,
                 pollingUnitId,
+                role,
               });
             }
             onElectionGroupChange?.(val);
@@ -149,6 +148,7 @@ export function ApplicationsFilterBar({
                   lgaId: undefined,
                   wardId: undefined,
                   pollingUnitId: undefined,
+                  role,
                 });
               }
               onStateChange?.(val);
@@ -177,6 +177,7 @@ export function ApplicationsFilterBar({
                   lgaId: val,
                   wardId: undefined,
                   pollingUnitId: undefined,
+                  role,
                 });
               }
               onLgaChange?.(val);
@@ -205,6 +206,7 @@ export function ApplicationsFilterBar({
                   lgaId,
                   wardId: val,
                   pollingUnitId: undefined,
+                  role,
                 });
               }
               onWardChange?.(val);
@@ -216,11 +218,16 @@ export function ApplicationsFilterBar({
 
         {/* Polling Unit Selector */}
         <div className="w-28 sm:w-32">
-          <select
-            value={pollingUnitId ? String(pollingUnitId) : ""}
-            disabled={!wardId || isUnitsLoading}
-            onChange={(e) => {
-              const val = e.target.value ? Number(e.target.value) : undefined;
+          <SelectPollingUnit
+            selectedId={pollingUnitId}
+            ward_id={wardId}
+            disabled={!wardId}
+            fetchPollingUnits={({ data }) =>
+              getPollingUnits({ data: { wardID: data.ward_id, lgaID: data.lga_id } })
+            }
+            showAll="All Units"
+            update={(pu) => {
+              const val = pu?.id ? Number(pu.id) : undefined;
               if (onFiltersChange) {
                 onFiltersChange({
                   electionGroupId,
@@ -228,21 +235,13 @@ export function ApplicationsFilterBar({
                   lgaId,
                   wardId,
                   pollingUnitId: val,
+                  role,
                 });
               }
               onPollingUnitChange?.(val);
             }}
-            className="w-full h-11 px-3 rounded-12 border border-[#dddddd] bg-white text-[14px] text-[#404040] truncate outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option value="">
-              {isUnitsLoading ? "Loading..." : "All Units"}
-            </option>
-            {pollingUnits.map((pu) => (
-              <option key={pu.id} value={String(pu.id)}>
-                {pu.name}
-              </option>
-            ))}
-          </select>
+            className="h-11 px-3.5 rounded-12 border border-[#dddddd] bg-white text-[14px] text-[#404040] disabled:opacity-50"
+          />
         </div>
 
         {/* Clear Filters button */}
@@ -282,6 +281,42 @@ export function ApplicationsFilterBar({
           </button>
         )}
       </div>
+      </div>
+
+      {/* Role Filter Pill Tabs */}
+      {showRoleFilter && (
+        <div className="flex flex-wrap items-center gap-2">
+          {ROLE_FILTER_OPTIONS.map((opt) => {
+            const isActive = (role || undefined) === opt.value;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => {
+                  if (onFiltersChange) {
+                    onFiltersChange({
+                      electionGroupId,
+                      stateId,
+                      lgaId,
+                      wardId,
+                      pollingUnitId,
+                      role: opt.value,
+                    });
+                  }
+                  onRoleChange?.(opt.value);
+                }}
+                className={`h-8 rounded-full px-3.5 text-xs font-medium transition cursor-pointer ${
+                  isActive
+                    ? "bg-[#262626] text-white"
+                    : "border border-[#dddddd] bg-white text-[#404040] hover:bg-neutral-50"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -406,6 +406,7 @@ func (h *Handler) ListApplications(w http.ResponseWriter, r *http.Request) {
 	lgaID := utils.ParseQueryInt[int32](q, "lga_id")
 	wardID := utils.ParseQueryInt[int32](q, "ward_id")
 	pollingUnitID := utils.ParseQueryInt[int32](q, "polling_unit_id")
+	role := strings.TrimSpace(q.Get("role"))
 	activeElectionOnly := q.Get("active_election_only") == "true"
 
 	// Enforce visibility scoping & explicit RBAC checks using claims and permissions service
@@ -469,6 +470,7 @@ func (h *Handler) ListApplications(w http.ResponseWriter, r *http.Request) {
 		LgaID:              lgaID,
 		WardID:             wardID,
 		PollingUnitID:      pollingUnitID,
+		Role:               role,
 		ActiveElectionOnly: activeElectionOnly,
 		Limit:              limit,
 		Cursor:             cursor,

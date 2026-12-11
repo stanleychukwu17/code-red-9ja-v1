@@ -29,7 +29,7 @@ function ContactListSection({
       ) : (
         <div className="space-y-2.5">
           {people.map((person) => {
-            const fullName = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || "Party Agent";
+            const fullName = person.user_name || `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || "Party Agent";
             const initials = fullName
               .split(" ")
               .map((n: string) => n[0])

@@ -371,8 +371,10 @@ func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Req
 
 // GetPollingUnitAgents returns assigned polling unit agents and ward supervisors for one polling unit.
 func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
+	// Get the user's party info from the request context
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
+	// Read and check election_group_id and polling_unit_id from the URL
 	q := r.URL.Query()
 	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
 	pollingUnitID := parsePositiveInt32(q.Get("polling_unit_id"))
@@ -381,11 +383,13 @@ func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Load the agents and ward supervisors for this polling unit
 	data, err := h.service.GetPUAgentsAndWardSupervisors(r.Context(), *electionGroupID, access.PartyID, *pollingUnitID)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling unit agents")
 		return
 	}
 
+	// Send the agents and supervisors back as JSON
 	h.utils.RespondSuccessData(w, http.StatusOK, "Polling unit agents fetched", data)
 }

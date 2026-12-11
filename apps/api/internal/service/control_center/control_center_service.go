@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
+	teamservice "free9ja/api/internal/service/team"
 	"free9ja/api/internal/utils"
 
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,11 @@ type ElectionLookup interface {
 	GetElectionByID(ctx context.Context, id int32) (queries.ElectionDetails, error)
 }
 
+type TeamLookup interface {
+	GetPollingAgents(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32, pollingUnitID int32) ([]teamservice.TeamMemberItem, error)
+	GetWardSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32) ([]teamservice.TeamMemberItem, error)
+}
+
 type Service struct {
 	queries                      *queries.Queries
 	rdb                          *redis.Client
@@ -53,6 +59,7 @@ type Service struct {
 	wardsService                 WardLookup
 	pollingUnitsService          PollingUnitLookup
 	electionsService             ElectionLookup
+	teamService                  TeamLookup
 }
 
 type ScopedGeoFilters struct {
@@ -76,6 +83,7 @@ func NewService(
 	wardsService WardLookup,
 	pollingUnitsService PollingUnitLookup,
 	electionsService ElectionLookup,
+	teamService TeamLookup,
 ) *Service {
 	return &Service{
 		queries:                      q,
@@ -87,6 +95,7 @@ func NewService(
 		wardsService:                 wardsService,
 		pollingUnitsService:          pollingUnitsService,
 		electionsService:             electionsService,
+		teamService:                  teamService,
 	}
 }
 
@@ -964,34 +973,31 @@ func (s *Service) GetPollingUnitDetails(ctx context.Context, params GetPollingUn
 }
 
 type PUAgentsAndSupervisorsResponse struct {
-	Agents          []queries.ListControlCenterPUAgentsRow              `json:"agents"`
-	WardSupervisors []queries.ListControlCenterWardSupervisorsByPURow `json:"ward_supervisors"`
+	Agents          []teamservice.TeamMemberItem `json:"agents"`
+	WardSupervisors []teamservice.TeamMemberItem `json:"ward_supervisors"`
 }
 
-// GetPUAgentsAndWardSupervisors returns assigned polling unit agents and ward supervisors for one polling unit.
+// GetPUAgentsAndWardSupervisors returns assigned polling unit agents and ward supervisors for one polling unit using cached team rosters.
 func (s *Service) GetPUAgentsAndWardSupervisors(ctx context.Context, electionGroupID int32, partyID int16, pollingUnitID int32) (*PUAgentsAndSupervisorsResponse, error) {
-	agents, err := s.queries.ListControlCenterPUAgents(ctx, queries.ListControlCenterPUAgentsParams{
-		ElectionGroupID: electionGroupID,
-		PartyID:         partyID,
-		PollingUnitID:   pollingUnitID,
-	})
+	agents, err := s.teamService.GetPollingAgents(ctx, partyID, electionGroupID, 0, 0, 0, pollingUnitID)
 	if err != nil {
 		return nil, err
 	}
 	if agents == nil {
-		agents = []queries.ListControlCenterPUAgentsRow{}
+		agents = []teamservice.TeamMemberItem{}
 	}
 
-	wardSupervisors, err := s.queries.ListControlCenterWardSupervisorsByPU(ctx, queries.ListControlCenterWardSupervisorsByPUParams{
-		PollingUnitID:   pollingUnitID,
-		ElectionGroupID: electionGroupID,
-		PartyID:         partyID,
-	})
+	pu, err := s.pollingUnitsService.GetPollingUnitByID(ctx, pollingUnitID)
+	if err != nil {
+		return nil, err
+	}
+
+	wardSupervisors, err := s.teamService.GetWardSupervisors(ctx, partyID, electionGroupID, 0, 0, pu.WardID)
 	if err != nil {
 		return nil, err
 	}
 	if wardSupervisors == nil {
-		wardSupervisors = []queries.ListControlCenterWardSupervisorsByPURow{}
+		wardSupervisors = []teamservice.TeamMemberItem{}
 	}
 
 	return &PUAgentsAndSupervisorsResponse{

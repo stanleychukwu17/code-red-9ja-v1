@@ -538,6 +538,7 @@ type ListApplicationsInput struct {
 	LgaID              int32
 	WardID             int32
 	PollingUnitID      int32
+	Role               string
 	ActiveElectionOnly bool
 	Limit              int32
 	Cursor             int64
@@ -564,6 +565,7 @@ func (s *Service) ListApplications(ctx context.Context, input ListApplicationsIn
 			LgaID:           input.LgaID,
 			WardID:          input.WardID,
 			PollingUnitID:   input.PollingUnitID,
+			Role:            input.Role,
 			Cursor:          input.Cursor,
 			LimitVal:        input.Limit,
 		})

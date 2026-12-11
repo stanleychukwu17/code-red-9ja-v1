@@ -23,6 +23,7 @@ export function useApplicationsFilters() {
   const lgaId = parseNumberParam(search?.lga_id);
   const wardId = parseNumberParam(search?.ward_id);
   const pollingUnitId = parseNumberParam(search?.polling_unit_id);
+  const role = typeof search?.role === "string" && search.role.trim() ? search.role.trim() : undefined;
 
   const handleFiltersChange = (
     filters: ApplicationsFilterValues,
@@ -37,6 +38,7 @@ export function useApplicationsFilters() {
           lga_id: filters.lgaId,
           ward_id: filters.wardId,
           polling_unit_id: filters.pollingUnitId,
+          role: filters.role,
         };
 
         // Strip undefined or empty keys to keep the URL clean
@@ -58,6 +60,7 @@ export function useApplicationsFilters() {
     lgaId,
     wardId,
     pollingUnitId,
+    role,
     handleFiltersChange,
   };
 }

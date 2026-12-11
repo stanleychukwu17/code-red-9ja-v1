@@ -32,13 +32,13 @@ const PAGE_LIMIT = 50;
  */
 function RouteComponent() {
   const { partyShortName } = Route.useParams();
-  const { electionGroupId, stateId, lgaId, wardId, pollingUnitId, handleFiltersChange } = useApplicationsFilters();
+  const { electionGroupId, stateId, lgaId, wardId, pollingUnitId, role, handleFiltersChange } = useApplicationsFilters();
   const { party } = useUserParty();
   const partyId = party?.id;
 
   // Cursor-paginated accepted applications (primary list)
   const { data: acceptedPages, isLoading: isAcceptedLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteQuery({
-    queryKey: QUERY_KEYS.applications.list("accepted", partyId, electionGroupId, stateId, lgaId, wardId, pollingUnitId),
+    queryKey: QUERY_KEYS.applications.list("accepted", partyId, electionGroupId, stateId, lgaId, wardId, pollingUnitId, role),
     queryFn: ({ pageParam }) => getApplications({
       data: {
         status: "accepted",
@@ -50,6 +50,7 @@ function RouteComponent() {
         lgaId,
         wardId,
         pollingUnitId,
+        role,
       },
     }),
 
@@ -92,6 +93,7 @@ function RouteComponent() {
           lga_id: lgaId,
           ward_id: wardId,
           polling_unit_id: pollingUnitId,
+          role,
         })}
       />
       <ApplicationsFilterBar
@@ -100,6 +102,8 @@ function RouteComponent() {
         lgaId={lgaId}
         wardId={wardId}
         pollingUnitId={pollingUnitId}
+        role={role}
+        showRoleFilter
         onFiltersChange={handleFiltersChange}
         showAcceptAll={false}
       />

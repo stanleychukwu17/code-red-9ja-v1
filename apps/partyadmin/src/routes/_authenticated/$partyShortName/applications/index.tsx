@@ -36,7 +36,7 @@ const PAGE_LIMIT = 50;
  */
 function RouteComponent() {
   const { partyShortName } = Route.useParams();
-  const { electionGroupId, stateId, lgaId, wardId, pollingUnitId, handleFiltersChange } = useApplicationsFilters();
+  const { electionGroupId, stateId, lgaId, wardId, pollingUnitId, role, handleFiltersChange } = useApplicationsFilters();
   const { party } = useUserParty();
   const partyId = party?.id;
   const queryClient = useQueryClient();
@@ -81,7 +81,7 @@ function RouteComponent() {
 
   // Cursor-paginated pending applications (primary list)
   const { data: pendingPages, isLoading: isPendingLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteQuery({
-    queryKey: QUERY_KEYS.applications.list("pending", partyId, electionGroupId, stateId, lgaId, wardId, pollingUnitId),
+    queryKey: QUERY_KEYS.applications.list("pending", partyId, electionGroupId, stateId, lgaId, wardId, pollingUnitId, role),
     initialPageParam: undefined as number | undefined,
     // Only query once required election group and state filters are selected
     enabled: Boolean(partyId && electionGroupId && stateId),
@@ -96,6 +96,7 @@ function RouteComponent() {
         lgaId,
         wardId,
         pollingUnitId,
+        role,
       },
     }),
     // Resolve next cursor from either root or nested meta payload
@@ -132,6 +133,7 @@ function RouteComponent() {
           lga_id: lgaId,
           ward_id: wardId,
           polling_unit_id: pollingUnitId,
+          role,
         })}
       />
 
@@ -141,6 +143,8 @@ function RouteComponent() {
         lgaId={lgaId}
         wardId={wardId}
         pollingUnitId={pollingUnitId}
+        role={role}
+        showRoleFilter
         onFiltersChange={handleFiltersChange}
         onAcceptAll={() => setIsConfirmOpen(true)}
         showAcceptAll={true}

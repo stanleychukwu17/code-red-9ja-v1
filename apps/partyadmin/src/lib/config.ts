@@ -314,6 +314,7 @@ export const QUERY_KEYS = {
       lgaId?: number,
       wardId?: number,
       pollingUnitId?: number,
+      role?: string,
     ) =>
       [
         "applications",
@@ -324,6 +325,7 @@ export const QUERY_KEYS = {
         lgaId,
         wardId,
         pollingUnitId,
+        role,
       ] as const,
   },
 

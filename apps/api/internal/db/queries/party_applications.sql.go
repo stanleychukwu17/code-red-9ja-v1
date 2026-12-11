@@ -492,9 +492,10 @@ WHERE
   ($5::integer = 0 OR pa.lga_id = $5) AND
   ($6::integer = 0 OR pa.ward_id = $6) AND
   ($7::integer = 0 OR pa.polling_unit_id = $7) AND
-  ($8::bigint = 0 OR pa.id < $8)
+  ($8::text = '' OR pa.role = $8) AND
+  ($9::bigint = 0 OR pa.id < $9)
 ORDER BY pa.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListPartyApplicationsForAdminParams struct {
@@ -505,6 +506,7 @@ type ListPartyApplicationsForAdminParams struct {
 	LgaID           int32  `json:"lga_id"`
 	WardID          int32  `json:"ward_id"`
 	PollingUnitID   int32  `json:"polling_unit_id"`
+	Role            string `json:"role"`
 	Cursor          int64  `json:"cursor"`
 	LimitVal        int32  `json:"limit_val"`
 }
@@ -565,6 +567,7 @@ func (q *Queries) ListPartyApplicationsForAdmin(ctx context.Context, arg ListPar
 		arg.LgaID,
 		arg.WardID,
 		arg.PollingUnitID,
+		arg.Role,
 		arg.Cursor,
 		arg.LimitVal,
 	)

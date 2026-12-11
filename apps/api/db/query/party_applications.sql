@@ -102,6 +102,7 @@ WHERE
   (sqlc.arg(lga_id)::integer = 0 OR pa.lga_id = sqlc.arg(lga_id)) AND
   (sqlc.arg(ward_id)::integer = 0 OR pa.ward_id = sqlc.arg(ward_id)) AND
   (sqlc.arg(polling_unit_id)::integer = 0 OR pa.polling_unit_id = sqlc.arg(polling_unit_id)) AND
+  (sqlc.arg(role)::text = '' OR pa.role = sqlc.arg(role)) AND
   (sqlc.arg(cursor)::bigint = 0 OR pa.id < sqlc.arg(cursor))
 ORDER BY pa.id DESC
 LIMIT sqlc.arg(limit_val);
