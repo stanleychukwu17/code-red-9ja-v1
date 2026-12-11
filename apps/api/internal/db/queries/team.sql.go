@@ -18,6 +18,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     les.role_type,
     COALESCE(l.state_name, '')::varchar AS state_name,
     COALESCE(l.name, '')::varchar AS lga_name,
@@ -50,6 +59,7 @@ type GetTeamLgaSupervisorsByLgaRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -77,6 +87,7 @@ func (q *Queries) GetTeamLgaSupervisorsByLga(ctx context.Context, arg GetTeamLga
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -105,6 +116,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     les.role_type,
     COALESCE(l.state_name, '')::varchar AS state_name,
     COALESCE(l.name, '')::varchar AS lga_name,
@@ -137,6 +157,7 @@ type GetTeamLgaSupervisorsByStateRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -164,6 +185,7 @@ func (q *Queries) GetTeamLgaSupervisorsByState(ctx context.Context, arg GetTeamL
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -192,6 +214,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     pua.role_type,
     COALESCE(pu.state_name, '')::varchar AS state_name,
     COALESCE(pu.lga_name, '')::varchar AS lga_name,
@@ -224,6 +255,7 @@ type GetTeamPollingAgentsByPollingUnitRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -251,6 +283,7 @@ func (q *Queries) GetTeamPollingAgentsByPollingUnit(ctx context.Context, arg Get
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -279,6 +312,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     pua.role_type,
     COALESCE(pu.state_name, '')::varchar AS state_name,
     COALESCE(pu.lga_name, '')::varchar AS lga_name,
@@ -315,6 +357,7 @@ type GetTeamPollingAgentsByWardRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -348,6 +391,7 @@ func (q *Queries) GetTeamPollingAgentsByWard(ctx context.Context, arg GetTeamPol
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -376,6 +420,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     ses.role_type,
     COALESCE(s.name, '')::varchar AS state_name,
     ''::varchar AS lga_name,
@@ -408,6 +461,7 @@ type GetTeamStateSupervisorsByStateRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -435,6 +489,7 @@ func (q *Queries) GetTeamStateSupervisorsByState(ctx context.Context, arg GetTea
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -463,6 +518,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -497,6 +561,7 @@ type GetTeamWardSupervisorsByLgaRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -529,6 +594,7 @@ func (q *Queries) GetTeamWardSupervisorsByLga(ctx context.Context, arg GetTeamWa
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -557,6 +623,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -589,6 +664,7 @@ type GetTeamWardSupervisorsByStateRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -616,6 +692,7 @@ func (q *Queries) GetTeamWardSupervisorsByState(ctx context.Context, arg GetTeam
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,
@@ -644,6 +721,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -676,6 +762,7 @@ type GetTeamWardSupervisorsByWardRow struct {
 	UserName        string      `json:"user_name"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
+	Phones          []string    `json:"phones"`
 	RoleType        pgtype.Text `json:"role_type"`
 	StateName       string      `json:"state_name"`
 	LgaName         string      `json:"lga_name"`
@@ -703,6 +790,7 @@ func (q *Queries) GetTeamWardSupervisorsByWard(ctx context.Context, arg GetTeamW
 			&i.UserName,
 			&i.AvatarUrl,
 			&i.Phone,
+			&i.Phones,
 			&i.RoleType,
 			&i.StateName,
 			&i.LgaName,

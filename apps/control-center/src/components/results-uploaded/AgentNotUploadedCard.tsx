@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
+import { AppAvatar } from "@repo/ui/components/avatar";
 import { Loader2, MoveRight, Phone } from "lucide-react";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useUserParty } from "#/hooks/useUserParty";
@@ -12,15 +13,13 @@ type AgentNotUploadedCardProps = {
   item: any;
 };
 
-function ContactListSection({
-  title,
-  people,
-  emptyText,
-}: {
+type ContactListSectionProps = {
   title: string;
   people: any[];
   emptyText: string;
-}) {
+};
+
+function ContactListSection({ title, people, emptyText }: ContactListSectionProps) {
   return (
     <div className="space-y-2">
       <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
@@ -29,24 +28,20 @@ function ContactListSection({
       ) : (
         <div className="space-y-2.5">
           {people.map((person) => {
-            const fullName = person.user_name || `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || "Party Agent";
-            const initials = fullName
-              .split(" ")
-              .map((n: string) => n[0])
-              .join("")
-              .slice(0, 2)
-              .toUpperCase();
-            const phones: string[] = person.phone ? [person.phone] : [];
+            const fullName = person.user_name || "Party Agent";
+            const phones: string[] = person.phones?.length ? person.phones : person.phone ? [person.phone] : [];
 
             return (
               <div
-                key={person.assignment_id ?? person.user_id}
+                key={person.id ?? person.user_id}
                 className="rounded-xl bg-sidebar-softer/70 p-3.5 space-y-2.5"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="size-8 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
-                    {initials}
-                  </span>
+                  <AppAvatar
+                    src={person.avatar_url}
+                    alt={fullName}
+                    className="size-8 shrink-0 rounded-full"
+                  />
                   <p className="text-sm font-semibold text-foreground">{fullName}</p>
                 </div>
                 {phones.length > 0 && (

@@ -5,6 +5,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     pua.role_type,
     COALESCE(pu.state_name, '')::varchar AS state_name,
     COALESCE(pu.lga_name, '')::varchar AS lga_name,
@@ -31,6 +40,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     pua.role_type,
     COALESCE(pu.state_name, '')::varchar AS state_name,
     COALESCE(pu.lga_name, '')::varchar AS lga_name,
@@ -59,6 +77,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -85,6 +112,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -112,6 +148,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     wes.role_type,
     COALESCE(w.state_name, '')::varchar AS state_name,
     COALESCE(w.lga_name, '')::varchar AS lga_name,
@@ -138,6 +183,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     les.role_type,
     COALESCE(l.state_name, '')::varchar AS state_name,
     COALESCE(l.name, '')::varchar AS lga_name,
@@ -164,6 +218,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     les.role_type,
     COALESCE(l.state_name, '')::varchar AS state_name,
     COALESCE(l.name, '')::varchar AS lga_name,
@@ -190,6 +253,15 @@ SELECT
     COALESCE(u.full_name, '')::varchar AS user_name,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
+    COALESCE(
+      ARRAY(
+        SELECT upn.phone::text
+        FROM users_phone_numbers upn
+        WHERE upn.user_id = u.id AND upn.is_active = TRUE
+        ORDER BY upn.is_default DESC, upn.id ASC
+      ),
+      '{}'::text[]
+    )::text[] AS phones,
     ses.role_type,
     COALESCE(s.name, '')::varchar AS state_name,
     ''::varchar AS lga_name,

@@ -256,69 +256,54 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
             {/* Bottom: Agent Submissions Strip */}
             {agents.length > 0 && (
               <div className="bg-muted/20 px-5 py-4 flex flex-wrap gap-3">
-                {agents.map((agent) => {
-                  const initials = agent.agentName
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase();
+                {agents.map((agent) => (
+                  <div
+                    key={agent.id}
+                    className="inline-flex items-center gap-3 rounded-full border border-border bg-card px-4 py-2 shadow-xs"
+                  >
+                    <img
+                      src={agent.avatarUrl}
+                      alt={agent.agentName}
+                      className="size-9 rounded-full object-cover shrink-0"
+                    />
 
-                  return (
-                    <div
-                      key={agent.id}
-                      className="inline-flex items-center gap-3 rounded-full border border-border bg-card px-4 py-2 shadow-xs"
-                    >
-                      {agent.avatarUrl ? (
-                        <img
-                          src={agent.avatarUrl}
-                          alt={agent.agentName}
-                          className="size-9 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <span className="size-9 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
-                          {initials}
-                        </span>
-                      )}
-
-                      <div className="min-w-0 space-y-0.5">
-                        {agent.partyLabel && (
-                          <p className="text-[10px] text-muted-foreground leading-none">
-                            {agent.partyLabel}
-                          </p>
-                        )}
-                        <p className="text-xs font-semibold text-foreground truncate">
-                          {agent.agentName}
+                    <div className="min-w-0 space-y-0.5">
+                      {agent.partyLabel && (
+                        <p className="text-[10px] text-muted-foreground leading-none">
+                          {agent.partyLabel}
                         </p>
-                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                          {agent.hasImage && (
-                            <span className="inline-flex items-center gap-1">
-                              <ImageIcon className="size-3" />
-                              uploaded image
-                            </span>
-                          )}
-                          {agent.hasVideo && (
-                            <span className="inline-flex items-center gap-1">
-                              <Video className="size-3" />
-                              uploaded video
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {agent.onSelect && (
-                        <button
-                          type="button"
-                          onClick={agent.onSelect}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline ml-2 cursor-pointer"
-                        >
-                          <span>See here</span>
-                          <MoveRight className="size-3" />
-                        </button>
                       )}
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {agent.agentName}
+                      </p>
+                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                        {agent.hasImage && (
+                          <span className="inline-flex items-center gap-1">
+                            <ImageIcon className="size-3" />
+                            uploaded image
+                          </span>
+                        )}
+                        {agent.hasVideo && (
+                          <span className="inline-flex items-center gap-1">
+                            <Video className="size-3" />
+                            uploaded video
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  );
-                })}
+
+                    {agent.onSelect && (
+                      <button
+                        type="button"
+                        onClick={agent.onSelect}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline ml-2 cursor-pointer"
+                      >
+                        <span>See here</span>
+                        <MoveRight className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -979,6 +979,7 @@ type PUAgentsAndSupervisorsResponse struct {
 
 // GetPUAgentsAndWardSupervisors returns assigned polling unit agents and ward supervisors for one polling unit using cached team rosters.
 func (s *Service) GetPUAgentsAndWardSupervisors(ctx context.Context, electionGroupID int32, partyID int16, pollingUnitID int32) (*PUAgentsAndSupervisorsResponse, error) {
+	// Fetch PU agents from Redis-cached team roster
 	agents, err := s.teamService.GetPollingAgents(ctx, partyID, electionGroupID, 0, 0, 0, pollingUnitID)
 	if err != nil {
 		return nil, err
@@ -987,11 +988,13 @@ func (s *Service) GetPUAgentsAndWardSupervisors(ctx context.Context, electionGro
 		agents = []teamservice.TeamMemberItem{}
 	}
 
+	// Resolve the polling unit's ward ID from Redis cache so we can look up its ward supervisors
 	pu, err := s.pollingUnitsService.GetPollingUnitByID(ctx, pollingUnitID)
 	if err != nil {
 		return nil, err
 	}
 
+	// Fetch ward supervisors for that ward from Redis-cached team roster
 	wardSupervisors, err := s.teamService.GetWardSupervisors(ctx, partyID, electionGroupID, 0, 0, pu.WardID)
 	if err != nil {
 		return nil, err

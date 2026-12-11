@@ -191,8 +191,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pageVerificationsService := pageverificationsservice.NewPageVerificationsService(q, rdb, usersService, partiesService, auditService)
 	filesService := filesservice.NewFilesService(q, r2Svc, distributor)
 	campaignGroupsService := campaigngroupsservice.NewCampaignGroupsService(q, pool, rdb, partiesService)
-	controlCenterService := controlcenterservice.NewService(q, rdb, senatorialDistrictsService, federalConstituenciesService, stateAssemblyConstituenciesService, bodiesService, wardsService, pollingUnitsService, electionsService)
 	teamService := teamservice.NewService(q, rdb)
+	controlCenterService := controlcenterservice.NewService(q, rdb, senatorialDistrictsService, federalConstituenciesService, stateAssemblyConstituenciesService, bodiesService, wardsService, pollingUnitsService, electionsService, teamService)
 
 	// Wire services needed for background task processing
 	if processor != nil {
