@@ -183,6 +183,9 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 		InecMismatchCodes:        mismatchCodes,
 		InecMismatchReasons:      mismatchReasons,
 		AllAgentsMatched:         allAgentsMatched,
+		ResultStatus:             utils.PgTextFromString(result.Status),
+		DisputeCodes:             result.DisputeCodes,
+		DisputedReason:           result.DisputedReason,
 		PuOutcome:                utils.PgTextFromString(result.PuOutcome),
 		DisruptionCode:           result.DisruptionCode,
 	})

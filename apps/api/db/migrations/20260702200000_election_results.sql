@@ -103,7 +103,7 @@ CREATE TABLE polling_unit_results (
   result_sheet_video_file_id BIGINT,
 
   -- Gemini AI verification lifecycle
-  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'confirmed', 'disputed', 'nullified')),
+  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
   pu_outcome               VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
   disruption_code          VARCHAR(50),
   
@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS polling_unit_result_scores (
   polling_unit_id   INTEGER     REFERENCES polling_units(id) ON DELETE CASCADE NOT NULL,
 
   vote_count        INTEGER     NOT NULL DEFAULT 0 CHECK (vote_count >= 0),
+  outcome           VARCHAR(10) NOT NULL DEFAULT 'lost' CHECK (outcome IN ('won', 'tie', 'lost')),
   agent_name        VARCHAR(255),
   has_signature     BOOLEAN     NOT NULL DEFAULT FALSE,
 
@@ -204,6 +205,9 @@ CREATE TABLE election_polling_unit_final_results (
   inec_mismatch_codes         TEXT[]  NOT NULL DEFAULT '{}',
   inec_mismatch_reasons       TEXT[]  NOT NULL DEFAULT '{}',
   all_agents_matched          BOOLEAN,
+  result_status               VARCHAR(30) NOT NULL DEFAULT 'ai_verified' CHECK (result_status IN ('ai_verified', 'disputed')),
+  dispute_codes               TEXT[] NOT NULL DEFAULT '{}',
+  disputed_reason             TEXT,
   pu_outcome                  VARCHAR(30) NOT NULL DEFAULT 'concluded' CHECK (pu_outcome IN ('concluded', 'disrupted')),
   disruption_code             VARCHAR(50),
 
@@ -269,7 +273,7 @@ CREATE TABLE IF NOT EXISTS collation_results (
 
   -- Gemini AI verification lifecycle
   status                   VARCHAR(30) NOT NULL DEFAULT 'submitted'
-                           CHECK (status IN ('submitted', 'ai_verified', 'confirmed', 'disputed', 'nullified')),
+                           CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
   ai_extracted_data        JSONB,
   is_valid_result_sheet    BOOLEAN,
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,
@@ -334,7 +338,7 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
 
   -- Gemini AI verification lifecycle
   status                   VARCHAR(30) NOT NULL DEFAULT 'submitted'
-                           CHECK (status IN ('submitted', 'ai_verified', 'confirmed', 'disputed', 'nullified')),
+                           CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
   ai_extracted_data        JSONB,
   is_valid_result_sheet    BOOLEAN,
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,
@@ -362,6 +366,7 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_result_scores (
   polling_unit_id   INTEGER     REFERENCES polling_units(id) ON DELETE CASCADE NOT NULL,
 
   vote_count        INTEGER     NOT NULL DEFAULT 0 CHECK (vote_count >= 0),
+  outcome           VARCHAR(10) NOT NULL DEFAULT 'lost' CHECK (outcome IN ('won', 'tie', 'lost')),
   agent_name        VARCHAR(255),
   has_signature     BOOLEAN     NOT NULL DEFAULT FALSE,
 

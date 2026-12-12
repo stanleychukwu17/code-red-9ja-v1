@@ -4,9 +4,7 @@ package constants
 const (
 	ResultStatusSubmitted  = "submitted"
 	ResultStatusAIVerified = "ai_verified"
-	ResultStatusConfirmed  = "confirmed"
 	ResultStatusDisputed   = "disputed"
-	ResultStatusNullified  = "nullified"
 )
 
 // Polling unit election outcomes (mirrors DB CHECK constraint on polling_unit_results and election_polling_unit_final_results).

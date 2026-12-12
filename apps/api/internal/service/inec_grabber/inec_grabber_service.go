@@ -1540,6 +1540,7 @@ func (s *INECGrabberService) saveINECResultScores(ctx context.Context, inecResul
 		slog.Warn("failed to clear old INEC result scores", "inec_result_id", inecResultID, "err", err)
 		return
 	}
+	outcomes := utils.ComputePartyScoreOutcomes(candidates)
 	for _, c := range candidates {
 		shortName := strings.ToUpper(strings.TrimSpace(c.PartyShortName))
 		if shortName == "" {
@@ -1552,6 +1553,7 @@ func (s *INECGrabberService) saveINECResultScores(ctx context.Context, inecResul
 			PollingUnitID:   pollingUnitID,
 			PartyShortName:  shortName,
 			VoteCount:       int32(c.VoteCount),
+			Outcome:         outcomes[shortName],
 			AgentName:       utils.PgTextFromString(strings.TrimSpace(c.AgentName)),
 			HasSignature:    c.HasSignature,
 		}); err != nil {

@@ -332,3 +332,49 @@ func NeedsFallbackEscalation(extracted *GeminiExtractedResult) bool {
 	// All arithmetic checks reconciled with high confidence; no escalation required
 	return false
 }
+
+// ComputePartyScoreOutcomes returns each normalized party's polling unit outcome ("won", "tie", or "lost").
+// Duplicate party entries keep the last non-empty row's vote count (matching upsert behavior); 0-vote sheets yield "lost".
+func ComputePartyScoreOutcomes(parties []GeminiExtractedPartyScore) map[string]string {
+	votesByParty := make(map[string]int, len(parties))
+
+	// Deduplicate by normalized party acronym so any duplicate OCR rows resolve to the last entry, matching DB upserts.
+	for _, p := range parties {
+		shortName := strings.ToUpper(strings.TrimSpace(p.PartyShortName))
+		if shortName == "" {
+			continue
+		}
+		// Clamp negative counts to 0 so invalid OCR values don't skew the comparison.
+		votesByParty[shortName] = max(0, p.VoteCount)
+	}
+
+	// Find the highest vote count and how many parties achieved it (ignoring 0-vote ties) to distinguish a win from a tie.
+	maxVotes := 0
+	topCount := 0
+	for _, votes := range votesByParty {
+		if votes > maxVotes {
+			maxVotes = votes
+			topCount = 1
+		} else if votes == maxVotes && votes > 0 {
+			topCount++
+		}
+	}
+
+	// Assign each party its polling unit outcome based on whether it uniquely or jointly holds maxVotes (> 0).
+	outcomes := make(map[string]string, len(votesByParty))
+	for shortName, votes := range votesByParty {
+		switch {
+		case maxVotes > 0 && votes == maxVotes && topCount > 1:
+			// Multiple parties tied for the highest non-zero vote count.
+			outcomes[shortName] = "tie"
+		case maxVotes > 0 && votes == maxVotes:
+			// Sole party with the highest non-zero vote count.
+			outcomes[shortName] = "won"
+		default:
+			// Trailing party or a 0-vote sheet where no party won.
+			outcomes[shortName] = "lost"
+		}
+	}
+
+	return outcomes
+}

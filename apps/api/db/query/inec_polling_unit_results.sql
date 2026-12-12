@@ -109,6 +109,7 @@ INSERT INTO inec_polling_unit_result_scores (
   party_id,
   party_short_name,
   vote_count,
+  outcome,
   agent_name,
   has_signature
 ) VALUES (
@@ -119,12 +120,14 @@ INSERT INTO inec_polling_unit_result_scores (
   (SELECT id FROM parties WHERE UPPER(short_name) = UPPER(sqlc.arg('party_short_name')) LIMIT 1),
   UPPER(TRIM(sqlc.arg('party_short_name'))),
   sqlc.arg('vote_count'),
+  sqlc.arg('outcome'),
   sqlc.narg('agent_name'),
   sqlc.arg('has_signature')
 )
 ON CONFLICT (inec_result_id, party_short_name) DO UPDATE SET
   party_id      = COALESCE(EXCLUDED.party_id, inec_polling_unit_result_scores.party_id),
   vote_count    = EXCLUDED.vote_count,
+  outcome       = EXCLUDED.outcome,
   agent_name    = EXCLUDED.agent_name,
   has_signature = EXCLUDED.has_signature,
   updated_at    = NOW()
@@ -175,6 +178,7 @@ WHERE r.election_id = sqlc.arg('election_id')
   AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR r.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
   AND (sqlc.narg('ward_id')::int IS NULL OR r.ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR r.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('statuses')::text[], 1), 0) = 0 OR r.status = ANY(sqlc.narg('statuses')::text[]))
   AND (sqlc.narg('cursor')::bigint IS NULL OR r.id < sqlc.narg('cursor')::bigint)
 ORDER BY r.id DESC
 LIMIT sqlc.arg('limit_val');
@@ -188,7 +192,7 @@ ORDER BY inec_result_id, vote_count DESC, party_short_name;
 -- name: GetInecUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS inec_uploaded_count,
-  COUNT(*) FILTER (WHERE status IN ('disputed', 'nullified'))::bigint AS inec_flagged_count
+  COUNT(*) FILTER (WHERE status = 'disputed')::bigint AS inec_flagged_count
 FROM inec_polling_unit_results
 WHERE election_id = sqlc.arg('election_id')
   AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)

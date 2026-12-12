@@ -434,6 +434,7 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		LgaIds:        params.Geo.LgaIDs,
 		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
 		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		Statuses:      params.Statuses,
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -497,7 +498,11 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		if err != nil {
 			return nil, err
 		}
-		total = &counts.InecUploadedCount
+		if len(params.Statuses) > 0 {
+			total = &counts.InecFlaggedCount
+		} else {
+			total = &counts.InecUploadedCount
+		}
 	}
 
 	return &InecUploadedResultsPage{

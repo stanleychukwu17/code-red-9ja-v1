@@ -204,6 +204,8 @@ func savePollingUnitResultScores(
 		return fmt.Errorf("failed to clear old scores for result #%d: %w", resultID, err)
 	}
 
+	outcomes := utils.ComputePartyScoreOutcomes(parties)
+
 	// loop through the parties returned from the extraction
 	for _, partyExtract := range parties {
 		// Normalize party acronym to match uq_pu_result_score_party and skip blank rows
@@ -220,6 +222,7 @@ func savePollingUnitResultScores(
 			PollingUnitID:   pollingUnitID,
 			PartyShortName:  shortName,
 			VoteCount:       clampNonNegInt32(partyExtract.VoteCount),
+			Outcome:         outcomes[shortName],
 			AgentName:       utils.PgTextFromString(strings.TrimSpace(partyExtract.AgentName)),
 			HasSignature:    partyExtract.HasSignature,
 		}); err != nil {

@@ -265,7 +265,7 @@ func (q *Queries) GetPollingUnitResultByUserAndElection(ctx context.Context, arg
 }
 
 const getPollingUnitResultScoresByResultIDs = `-- name: GetPollingUnitResultScoresByResultIDs :many
-SELECT id, result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+SELECT id, result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, outcome, agent_name, has_signature, created_at, updated_at
 FROM polling_unit_result_scores
 WHERE result_id = ANY($1::bigint[])
 ORDER BY result_id, party_short_name
@@ -289,6 +289,7 @@ func (q *Queries) GetPollingUnitResultScoresByResultIDs(ctx context.Context, res
 			&i.PartyID,
 			&i.PollingUnitID,
 			&i.VoteCount,
+			&i.Outcome,
 			&i.AgentName,
 			&i.HasSignature,
 			&i.CreatedAt,
@@ -901,6 +902,7 @@ INSERT INTO polling_unit_result_scores (
   party_id,
   party_short_name,
   vote_count,
+  outcome,
   agent_name,
   has_signature
 ) VALUES (
@@ -912,15 +914,17 @@ INSERT INTO polling_unit_result_scores (
   UPPER(TRIM($5)),
   $6,
   $7,
-  $8
+  $8,
+  $9
 )
 ON CONFLICT (result_id, party_short_name) DO UPDATE SET
   party_id      = COALESCE(EXCLUDED.party_id, polling_unit_result_scores.party_id),
   vote_count    = EXCLUDED.vote_count,
+  outcome       = EXCLUDED.outcome,
   agent_name    = EXCLUDED.agent_name,
   has_signature = EXCLUDED.has_signature,
   updated_at    = NOW()
-RETURNING id, result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+RETURNING id, result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, outcome, agent_name, has_signature, created_at, updated_at
 `
 
 type UpsertPollingUnitResultScoreParams struct {
@@ -930,6 +934,7 @@ type UpsertPollingUnitResultScoreParams struct {
 	PollingUnitID   int32       `json:"polling_unit_id"`
 	PartyShortName  interface{} `json:"party_short_name"`
 	VoteCount       int32       `json:"vote_count"`
+	Outcome         string      `json:"outcome"`
 	AgentName       pgtype.Text `json:"agent_name"`
 	HasSignature    bool        `json:"has_signature"`
 }
@@ -942,6 +947,7 @@ func (q *Queries) UpsertPollingUnitResultScore(ctx context.Context, arg UpsertPo
 		arg.PollingUnitID,
 		arg.PartyShortName,
 		arg.VoteCount,
+		arg.Outcome,
 		arg.AgentName,
 		arg.HasSignature,
 	)
@@ -955,6 +961,7 @@ func (q *Queries) UpsertPollingUnitResultScore(ctx context.Context, arg UpsertPo
 		&i.PartyID,
 		&i.PollingUnitID,
 		&i.VoteCount,
+		&i.Outcome,
 		&i.AgentName,
 		&i.HasSignature,
 		&i.CreatedAt,

@@ -36,6 +36,7 @@ type InecUploadedResultsInput = OperationalQueryInput & {
   partyId: number;
   electionId?: number;
   matchesInec?: boolean;
+  flagged?: boolean;
   cursor?: number;
   limit?: number;
 };
@@ -49,6 +50,7 @@ async function fetchInecResultsEndpoint(
     const params = buildOperationalQueryParams(data, {
       election_id: data.electionId,
       matches_inec: data.matchesInec,
+      flagged: data.flagged,
       cursor: data.cursor,
       limit: data.limit,
     });

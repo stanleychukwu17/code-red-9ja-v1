@@ -125,7 +125,7 @@ func (q *Queries) GetINECPollingUnitResultByElectionAndPU(ctx context.Context, a
 }
 
 const getINECPollingUnitResultScoresByResultID = `-- name: GetINECPollingUnitResultScoresByResultID :many
-SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, outcome, agent_name, has_signature, created_at, updated_at
 FROM inec_polling_unit_result_scores
 WHERE inec_result_id = $1
 ORDER BY party_short_name
@@ -149,6 +149,7 @@ func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, 
 			&i.PartyID,
 			&i.PollingUnitID,
 			&i.VoteCount,
+			&i.Outcome,
 			&i.AgentName,
 			&i.HasSignature,
 			&i.CreatedAt,
@@ -167,7 +168,7 @@ func (q *Queries) GetINECPollingUnitResultScoresByResultID(ctx context.Context, 
 const getInecUploadSummaryCounts = `-- name: GetInecUploadSummaryCounts :one
 SELECT
   COUNT(*)::bigint AS inec_uploaded_count,
-  COUNT(*) FILTER (WHERE status IN ('disputed', 'nullified'))::bigint AS inec_flagged_count
+  COUNT(*) FILTER (WHERE status = 'disputed')::bigint AS inec_flagged_count
 FROM inec_polling_unit_results
 WHERE election_id = $1
   AND ($2::smallint IS NULL OR state_id = $2::smallint)
@@ -203,7 +204,7 @@ func (q *Queries) GetInecUploadSummaryCounts(ctx context.Context, arg GetInecUpl
 }
 
 const listINECPollingUnitResultScoresByResultIDs = `-- name: ListINECPollingUnitResultScoresByResultIDs :many
-SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+SELECT id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, outcome, agent_name, has_signature, created_at, updated_at
 FROM inec_polling_unit_result_scores
 WHERE inec_result_id = ANY($1::bigint[])
 ORDER BY inec_result_id, vote_count DESC, party_short_name
@@ -227,6 +228,7 @@ func (q *Queries) ListINECPollingUnitResultScoresByResultIDs(ctx context.Context
 			&i.PartyID,
 			&i.PollingUnitID,
 			&i.VoteCount,
+			&i.Outcome,
 			&i.AgentName,
 			&i.HasSignature,
 			&i.CreatedAt,
@@ -281,9 +283,10 @@ WHERE r.election_id = $1
   AND (COALESCE(array_length($3::int[], 1), 0) = 0 OR r.lga_id = ANY($3::int[]))
   AND ($4::int IS NULL OR r.ward_id = $4::int)
   AND ($5::int IS NULL OR r.polling_unit_id = $5::int)
-  AND ($6::bigint IS NULL OR r.id < $6::bigint)
+  AND (COALESCE(array_length($6::text[], 1), 0) = 0 OR r.status = ANY($6::text[]))
+  AND ($7::bigint IS NULL OR r.id < $7::bigint)
 ORDER BY r.id DESC
-LIMIT $7
+LIMIT $8
 `
 
 type ListINECPollingUnitResultsParams struct {
@@ -292,6 +295,7 @@ type ListINECPollingUnitResultsParams struct {
 	LgaIds        []int32     `json:"lga_ids"`
 	WardID        pgtype.Int4 `json:"ward_id"`
 	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	Statuses      []string    `json:"statuses"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -336,6 +340,7 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 		arg.LgaIds,
 		arg.WardID,
 		arg.PollingUnitID,
+		arg.Statuses,
 		arg.Cursor,
 		arg.LimitVal,
 	)
@@ -717,6 +722,7 @@ INSERT INTO inec_polling_unit_result_scores (
   party_id,
   party_short_name,
   vote_count,
+  outcome,
   agent_name,
   has_signature
 ) VALUES (
@@ -728,15 +734,17 @@ INSERT INTO inec_polling_unit_result_scores (
   UPPER(TRIM($5)),
   $6,
   $7,
-  $8
+  $8,
+  $9
 )
 ON CONFLICT (inec_result_id, party_short_name) DO UPDATE SET
   party_id      = COALESCE(EXCLUDED.party_id, inec_polling_unit_result_scores.party_id),
   vote_count    = EXCLUDED.vote_count,
+  outcome       = EXCLUDED.outcome,
   agent_name    = EXCLUDED.agent_name,
   has_signature = EXCLUDED.has_signature,
   updated_at    = NOW()
-RETURNING id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, agent_name, has_signature, created_at, updated_at
+RETURNING id, inec_result_id, election_group_id, election_id, party_short_name, party_id, polling_unit_id, vote_count, outcome, agent_name, has_signature, created_at, updated_at
 `
 
 type UpsertINECPollingUnitResultScoreParams struct {
@@ -746,6 +754,7 @@ type UpsertINECPollingUnitResultScoreParams struct {
 	PollingUnitID   int32       `json:"polling_unit_id"`
 	PartyShortName  interface{} `json:"party_short_name"`
 	VoteCount       int32       `json:"vote_count"`
+	Outcome         string      `json:"outcome"`
 	AgentName       pgtype.Text `json:"agent_name"`
 	HasSignature    bool        `json:"has_signature"`
 }
@@ -758,6 +767,7 @@ func (q *Queries) UpsertINECPollingUnitResultScore(ctx context.Context, arg Upse
 		arg.PollingUnitID,
 		arg.PartyShortName,
 		arg.VoteCount,
+		arg.Outcome,
 		arg.AgentName,
 		arg.HasSignature,
 	)
@@ -771,6 +781,7 @@ func (q *Queries) UpsertINECPollingUnitResultScore(ctx context.Context, arg Upse
 		&i.PartyID,
 		&i.PollingUnitID,
 		&i.VoteCount,
+		&i.Outcome,
 		&i.AgentName,
 		&i.HasSignature,
 		&i.CreatedAt,

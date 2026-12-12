@@ -27,10 +27,13 @@ INSERT INTO election_polling_unit_final_results (
   inec_mismatch_codes,
   inec_mismatch_reasons,
   all_agents_matched,
+  result_status,
+  dispute_codes,
+  disputed_reason,
   pu_outcome,
   disruption_code
 ) VALUES (
-  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_codes')::text[], '{}'), COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
+  $1, $2, sqlc.narg('party_id'), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, COALESCE(sqlc.narg('inec_mismatch_codes')::text[], '{}'), COALESCE(sqlc.narg('inec_mismatch_reasons')::text[], '{}'), sqlc.narg('all_agents_matched'), COALESCE(NULLIF(sqlc.narg('result_status')::varchar(30), ''), 'ai_verified'), COALESCE(sqlc.narg('dispute_codes')::text[], '{}'), sqlc.narg('disputed_reason'), COALESCE(NULLIF(sqlc.narg('pu_outcome')::varchar(30), ''), 'concluded'), sqlc.narg('disruption_code')
 )
 ON CONFLICT (election_id, party_id, polling_unit_id)
 DO UPDATE SET
@@ -57,6 +60,9 @@ DO UPDATE SET
   inec_mismatch_codes = EXCLUDED.inec_mismatch_codes,
   inec_mismatch_reasons = EXCLUDED.inec_mismatch_reasons,
   all_agents_matched = EXCLUDED.all_agents_matched,
+  result_status = EXCLUDED.result_status,
+  dispute_codes = EXCLUDED.dispute_codes,
+  disputed_reason = EXCLUDED.disputed_reason,
   pu_outcome = EXCLUDED.pu_outcome,
   disruption_code = EXCLUDED.disruption_code,
   updated_at = NOW()

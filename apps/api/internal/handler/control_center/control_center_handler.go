@@ -253,6 +253,11 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 		limit = *l
 	}
 
+	var statuses []string
+	if q.Get("flagged") == "true" {
+		statuses = []string{"disputed"}
+	}
+
 	// Keep the area filters inside the user's allowed area
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
@@ -260,6 +265,7 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 	page, err := h.service.ListInecUploadedResults(r.Context(), controlcenterservice.ListInecUploadedResultsParams{
 		ElectionID: *electionID,
 		Geo:        geo,
+		Statuses:   statuses,
 		Cursor:     cursor,
 		Limit:      limit,
 	})

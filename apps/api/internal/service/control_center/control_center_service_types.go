@@ -100,6 +100,7 @@ type InecUploadedResultsPage struct {
 type ListInecUploadedResultsParams struct {
 	ElectionID int32
 	Geo        ScopedGeoFilters
+	Statuses   []string
 	Cursor     *int64
 	Limit      int32
 }

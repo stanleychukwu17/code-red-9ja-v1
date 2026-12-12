@@ -329,6 +329,9 @@ type ElectionPollingUnitFinalResult struct {
 	InecMismatchCodes        []string           `json:"inec_mismatch_codes"`
 	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
 	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
+	ResultStatus             string             `json:"result_status"`
+	DisputeCodes             []string           `json:"dispute_codes"`
+	DisputedReason           pgtype.Text        `json:"disputed_reason"`
 	PuOutcome                string             `json:"pu_outcome"`
 	DisruptionCode           pgtype.Text        `json:"disruption_code"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
@@ -479,6 +482,7 @@ type InecPollingUnitResultScore struct {
 	PartyID         pgtype.Int2        `json:"party_id"`
 	PollingUnitID   int32              `json:"polling_unit_id"`
 	VoteCount       int32              `json:"vote_count"`
+	Outcome         string             `json:"outcome"`
 	AgentName       pgtype.Text        `json:"agent_name"`
 	HasSignature    bool               `json:"has_signature"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
@@ -1005,6 +1009,7 @@ type PollingUnitResultScore struct {
 	PartyID         pgtype.Int2        `json:"party_id"`
 	PollingUnitID   int32              `json:"polling_unit_id"`
 	VoteCount       int32              `json:"vote_count"`
+	Outcome         string             `json:"outcome"`
 	AgentName       pgtype.Text        `json:"agent_name"`
 	HasSignature    bool               `json:"has_signature"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`

@@ -175,6 +175,7 @@ INSERT INTO polling_unit_result_scores (
   party_id,
   party_short_name,
   vote_count,
+  outcome,
   agent_name,
   has_signature
 ) VALUES (
@@ -185,12 +186,14 @@ INSERT INTO polling_unit_result_scores (
   (SELECT id FROM parties WHERE UPPER(short_name) = UPPER(sqlc.arg('party_short_name')) LIMIT 1),
   UPPER(TRIM(sqlc.arg('party_short_name'))),
   sqlc.arg('vote_count'),
+  sqlc.arg('outcome'),
   sqlc.narg('agent_name'),
   sqlc.arg('has_signature')
 )
 ON CONFLICT (result_id, party_short_name) DO UPDATE SET
   party_id      = COALESCE(EXCLUDED.party_id, polling_unit_result_scores.party_id),
   vote_count    = EXCLUDED.vote_count,
+  outcome       = EXCLUDED.outcome,
   agent_name    = EXCLUDED.agent_name,
   has_signature = EXCLUDED.has_signature,
   updated_at    = NOW()
