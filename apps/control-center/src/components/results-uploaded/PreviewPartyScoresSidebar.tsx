@@ -15,7 +15,7 @@ export function PreviewPartyScoresSidebar({ scores }: PreviewPartyScoresSidebarP
   );
 
   return (
-    <aside className="w-full lg:w-[320px] xl:w-[360px] shrink-0 bg-card p-5 border-t lg:border-t-0 lg:border-l border-border space-y-5">
+    <aside className="w-[20%] shrink-0 bg-card p-5 border-t lg:border-t-0 lg:border-l border-border space-y-5">
       <div>
         <h3 className="text-base font-semibold text-foreground inline-block border-b-2 border-emerald-400 pb-0.5">
           Parties scores
@@ -69,9 +69,9 @@ export function PreviewPartyScoresSidebar({ scores }: PreviewPartyScoresSidebarP
 
                     {hasBoth && (
                       <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
-                          isMatch ? "text-blue-600" : "text-red-600"
-                        }`}
+                        className={`grow-2 inline-flex items-center justify-center gap-1 text-[10px] font-semibold shrink-0
+                            ${isMatch ? "text-blue-600" : "text-red-600"
+                          }`}
                       >
                         {isMatch ? (
                           <CheckCircle2 className="size-3" />

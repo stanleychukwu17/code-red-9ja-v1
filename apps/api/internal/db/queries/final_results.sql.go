@@ -733,25 +733,31 @@ SELECT
   pu.lga_id,
   pu.lga_name,
   pu.state_id,
-  pu.state_name
+  pu.state_name,
+  EXISTS (
+    SELECT 1
+    FROM inec_polling_unit_results ir
+    WHERE ir.election_id = $1
+      AND ir.polling_unit_id = pua.polling_unit_id
+  ) AS inec_uploaded
 FROM polling_unit_assignments pua
 JOIN polling_units pu ON pua.polling_unit_id = pu.id
-WHERE pua.election_group_id = $1
-  AND pua.party_id = $2
-  AND ($3::smallint IS NULL OR pua.state_id = $3::smallint)
-  AND ($4::int IS NULL OR pu.senatorial_district_id = $4::int)
-  AND ($5::int IS NULL OR pu.federal_constituency_id = $5::int)
-  AND ($6::int IS NULL OR pu.state_constituency_id = $6::int)
-  AND (COALESCE(array_length($7::int[], 1), 0) = 0 OR pua.lga_id = ANY($7::int[]))
-  AND ($8::int IS NULL OR pua.lga_id = $8::int)
-  AND ($9::int IS NULL OR pua.ward_id = $9::int)
-  AND ($10::int IS NULL OR pua.polling_unit_id = $10::int)
-  AND ($11::bigint IS NULL OR pua.id > $11::bigint)
+WHERE pua.election_group_id = $2
+  AND pua.party_id = $3
+  AND ($4::smallint IS NULL OR pua.state_id = $4::smallint)
+  AND ($5::int IS NULL OR pu.senatorial_district_id = $5::int)
+  AND ($6::int IS NULL OR pu.federal_constituency_id = $6::int)
+  AND ($7::int IS NULL OR pu.state_constituency_id = $7::int)
+  AND (COALESCE(array_length($8::int[], 1), 0) = 0 OR pua.lga_id = ANY($8::int[]))
+  AND ($9::int IS NULL OR pua.lga_id = $9::int)
+  AND ($10::int IS NULL OR pua.ward_id = $10::int)
+  AND ($11::int IS NULL OR pua.polling_unit_id = $11::int)
+  AND ($12::bigint IS NULL OR pua.id > $12::bigint)
   AND NOT EXISTS (
     SELECT 1
     FROM election_polling_unit_final_results fr
-    WHERE fr.election_id = $12
-      AND fr.party_id = $2
+    WHERE fr.election_id = $1
+      AND fr.party_id = $3
       AND fr.polling_unit_id = pua.polling_unit_id
   )
 ORDER BY pua.id ASC
@@ -759,6 +765,7 @@ LIMIT $13
 `
 
 type ListPollingUnitsAgentsNotUploadedParams struct {
+	ElectionID            int32       `json:"election_id"`
 	ElectionGroupID       int32       `json:"election_group_id"`
 	PartyID               int16       `json:"party_id"`
 	StateID               pgtype.Int2 `json:"state_id"`
@@ -770,7 +777,6 @@ type ListPollingUnitsAgentsNotUploadedParams struct {
 	WardID                pgtype.Int4 `json:"ward_id"`
 	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
 	Cursor                pgtype.Int8 `json:"cursor"`
-	ElectionID            int32       `json:"election_id"`
 	LimitVal              int32       `json:"limit_val"`
 }
 
@@ -785,10 +791,12 @@ type ListPollingUnitsAgentsNotUploadedRow struct {
 	LgaName         string      `json:"lga_name"`
 	StateID         int32       `json:"state_id"`
 	StateName       string      `json:"state_name"`
+	InecUploaded    bool        `json:"inec_uploaded"`
 }
 
 func (q *Queries) ListPollingUnitsAgentsNotUploaded(ctx context.Context, arg ListPollingUnitsAgentsNotUploadedParams) ([]ListPollingUnitsAgentsNotUploadedRow, error) {
 	rows, err := q.db.Query(ctx, listPollingUnitsAgentsNotUploaded,
+		arg.ElectionID,
 		arg.ElectionGroupID,
 		arg.PartyID,
 		arg.StateID,
@@ -800,7 +808,6 @@ func (q *Queries) ListPollingUnitsAgentsNotUploaded(ctx context.Context, arg Lis
 		arg.WardID,
 		arg.PollingUnitID,
 		arg.Cursor,
-		arg.ElectionID,
 		arg.LimitVal,
 	)
 	if err != nil {
@@ -821,6 +828,7 @@ func (q *Queries) ListPollingUnitsAgentsNotUploaded(ctx context.Context, arg Lis
 			&i.LgaName,
 			&i.StateID,
 			&i.StateName,
+			&i.InecUploaded,
 		); err != nil {
 			return nil, err
 		}

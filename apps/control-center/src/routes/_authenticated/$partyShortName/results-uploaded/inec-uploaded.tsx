@@ -91,6 +91,7 @@ function InecUploadedPage() {
         totalCount={totalCount}
       />
       <div className="flex flex-col lg:flex-row items-start gap-6">
+        {/* Left column: INEC uploaded result sheet cards */}
         <div className="w-full lg:max-w-[80%] flex-1 min-w-0">
           {!selectedElection?.id ? (
             <div className="py-12 text-center text-sm text-red-600">
@@ -117,12 +118,15 @@ function InecUploadedPage() {
             </div>
           )}
 
+          {/* Bottom scroll trigger to load more results */}
           <div ref={sentinelRef} className="py-4 flex justify-center">
             {isFetchingNextPage && (
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             )}
           </div>
         </div>
+
+        {/* Right column: summary card */}
         <div className="w-full lg:w-[25%] shrink-0">
           <UploadSummaryCard
             title="From inec uploads"

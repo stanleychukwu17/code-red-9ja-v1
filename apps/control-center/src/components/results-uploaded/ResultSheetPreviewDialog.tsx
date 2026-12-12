@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
-import { Image as ImageIcon, MoveRight, Play, Video, X } from "lucide-react";
+import { Image as ImageIcon, Play, X } from "lucide-react";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useUserParty } from "#/hooks/useUserParty";
 import { getPollingUnitResultDetails } from "#/lib/server/election-results";
+import { PreviewAgentSubmissionsStrip } from "./PreviewAgentSubmissionsStrip";
 import { PreviewPartyScoresSidebar } from "./PreviewPartyScoresSidebar";
+import { PreviewZoomableImage } from "./PreviewZoomableImage";
 
 export type PreviewPartyScore = {
   partyShortName: string;
@@ -30,7 +32,6 @@ export type ResultSheetPreviewData = {
   pu_data?: any;
   inec_data?: any;
   scores?: PreviewPartyScore[];
-  agents?: PreviewAgentSubmission[];
 };
 
 type ResultSheetPreviewDialogProps = {
@@ -54,7 +55,6 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
   const puName = puData?.polling_unit_name ?? inecData?.polling_unit_name ?? "";
   const puCode = puData?.polling_unit_code ?? inecData?.polling_unit_code ?? "";
 
-  console.log(data)
   // Track the INEC image, video toggle, and clicked agent inside the modal
   const [inec_result_image_url, setInecResultImageUrl] = useState<string | null>(null);
   const [showAgentVideo, setShowAgentVideo] = useState(false);
@@ -135,10 +135,10 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
 
   // Build the list of party agents and what happens when you click one
   const agents: PreviewAgentSubmission[] = useMemo(() => {
-    if (data?.agents && data.agents.length > 0) return data.agents;
     const rawAgents: any[] = puDetailsRes?.data?.agents ?? [];
+
     return rawAgents.map((a) => ({
-      id: a.assignment_id ?? a.user_id,
+      id: a.assignment_id,
       agentName: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Party Agent",
       avatarUrl: a.avatar || undefined,
       hasImage: Boolean(a.result_sheet_image_url),
@@ -151,7 +151,19 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
           }
           : undefined,
     }));
-  }, [data?.agents, puDetailsRes?.data?.agents]);
+  }, [puDetailsRes?.data?.agents]);
+
+  // Highlight the clicked agent, or the agent whose submission is currently shown by default
+  let activeAgentId: number | string | undefined;
+  if (selectedAgent) {
+    activeAgentId = selectedAgent.assignment_id;
+  } else if (resolvedPuData?.polling_unit_result_id) {
+    const rawAgents: any[] = puDetailsRes?.data?.agents ?? [];
+    const matched = rawAgents.find(
+      (agent) => agent.polling_unit_result_id === resolvedPuData.polling_unit_result_id,
+    );
+    activeAgentId = matched?.assignment_id;
+  }
 
   // Reset back to the default sheet image and agent whenever a different PU preview is opened
   useEffect(() => {
@@ -163,7 +175,7 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
     <Dialog open={Boolean(data)} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="w-screen h-screen max-w-none max-h-none rounded-none border-0 p-0 bg-card gap-0"
+        className="w-screen h-screen max-w-none max-h-none rounded-none border-0 p-0 bg-card gap-0 flex flex-col overflow-hidden"
       >
         <button
           type="button"
@@ -184,11 +196,9 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
         {data && (
           <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
             {/* Main Viewer + Parties Scores Sidebar */}
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+            <div className="relative flex shrink-0">
               {/* Left: Dark EC8A Image Viewer */}
-              <div
-                className={`min-h-screen`}
-              >
+              <div className="w-[80%]">
                 <div className="flex-1 h-[90vh] bg-neutral-950 p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="relative rounded-lg overflow-hidden bg-black flex items-center justify-center min-h-80">
                     <span className="absolute top-3 left-3 z-10 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm">
@@ -202,10 +212,9 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
                         className="max-h-[78vh] w-full object-contain"
                       />
                     ) : agentImageUrl ? (
-                      <img
+                      <PreviewZoomableImage
                         src={agentImageUrl}
                         alt={`Agent result sheet for PU ${puCode}`}
-                        className="max-h-[78vh] w-full object-contain"
                       />
                     ) : (
                       <p className="text-xs text-neutral-400">No agent image uploaded</p>
@@ -237,10 +246,9 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
                       Inec upload
                     </span>
                     {inec_result_image_url ? (
-                      <img
+                      <PreviewZoomableImage
                         src={inec_result_image_url}
                         alt={`INEC result sheet for PU ${puCode}`}
-                        className="max-h-[78vh] w-full object-contain"
                       />
                     ) : (
                       <p className="text-xs text-neutral-400">No INEC upload yet</p>
@@ -254,58 +262,10 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
             </div>
 
             {/* Bottom: Agent Submissions Strip */}
-            {agents.length > 0 && (
-              <div className="bg-muted/20 px-5 py-4 flex flex-wrap gap-3">
-                {agents.map((agent) => (
-                  <div
-                    key={agent.id}
-                    className="inline-flex items-center gap-3 rounded-full border border-border bg-card px-4 py-2 shadow-xs"
-                  >
-                    <img
-                      src={agent.avatarUrl}
-                      alt={agent.agentName}
-                      className="size-9 rounded-full object-cover shrink-0"
-                    />
-
-                    <div className="min-w-0 space-y-0.5">
-                      {agent.partyLabel && (
-                        <p className="text-[10px] text-muted-foreground leading-none">
-                          {agent.partyLabel}
-                        </p>
-                      )}
-                      <p className="text-xs font-semibold text-foreground truncate">
-                        {agent.agentName}
-                      </p>
-                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                        {agent.hasImage && (
-                          <span className="inline-flex items-center gap-1">
-                            <ImageIcon className="size-3" />
-                            uploaded image
-                          </span>
-                        )}
-                        {agent.hasVideo && (
-                          <span className="inline-flex items-center gap-1">
-                            <Video className="size-3" />
-                            uploaded video
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {agent.onSelect && (
-                      <button
-                        type="button"
-                        onClick={agent.onSelect}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline ml-2 cursor-pointer"
-                      >
-                        <span>See here</span>
-                        <MoveRight className="size-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <PreviewAgentSubmissionsStrip
+              agents={agents}
+              selectedAgentId={activeAgentId}
+            />
           </div>
         )}
       </DialogContent>

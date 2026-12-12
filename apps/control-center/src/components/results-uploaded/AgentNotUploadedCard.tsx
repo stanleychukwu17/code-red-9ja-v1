@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { AppAvatar } from "@repo/ui/components/avatar";
-import { Loader2, MoveRight, Phone } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, MoveRight, Phone } from "lucide-react";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useUserParty } from "#/hooks/useUserParty";
 import { getControlCenterPUAgents } from "#/lib/server/agents";
@@ -115,6 +115,27 @@ export function AgentNotUploadedCard({ item }: AgentNotUploadedCardProps) {
             </p>
           </div>
         ))}
+      </div>
+
+      {/* if inec uploaded or not */}
+      <div
+        className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+          item.inec_uploaded
+            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+            : "border-border bg-muted/50 text-muted-foreground"
+        }`}
+      >
+        {item.inec_uploaded ? (
+          <>
+            <CheckCircle2 className="size-3.5 shrink-0" />
+            <span>INEC uploaded</span>
+          </>
+        ) : (
+          <>
+            <Clock className="size-3.5 shrink-0" />
+            <span>INEC not uploaded</span>
+          </>
+        )}
       </div>
 
       <div className="flex flex-col items-end gap-2 px-1">

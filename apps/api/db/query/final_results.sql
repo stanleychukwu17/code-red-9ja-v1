@@ -179,7 +179,13 @@ SELECT
   pu.lga_id,
   pu.lga_name,
   pu.state_id,
-  pu.state_name
+  pu.state_name,
+  EXISTS (
+    SELECT 1
+    FROM inec_polling_unit_results ir
+    WHERE ir.election_id = sqlc.arg('election_id')
+      AND ir.polling_unit_id = pua.polling_unit_id
+  ) AS inec_uploaded
 FROM polling_unit_assignments pua
 JOIN polling_units pu ON pua.polling_unit_id = pu.id
 WHERE pua.election_group_id = sqlc.arg('election_group_id')
