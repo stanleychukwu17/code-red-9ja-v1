@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2 } from "lucide-react";
 import { useIntersectionObserver } from "usehooks-ts";
-import { InecResultSheetCard } from "#/components/results-uploaded/InecResultSheetCard";
+import { InecFlaggedResultCard } from "#/components/results-uploaded/InecFlaggedResultCard";
 import { ResultSheetPreviewDialog, type ResultSheetPreviewData } from "#/components/results-uploaded/ResultSheetPreviewDialog";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
 import { useActiveParties } from "#/hooks/useActiveParties";
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
 function InecFlaggedPage() {
   const [previewSheet, setPreviewSheet] = useState<ResultSheetPreviewData | null>(null);
   const { party } = useUserParty();
-  const { partyColorMap } = useActiveParties();
+  const { partyColorMap, partyLogoMap } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, activeLocationLabel } = useOperationalFilters();
@@ -99,12 +99,14 @@ function InecFlaggedPage() {
           No flagged INEC results found for the selected filters.
         </div>
       ) : (
-        <div className="flex flex-wrap gap-6">
+        <div className="space-y-4">
           {results.map((item: any) => (
-            <InecResultSheetCard
+            <InecFlaggedResultCard
               key={item.id}
               item={item}
+              viewerPartyShortName={party?.short_name}
               partyColorMap={partyColorMap}
+              partyLogoMap={partyLogoMap}
               onPreview={setPreviewSheet}
             />
           ))}

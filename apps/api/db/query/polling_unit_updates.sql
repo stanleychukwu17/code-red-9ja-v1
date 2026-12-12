@@ -171,3 +171,47 @@ WHERE election_group_id = $1
   AND user_id = $2
 ORDER BY id DESC
 LIMIT 1;
+
+-- name: ListControlCenterPollingUnitUpdates :many
+SELECT
+  pu.id, pu.role_type, pu.assignment_id, pu.user_id, pu.polling_unit_id, pu.election_group_id, pu.party_id,
+  pu.state_id, pu.lga_id, pu.ward_id, pu.senatorial_district_id, pu.federal_constituency_id,
+  pu.state_assembly_constituency_id, pu.status_category_id, pu.status_option_id,
+  pu.has_issues, pu.is_emergency, pu.title, pu.message, pu.has_media,
+  pu.created_at, pu.updated_at,
+  u.first_name AS user_first_name,
+  u.last_name AS user_last_name,
+  u.username AS user_username,
+  u.avatar AS user_avatar,
+  punits.name AS polling_unit_name,
+  punits.pu_code AS polling_unit_code,
+  s.name AS state_name,
+  l.name AS lga_name,
+  w.name AS ward_name,
+  sc.name AS status_category_name,
+  sc.color AS status_category_color,
+  so.name AS status_option_name
+FROM polling_unit_updates pu
+JOIN users u ON pu.user_id = u.id
+LEFT JOIN polling_units punits ON pu.polling_unit_id = punits.id
+LEFT JOIN c_states s ON pu.state_id = s.id
+LEFT JOIN lgas l ON pu.lga_id = l.id
+LEFT JOIN wards w ON pu.ward_id = w.id
+LEFT JOIN polling_unit_status_categories sc ON pu.status_category_id = sc.id
+LEFT JOIN polling_unit_status_options so ON pu.status_option_id = so.id
+WHERE pu.election_group_id = sqlc.arg('election_group_id')
+  AND pu.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pu.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pu.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR pu.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pu.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_assembly_constituency_id')::int IS NULL OR pu.state_assembly_constituency_id = sqlc.narg('state_assembly_constituency_id')::int)
+  AND (sqlc.narg('role_type')::varchar IS NULL OR pu.role_type = sqlc.narg('role_type')::varchar)
+  AND (sqlc.narg('user_id')::bigint IS NULL OR pu.user_id = sqlc.narg('user_id')::bigint)
+  AND (sqlc.narg('has_issues')::boolean IS NULL OR pu.has_issues = sqlc.narg('has_issues')::boolean)
+  AND (sqlc.narg('has_media')::boolean IS NULL OR pu.has_media = sqlc.narg('has_media')::boolean)
+  AND (sqlc.narg('cursor')::bigint IS NULL OR pu.id < sqlc.narg('cursor')::bigint)
+ORDER BY pu.id DESC
+LIMIT sqlc.arg('limit_val');

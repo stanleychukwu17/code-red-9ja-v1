@@ -269,27 +269,38 @@ SELECT
   r.has_presiding_officer_signature,
   r.status,
   r.is_valid_result_sheet,
+  r.dispute_codes,
+  r.disputed_reason,
   r.created_at,
   r.updated_at,
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
   pu.lga_name,
-  pu.state_name
+  pu.state_name,
+  (fr.id IS NOT NULL)::boolean AS agent_uploaded,
+  fr.result_status AS agent_result_status,
+  fr.pu_outcome AS agent_pu_outcome,
+  fr.matches_inec AS agent_matches_inec
 FROM inec_polling_unit_results r
 JOIN polling_units pu ON r.polling_unit_id = pu.id
-WHERE r.election_id = $1
-  AND ($2::smallint IS NULL OR r.state_id = $2::smallint)
-  AND (COALESCE(array_length($3::int[], 1), 0) = 0 OR r.lga_id = ANY($3::int[]))
-  AND ($4::int IS NULL OR r.ward_id = $4::int)
-  AND ($5::int IS NULL OR r.polling_unit_id = $5::int)
-  AND (COALESCE(array_length($6::text[], 1), 0) = 0 OR r.status = ANY($6::text[]))
-  AND ($7::bigint IS NULL OR r.id < $7::bigint)
+LEFT JOIN election_polling_unit_final_results fr
+  ON fr.election_id = r.election_id
+ AND fr.party_id = $1::smallint
+ AND fr.polling_unit_id = r.polling_unit_id
+WHERE r.election_id = $2
+  AND ($3::smallint IS NULL OR r.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR r.lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR r.ward_id = $5::int)
+  AND ($6::int IS NULL OR r.polling_unit_id = $6::int)
+  AND (COALESCE(array_length($7::text[], 1), 0) = 0 OR r.status = ANY($7::text[]))
+  AND ($8::bigint IS NULL OR r.id < $8::bigint)
 ORDER BY r.id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListINECPollingUnitResultsParams struct {
+	PartyID       int16       `json:"party_id"`
 	ElectionID    int32       `json:"election_id"`
 	StateID       pgtype.Int2 `json:"state_id"`
 	LgaIds        []int32     `json:"lga_ids"`
@@ -324,6 +335,8 @@ type ListINECPollingUnitResultsRow struct {
 	HasPresidingOfficerSignature bool               `json:"has_presiding_officer_signature"`
 	Status                       string             `json:"status"`
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
+	DisputeCodes                 []string           `json:"dispute_codes"`
+	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	PollingUnitName              string             `json:"polling_unit_name"`
@@ -331,10 +344,15 @@ type ListINECPollingUnitResultsRow struct {
 	WardName                     string             `json:"ward_name"`
 	LgaName                      string             `json:"lga_name"`
 	StateName                    string             `json:"state_name"`
+	AgentUploaded                bool               `json:"agent_uploaded"`
+	AgentResultStatus            pgtype.Text        `json:"agent_result_status"`
+	AgentPuOutcome               pgtype.Text        `json:"agent_pu_outcome"`
+	AgentMatchesInec             pgtype.Bool        `json:"agent_matches_inec"`
 }
 
 func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPollingUnitResultsParams) ([]ListINECPollingUnitResultsRow, error) {
 	rows, err := q.db.Query(ctx, listINECPollingUnitResults,
+		arg.PartyID,
 		arg.ElectionID,
 		arg.StateID,
 		arg.LgaIds,
@@ -375,6 +393,8 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 			&i.HasPresidingOfficerSignature,
 			&i.Status,
 			&i.IsValidResultSheet,
+			&i.DisputeCodes,
+			&i.DisputedReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PollingUnitName,
@@ -382,6 +402,10 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 			&i.WardName,
 			&i.LgaName,
 			&i.StateName,
+			&i.AgentUploaded,
+			&i.AgentResultStatus,
+			&i.AgentPuOutcome,
+			&i.AgentMatchesInec,
 		); err != nil {
 			return nil, err
 		}

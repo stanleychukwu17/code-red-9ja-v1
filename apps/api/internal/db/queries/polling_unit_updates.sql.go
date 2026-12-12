@@ -425,6 +425,177 @@ func (q *Queries) ListAssignmentUpdatesCoordinates(ctx context.Context, assignme
 	return items, nil
 }
 
+const listControlCenterPollingUnitUpdates = `-- name: ListControlCenterPollingUnitUpdates :many
+SELECT
+  pu.id, pu.role_type, pu.assignment_id, pu.user_id, pu.polling_unit_id, pu.election_group_id, pu.party_id,
+  pu.state_id, pu.lga_id, pu.ward_id, pu.senatorial_district_id, pu.federal_constituency_id,
+  pu.state_assembly_constituency_id, pu.status_category_id, pu.status_option_id,
+  pu.has_issues, pu.is_emergency, pu.title, pu.message, pu.has_media,
+  pu.created_at, pu.updated_at,
+  u.first_name AS user_first_name,
+  u.last_name AS user_last_name,
+  u.username AS user_username,
+  u.avatar AS user_avatar,
+  punits.name AS polling_unit_name,
+  punits.pu_code AS polling_unit_code,
+  s.name AS state_name,
+  l.name AS lga_name,
+  w.name AS ward_name,
+  sc.name AS status_category_name,
+  sc.color AS status_category_color,
+  so.name AS status_option_name
+FROM polling_unit_updates pu
+JOIN users u ON pu.user_id = u.id
+LEFT JOIN polling_units punits ON pu.polling_unit_id = punits.id
+LEFT JOIN c_states s ON pu.state_id = s.id
+LEFT JOIN lgas l ON pu.lga_id = l.id
+LEFT JOIN wards w ON pu.ward_id = w.id
+LEFT JOIN polling_unit_status_categories sc ON pu.status_category_id = sc.id
+LEFT JOIN polling_unit_status_options so ON pu.status_option_id = so.id
+WHERE pu.election_group_id = $1
+  AND pu.party_id = $2
+  AND ($3::smallint IS NULL OR pu.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR pu.lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR pu.ward_id = $5::int)
+  AND ($6::int IS NULL OR pu.polling_unit_id = $6::int)
+  AND ($7::int IS NULL OR pu.senatorial_district_id = $7::int)
+  AND ($8::int IS NULL OR pu.federal_constituency_id = $8::int)
+  AND ($9::int IS NULL OR pu.state_assembly_constituency_id = $9::int)
+  AND ($10::varchar IS NULL OR pu.role_type = $10::varchar)
+  AND ($11::bigint IS NULL OR pu.user_id = $11::bigint)
+  AND ($12::boolean IS NULL OR pu.has_issues = $12::boolean)
+  AND ($13::boolean IS NULL OR pu.has_media = $13::boolean)
+  AND ($14::bigint IS NULL OR pu.id < $14::bigint)
+ORDER BY pu.id DESC
+LIMIT $15
+`
+
+type ListControlCenterPollingUnitUpdatesParams struct {
+	ElectionGroupID             int32       `json:"election_group_id"`
+	PartyID                     pgtype.Int2 `json:"party_id"`
+	StateID                     pgtype.Int2 `json:"state_id"`
+	LgaIds                      []int32     `json:"lga_ids"`
+	WardID                      pgtype.Int4 `json:"ward_id"`
+	PollingUnitID               pgtype.Int4 `json:"polling_unit_id"`
+	SenatorialDistrictID        pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID       pgtype.Int4 `json:"federal_constituency_id"`
+	StateAssemblyConstituencyID pgtype.Int4 `json:"state_assembly_constituency_id"`
+	RoleType                    pgtype.Text `json:"role_type"`
+	UserID                      pgtype.Int8 `json:"user_id"`
+	HasIssues                   pgtype.Bool `json:"has_issues"`
+	HasMedia                    pgtype.Bool `json:"has_media"`
+	Cursor                      pgtype.Int8 `json:"cursor"`
+	LimitVal                    int32       `json:"limit_val"`
+}
+
+type ListControlCenterPollingUnitUpdatesRow struct {
+	ID                          int64              `json:"id"`
+	RoleType                    string             `json:"role_type"`
+	AssignmentID                pgtype.Int8        `json:"assignment_id"`
+	UserID                      int64              `json:"user_id"`
+	PollingUnitID               pgtype.Int4        `json:"polling_unit_id"`
+	ElectionGroupID             int32              `json:"election_group_id"`
+	PartyID                     pgtype.Int2        `json:"party_id"`
+	StateID                     pgtype.Int2        `json:"state_id"`
+	LgaID                       pgtype.Int4        `json:"lga_id"`
+	WardID                      pgtype.Int4        `json:"ward_id"`
+	SenatorialDistrictID        pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID       pgtype.Int4        `json:"federal_constituency_id"`
+	StateAssemblyConstituencyID pgtype.Int4        `json:"state_assembly_constituency_id"`
+	StatusCategoryID            pgtype.Int2        `json:"status_category_id"`
+	StatusOptionID              pgtype.Int2        `json:"status_option_id"`
+	HasIssues                   pgtype.Bool        `json:"has_issues"`
+	IsEmergency                 bool               `json:"is_emergency"`
+	Title                       pgtype.Text        `json:"title"`
+	Message                     string             `json:"message"`
+	HasMedia                    bool               `json:"has_media"`
+	CreatedAt                   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                   pgtype.Timestamptz `json:"updated_at"`
+	UserFirstName               pgtype.Text        `json:"user_first_name"`
+	UserLastName                pgtype.Text        `json:"user_last_name"`
+	UserUsername                pgtype.Text        `json:"user_username"`
+	UserAvatar                  pgtype.Text        `json:"user_avatar"`
+	PollingUnitName             pgtype.Text        `json:"polling_unit_name"`
+	PollingUnitCode             pgtype.Text        `json:"polling_unit_code"`
+	StateName                   pgtype.Text        `json:"state_name"`
+	LgaName                     pgtype.Text        `json:"lga_name"`
+	WardName                    pgtype.Text        `json:"ward_name"`
+	StatusCategoryName          pgtype.Text        `json:"status_category_name"`
+	StatusCategoryColor         pgtype.Text        `json:"status_category_color"`
+	StatusOptionName            pgtype.Text        `json:"status_option_name"`
+}
+
+func (q *Queries) ListControlCenterPollingUnitUpdates(ctx context.Context, arg ListControlCenterPollingUnitUpdatesParams) ([]ListControlCenterPollingUnitUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterPollingUnitUpdates,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateAssemblyConstituencyID,
+		arg.RoleType,
+		arg.UserID,
+		arg.HasIssues,
+		arg.HasMedia,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterPollingUnitUpdatesRow
+	for rows.Next() {
+		var i ListControlCenterPollingUnitUpdatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoleType,
+			&i.AssignmentID,
+			&i.UserID,
+			&i.PollingUnitID,
+			&i.ElectionGroupID,
+			&i.PartyID,
+			&i.StateID,
+			&i.LgaID,
+			&i.WardID,
+			&i.SenatorialDistrictID,
+			&i.FederalConstituencyID,
+			&i.StateAssemblyConstituencyID,
+			&i.StatusCategoryID,
+			&i.StatusOptionID,
+			&i.HasIssues,
+			&i.IsEmergency,
+			&i.Title,
+			&i.Message,
+			&i.HasMedia,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.UserFirstName,
+			&i.UserLastName,
+			&i.UserUsername,
+			&i.UserAvatar,
+			&i.PollingUnitName,
+			&i.PollingUnitCode,
+			&i.StateName,
+			&i.LgaName,
+			&i.WardName,
+			&i.StatusCategoryName,
+			&i.StatusCategoryColor,
+			&i.StatusOptionName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaByUpdateIDs = `-- name: ListMediaByUpdateIDs :many
 SELECT id, update_id, file_id, media_type, url, thumbnail_url, duration_seconds, file_size_bytes, created_at
 FROM polling_unit_update_media

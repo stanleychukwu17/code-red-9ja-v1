@@ -99,6 +99,7 @@ type InecUploadedResultsPage struct {
 
 type ListInecUploadedResultsParams struct {
 	ElectionID int32
+	PartyID    int16
 	Geo        ScopedGeoFilters
 	Statuses   []string
 	Cursor     *int64
@@ -166,4 +167,27 @@ type GetPollingUnitDetailsParams struct {
 type PUAgentsAndSupervisorsResponse struct {
 	Agents          []teamservice.TeamMemberItem `json:"agents"`
 	WardSupervisors []teamservice.TeamMemberItem `json:"ward_supervisors"`
+}
+
+type ListPollingUnitUpdatesFeedParams struct {
+	ElectionGroupID int32
+	PartyID         int16
+	Geo             ScopedGeoFilters
+	RoleType        *string
+	UserID          *int64
+	HasIssues       *bool
+	HasMedia        *bool
+	Cursor          *int64
+	Limit           int32
+}
+
+type PollingUnitUpdateFeedItem struct {
+	queries.ListControlCenterPollingUnitUpdatesRow
+	Media []queries.PollingUnitUpdateMedium `json:"media"`
+}
+
+type PollingUnitUpdatesFeedPage struct {
+	Updates    []PollingUnitUpdateFeedItem `json:"updates"`
+	NextCursor *int64                      `json:"next_cursor,omitempty"`
+	HasMore    bool                        `json:"has_more"`
 }

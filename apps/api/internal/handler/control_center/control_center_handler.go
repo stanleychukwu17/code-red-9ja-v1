@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	apimiddleware "free9ja/api/internal/middleware"
 	controlcenterservice "free9ja/api/internal/service/control_center"
@@ -264,6 +265,7 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 	// Get this page of INEC uploaded results
 	page, err := h.service.ListInecUploadedResults(r.Context(), controlcenterservice.ListInecUploadedResultsParams{
 		ElectionID: *electionID,
+		PartyID:    access.PartyID,
 		Geo:        geo,
 		Statuses:   statuses,
 		Cursor:     cursor,
@@ -409,4 +411,71 @@ func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
 
 	// Send the agents and supervisors back as JSON
 	h.utils.RespondSuccessData(w, http.StatusOK, "Polling unit agents fetched", data)
+}
+
+// GetPollingUnitUpdatesFeed returns paginated live field updates and media for the control-center timeline feed.
+func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	if electionGroupID == nil {
+		if access.ElectionGroupID > 0 {
+			eg := access.ElectionGroupID
+			electionGroupID = &eg
+		} else {
+			h.utils.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+			return
+		}
+	}
+
+	cursor := parsePositiveInt64(q.Get("cursor"))
+	limit := int32(20)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	var roleType *string
+	if raw := strings.TrimSpace(q.Get("role_type")); raw != "" {
+		roleType = &raw
+	}
+	userID := parsePositiveInt64(q.Get("user_id"))
+
+	var hasIssues *bool
+	if raw := q.Get("has_issues"); raw == "true" {
+		v := true
+		hasIssues = &v
+	} else if raw == "false" {
+		v := false
+		hasIssues = &v
+	}
+
+	var hasMedia *bool
+	if raw := q.Get("has_media"); raw == "true" {
+		v := true
+		hasMedia = &v
+	} else if raw == "false" {
+		v := false
+		hasMedia = &v
+	}
+
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	page, err := h.service.ListPollingUnitUpdatesFeed(r.Context(), controlcenterservice.ListPollingUnitUpdatesFeedParams{
+		ElectionGroupID: *electionGroupID,
+		PartyID:         access.PartyID,
+		Geo:             geo,
+		RoleType:        roleType,
+		UserID:          userID,
+		HasIssues:       hasIssues,
+		HasMedia:        hasMedia,
+		Cursor:          cursor,
+		Limit:           limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch live field updates")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Live field updates fetched", page)
 }

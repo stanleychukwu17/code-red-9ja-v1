@@ -430,6 +430,7 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 	// Fetch one extra row to see if there is a next page
 	rows, err := s.queries.ListINECPollingUnitResults(ctx, queries.ListINECPollingUnitResultsParams{
 		ElectionID:    params.ElectionID,
+		PartyID:       params.PartyID,
 		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
 		LgaIds:        params.Geo.LgaIDs,
 		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
@@ -859,5 +860,80 @@ func (s *Service) GetPUAgentsAndWardSupervisors(ctx context.Context, electionGro
 	return &PUAgentsAndSupervisorsResponse{
 		Agents:          agents,
 		WardSupervisors: wardSupervisors,
+	}, nil
+}
+
+// ListPollingUnitUpdatesFeed returns paginated live field updates and attached media for the control-center timeline feed.
+func (s *Service) ListPollingUnitUpdatesFeed(ctx context.Context, params ListPollingUnitUpdatesFeedParams) (*PollingUnitUpdatesFeedPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	rows, err := s.queries.ListControlCenterPollingUnitUpdates(ctx, queries.ListControlCenterPollingUnitUpdatesParams{
+		ElectionGroupID:             params.ElectionGroupID,
+		PartyID:                     utils.PgInt2FromInt16(params.PartyID),
+		StateID:                     utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:                      params.Geo.LgaIDs,
+		WardID:                      utils.PgInt4FromPtr(params.Geo.WardID),
+		PollingUnitID:               utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		SenatorialDistrictID:        utils.PgInt4FromPtr(params.Geo.SenatorialDistrictID),
+		FederalConstituencyID:       utils.PgInt4FromPtr(params.Geo.FederalConstituencyID),
+		StateAssemblyConstituencyID: utils.PgInt4FromPtr(params.Geo.StateConstituencyID),
+		RoleType:                    utils.PgTextFromPtr(params.RoleType),
+		UserID:                      utils.PgInt8FromPtr(params.UserID),
+		HasIssues:                   utils.PgBoolFromPtr(params.HasIssues),
+		HasMedia:                    utils.PgBoolFromPtr(params.HasMedia),
+		Cursor:                      utils.PgInt8FromPtr(params.Cursor),
+		LimitVal:                    limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	var nextCursor *int64
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+
+	mediaByUpdateID := make(map[int64][]queries.PollingUnitUpdateMedium)
+	if len(rows) > 0 {
+		updateIDs := make([]int64, len(rows))
+		for i, r := range rows {
+			updateIDs[i] = r.ID
+		}
+		mediaRows, err := s.queries.ListMediaByUpdateIDs(ctx, updateIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range mediaRows {
+			mediaByUpdateID[m.UpdateID] = append(mediaByUpdateID[m.UpdateID], m)
+		}
+	}
+
+	items := make([]PollingUnitUpdateFeedItem, 0, len(rows))
+	for _, r := range rows {
+		m := mediaByUpdateID[r.ID]
+		if m == nil {
+			m = []queries.PollingUnitUpdateMedium{}
+		}
+		items = append(items, PollingUnitUpdateFeedItem{
+			ListControlCenterPollingUnitUpdatesRow: r,
+			Media:                                  m,
+		})
+	}
+
+	return &PollingUnitUpdatesFeedPage{
+		Updates:    items,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
 	}, nil
 }

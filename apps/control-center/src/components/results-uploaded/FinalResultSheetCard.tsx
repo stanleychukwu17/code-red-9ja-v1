@@ -1,4 +1,5 @@
 import { CheckCircle2, XCircle } from "lucide-react";
+import { getCloudflareThumbnailUrl } from "#/lib/shared/media";
 import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
 type BreakdownScore = {
@@ -48,21 +49,6 @@ type FinalResultSheetCardProps = {
   partyColorMap: Map<string, string>;
   onPreview: (sheet: ResultSheetPreviewData) => void;
 };
-
-// Uses Cloudflare Image Transformations for grid thumbnails on free9ja.com CDN URLs.
-function getCloudflareThumbnailUrl(url: string, width = 400): string {
-  try {
-    const parsed = new URL(url);
-    const isFree9jaCdn = parsed.hostname === "free9ja.com" || parsed.hostname.endsWith(".free9ja.com");
-    const isPdf = parsed.pathname.toLowerCase().endsWith(".pdf");
-    if (!isFree9jaCdn || isPdf || parsed.pathname.startsWith("/cdn-cgi/image/")) {
-      return url;
-    }
-    return `${parsed.origin}/cdn-cgi/image/format=auto,width=${width},quality=75${parsed.pathname}${parsed.search}`;
-  } catch {
-    return url;
-  }
-}
 
 // Shows one final polling unit EC8A sheet card with location info and top 2 parties.
 export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalResultSheetCardProps) {

@@ -273,7 +273,14 @@ func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResu
 			}
 		}
 		if accreditedVoters > 0 && votesCast > accreditedVoters {
-			addDispute(constants.DisputeCodeOverVoting, fmt.Sprintf("Over-voting detected: cast(%d) > accredited(%d)", votesCast, accreditedVoters))
+			overVotes := votesCast - accreditedVoters
+			addDispute(
+				constants.DisputeCodeOverVoting,
+				fmt.Sprintf(
+					"Over-voting detected: total votes cast (%d = %d valid + %d rejected) > accredited voters (%d). Under INEC rules, rejected ballots still count as votes cast, so %d votes cast against %d accredited voters is genuinely %d vote(s) of over-voting on this sheet.",
+					votesCast, validVotes, rejectedVotes, accreditedVoters, votesCast, accreditedVoters, overVotes,
+				),
+			)
 		}
 		if registeredVoters > 0 && accreditedVoters > registeredVoters {
 			addDispute(constants.DisputeCodeAccreditedExceedsRegistered, fmt.Sprintf("Accredited voters(%d) > registered_voters(%d)", accreditedVoters, registeredVoters))

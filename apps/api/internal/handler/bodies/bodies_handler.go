@@ -467,6 +467,10 @@ func (h *Handler) GetNationalMetrics(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {string} string
 // @Router       /bodies/sync-electoral-units [post]
 func (h *Handler) SyncElectoralUnits(w http.ResponseWriter, r *http.Request) {
+	// Blocked intentionally: seed files are up to date and syncing should be deliberate.
+	h.utils.RespondError(w, http.StatusForbidden, "Electoral units synchronization is currently blocked because seed files are up to date.")
+	return
+
 	ctx := r.Context()
 
 	status, err := h.bodiesService.StartSyncElectoralUnits(ctx, false)
@@ -494,6 +498,10 @@ func (h *Handler) SyncElectoralUnits(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {string} string
 // @Router       /bodies/sync-electoral-units-state-flow [post]
 func (h *Handler) SyncElectoralUnitsStateFlow(w http.ResponseWriter, r *http.Request) {
+	// Blocked intentionally: seed files are up to date and syncing should be deliberate.
+	h.utils.RespondError(w, http.StatusForbidden, "Electoral units synchronization is currently blocked because seed files are up to date.")
+	return
+
 	ctx := r.Context()
 
 	status, err := h.bodiesService.StartSyncElectoralUnits(ctx, true)

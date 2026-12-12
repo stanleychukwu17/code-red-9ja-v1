@@ -394,6 +394,7 @@ type Querier interface {
 	ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error)
 	ListControlCenterPUAgents(ctx context.Context, arg ListControlCenterPUAgentsParams) ([]ListControlCenterPUAgentsRow, error)
 	ListControlCenterPUAgentsWithSubmissions(ctx context.Context, arg ListControlCenterPUAgentsWithSubmissionsParams) ([]ListControlCenterPUAgentsWithSubmissionsRow, error)
+	ListControlCenterPollingUnitUpdates(ctx context.Context, arg ListControlCenterPollingUnitUpdatesParams) ([]ListControlCenterPollingUnitUpdatesRow, error)
 	ListControlCenterWardSupervisorsByPU(ctx context.Context, arg ListControlCenterWardSupervisorsByPUParams) ([]ListControlCenterWardSupervisorsByPURow, error)
 	ListCountries(ctx context.Context) ([]ListCountriesRow, error)
 	ListCustomPartyPositions(ctx context.Context, partyID pgtype.Int2) ([]PartyPosition, error)
