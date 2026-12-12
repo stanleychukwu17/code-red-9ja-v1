@@ -354,6 +354,7 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		LgaIds:        params.Geo.LgaIDs,
 		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
 		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		MatchesInec:   utils.PgBoolFromPtr(params.MatchesINEC),
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -401,7 +402,11 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		if err != nil {
 			return nil, err
 		}
-		total = &counts.UploadedCount
+		if params.MatchesINEC != nil && !*params.MatchesINEC {
+			total = &counts.InecMismatchCount
+		} else {
+			total = &counts.UploadedCount
+		}
 	}
 
 	return &FinalResultsPage{

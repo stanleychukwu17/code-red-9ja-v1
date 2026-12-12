@@ -1,11 +1,24 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AppAvatar } from "@repo/ui/components/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
-import { Loader2, Phone } from "lucide-react";
+import { Check, Copy, Loader2, Phone } from "lucide-react";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useUserParty } from "#/hooks/useUserParty";
 import { getControlCenterPUAgents } from "#/lib/server/agents";
+
+// Formats Nigerian E.164 (+2347031093799 -> +234-703-109-3799) or local (0703-109-3799) numbers for readability.
+export function formatPhoneWithDashes(phone: string): string {
+  const cleaned = phone.replace(/[\s-]+/g, "");
+  if (/^\+234\d{10}$/.test(cleaned)) {
+    return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 7)}-${cleaned.slice(7, 10)}-${cleaned.slice(10)}`;
+  }
+  if (/^0\d{10}$/.test(cleaned)) {
+    return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 7)}-${cleaned.slice(7)}`;
+  }
+  return phone;
+}
 
 type ContactListSectionProps = {
   title: string;
@@ -14,6 +27,14 @@ type ContactListSectionProps = {
 };
 
 function ContactListSection({ title, people, emptyText }: ContactListSectionProps) {
+  const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
+
+  const handleCopy = (phone: string) => {
+    navigator.clipboard?.writeText(phone);
+    setCopiedPhone(phone);
+    setTimeout(() => setCopiedPhone((prev) => (prev === phone ? null : prev)), 1500);
+  };
+
   return (
     <div className="space-y-2">
       <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
@@ -44,14 +65,30 @@ function ContactListSection({ title, people, emptyText }: ContactListSectionProp
                 {phones.length > 0 && (
                   <div className="flex flex-wrap gap-2 pl-10">
                     {phones.map((phone) => (
-                      <a
+                      <div
                         key={phone}
-                        href={`tel:${phone.replace(/\s+/g, "")}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors tabular-nums"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background pl-3 pr-1.5 py-1 text-xs font-semibold text-foreground tabular-nums"
                       >
-                        <Phone className="size-3.5 shrink-0 text-primary" />
-                        <span>{phone}</span>
-                      </a>
+                        <a
+                          href={`tel:${phone.replace(/\s+/g, "")}`}
+                          className="inline-flex items-center gap-1.5 hover:text-primary transition-colors"
+                        >
+                          <Phone className="size-3.5 shrink-0 text-primary" />
+                          <span>{formatPhoneWithDashes(phone)}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(phone)}
+                          title="Copy phone number"
+                          className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                        >
+                          {copiedPhone === phone ? (
+                            <Check className="size-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="size-3" />
+                          )}
+                        </button>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -80,12 +117,14 @@ export function PUAgentsContactModal({
   pollingUnitName,
   pollingUnitCode,
 }: PUAgentsContactModalProps) {
+  // Resolve active party and election group for scoping the PU lookup
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
 
   const electionGroupId = selectedGroup?.id;
   const partyId = party?.id;
 
+  // Lazy-fetch PU agents and ward supervisors only when the modal is opened
   const fetchPUAgents = useServerFn(getControlCenterPUAgents);
   const { data: puAgentsRes, isLoading: isLoadingAgents } = useQuery({
     queryKey: ["pu-agents", electionGroupId, partyId, pollingUnitId],
@@ -101,6 +140,7 @@ export function PUAgentsContactModal({
     staleTime: Infinity,
   });
 
+  // Extract both contact lists with safe empty-array fallbacks
   const agents: any[] = puAgentsRes?.data?.agents ?? [];
   const wardSupervisors: any[] = puAgentsRes?.data?.ward_supervisors ?? [];
 

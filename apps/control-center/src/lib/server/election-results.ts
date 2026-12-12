@@ -35,6 +35,7 @@ export const getResultsUploadedSummary = createServerFn({ method: "GET" })
 type InecUploadedResultsInput = OperationalQueryInput & {
   partyId: number;
   electionId?: number;
+  matchesInec?: boolean;
   cursor?: number;
   limit?: number;
 };
@@ -47,6 +48,7 @@ async function fetchInecResultsEndpoint(
   try {
     const params = buildOperationalQueryParams(data, {
       election_id: data.electionId,
+      matches_inec: data.matchesInec,
       cursor: data.cursor,
       limit: data.limit,
     });

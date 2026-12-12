@@ -87,143 +87,152 @@ export function ElectionResultCard({
         ) : null}
       </div>
 
-      {/* Selected image/video previews */}
-      {(media?.image || media?.video) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {media.image && (
-            <div className="relative rounded-xl overflow-hidden border border-c-20 bg-neutral-100">
-              <img
-                src={media.image.url}
-                alt={`${election.name} result sheet`}
-                className="w-full h-40 object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => onRemoveMedia("image")}
-                className="absolute top-2 right-2 bg-black/70 text-white rounded-full p-1.5 hover:bg-black/90 transition"
-                aria-label="Remove image"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {media.video && (
-            <div className="relative rounded-xl overflow-hidden border border-c-20 bg-black">
-              <video
-                src={media.video.url}
-                controls
-                playsInline
-                className="w-full h-40 object-contain"
-              />
-              <button
-                type="button"
-                onClick={() => onRemoveMedia("video")}
-                className="absolute top-2 right-2 bg-black/70 text-white rounded-full p-1.5 hover:bg-black/90 transition"
-                aria-label="Remove video"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tip or disruption reason */}
-      {isDisrupted ? (
-        <div className="flex flex-col gap-2.5 rounded-xl border border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20 p-3">
-          <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
-            Select why voting/counting did not conclude (photo or video is optional):
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {DISRUPTION_OPTIONS.map((opt) => {
-              const selected = disruptionCode === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  disabled={isSubmittingThis}
-                  onClick={() => onDisruptionCodeChange(selected ? "" : opt.code)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium border transition ${selected
-                      ? "bg-rose-600 text-white border-rose-600"
-                      : "bg-white dark:bg-neutral-900 text-c-80 border-rose-200 dark:border-rose-800 hover:border-rose-400"
-                    }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-          <textarea
-            rows={2}
-            value={disruptionReason}
-            onChange={(e) => onDisruptionReasonChange(e.target.value)}
-            placeholder="Optional details..."
-            disabled={isSubmittingThis}
-            className="w-full rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-neutral-900 px-3 py-2 text-sm text-c-90 placeholder:text-c-50 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-          />
-        </div>
-      ) : (
+      {/* Lock upload & submit controls once submitted or queued offline */}
+      {isSubmitted || isQueuedOffline ? (
         <p className="text-xs text-c-60">
-          Tip: Record a short 5-10s video of the signed sheet for faster upload, verification &amp; reward.
+          {isSubmitted
+            ? "Your result for this election has been submitted."
+            : "Your result is saved offline and waiting to sync."}
         </p>
-      )}
+      ) : (
+        <>
+          {/* Selected image/video previews */}
+          {(media?.image || media?.video) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {media.image && (
+                <div className="relative rounded-xl overflow-hidden border border-c-20 bg-neutral-100">
+                  <img
+                    src={media.image.url}
+                    alt={`${election.name} result sheet`}
+                    className="w-full h-40 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onRemoveMedia("image")}
+                    className="absolute top-2 right-2 bg-black/70 text-white rounded-full p-1.5 hover:bg-black/90 transition"
+                    aria-label="Remove image"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
-      {/* Upload Image & Upload Video buttons */}
-      <div className="grid grid-cols-2 gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full rounded-full h-11 font-semibold gap-2 text-sm text-c-90 border-sidebar-mobile dark:border-c-30"
-          disabled={isSubmittingThis}
-          onClick={() => onTriggerMedia("image")}
-        >
-          <Camera className="size-4" />
-          {media?.image ? "Change Image" : isDisrupted ? "Scene Photo" : "Upload Image"}
-        </Button>
-
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full rounded-full h-11 font-semibold gap-2 text-sm text-c-90 border-sidebar-mobile dark:border-c-30"
-          disabled={isSubmittingThis}
-          onClick={() => onTriggerMedia("video")}
-        >
-          <Video className="size-4 text-emerald-500! fill-emerald-500" />
-          {media?.video ? "Change Video" : isDisrupted ? "Scene Video" : "Upload Video"}
-        </Button>
-      </div>
-
-      {/* Toggle to report disrupted / unfinished election */}
-      {!isSubmitted && !isQueuedOffline && (
-        <button
-          type="button"
-          disabled={isSubmittingThis}
-          onClick={onToggleDisrupted}
-          className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
-        >
-          <AlertTriangle className="size-3.5" />
-          {isDisrupted ? "Back to normal EC8A upload" : "Election did not end / Disrupted"}
-        </button>
-      )}
-
-      {/* Submit button */}
-      {canSubmit && (
-        <Button
-          type="button"
-          variant={isDisrupted ? "destructive" : "black"}
-          className="w-full rounded-full h-11 font-semibold"
-          disabled={isSubmitDisabled}
-          onClick={onSubmit}
-        >
-          {isSubmittingThis ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : isDisrupted ? (
-            `Submit Disruption Report`
-          ) : (
-            `Submit ${election.name}`
+              {media.video && (
+                <div className="relative rounded-xl overflow-hidden border border-c-20 bg-black">
+                  <video
+                    src={media.video.url}
+                    controls
+                    playsInline
+                    className="w-full h-40 object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onRemoveMedia("video")}
+                    className="absolute top-2 right-2 bg-black/70 text-white rounded-full p-1.5 hover:bg-black/90 transition"
+                    aria-label="Remove video"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           )}
-        </Button>
+
+          {/* Tip or disruption reason */}
+          {isDisrupted ? (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20 p-3">
+              <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                Select why voting/counting did not conclude (photo or video is optional):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {DISRUPTION_OPTIONS.map((opt) => {
+                  const selected = disruptionCode === opt.code;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      disabled={isSubmittingThis}
+                      onClick={() => onDisruptionCodeChange(selected ? "" : opt.code)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium border transition ${selected
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-white dark:bg-neutral-900 text-c-80 border-rose-200 dark:border-rose-800 hover:border-rose-400"
+                        }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                rows={2}
+                value={disruptionReason}
+                onChange={(e) => onDisruptionReasonChange(e.target.value)}
+                placeholder="Optional details..."
+                disabled={isSubmittingThis}
+                className="w-full rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-neutral-900 px-3 py-2 text-sm text-c-90 placeholder:text-c-50 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-c-60">
+              Tip: Record a short 5-10s video of the signed sheet for faster upload, verification &amp; reward.
+            </p>
+          )}
+
+          {/* Upload Image & Upload Video buttons */}
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-full h-11 font-semibold gap-2 text-sm text-c-90 border-sidebar-mobile dark:border-c-30"
+              disabled={isSubmittingThis}
+              onClick={() => onTriggerMedia("image")}
+            >
+              <Camera className="size-4" />
+              {media?.image ? "Change Image" : isDisrupted ? "Scene Photo" : "Upload Image"}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-full h-11 font-semibold gap-2 text-sm text-c-90 border-sidebar-mobile dark:border-c-30"
+              disabled={isSubmittingThis}
+              onClick={() => onTriggerMedia("video")}
+            >
+              <Video className="size-4 text-emerald-500! fill-emerald-500" />
+              {media?.video ? "Change Video" : isDisrupted ? "Scene Video" : "Upload Video"}
+            </Button>
+          </div>
+
+          {/* Toggle to report disrupted / unfinished election */}
+          <button
+            type="button"
+            disabled={isSubmittingThis}
+            onClick={onToggleDisrupted}
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
+          >
+            <AlertTriangle className="size-3.5" />
+            {isDisrupted ? "Back to normal EC8A upload" : "Election did not end / Disrupted"}
+          </button>
+
+          {/* Submit button */}
+          {canSubmit && (
+            <Button
+              type="button"
+              variant={isDisrupted ? "destructive" : "black"}
+              className="w-full rounded-full h-11 font-semibold"
+              disabled={isSubmitDisabled}
+              onClick={onSubmit}
+            >
+              {isSubmittingThis ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isDisrupted ? (
+                `Submit Disruption Report`
+              ) : (
+                `Submit ${election.name}`
+              )}
+            </Button>
+          )}
+        </>
       )}
     </div>
   );

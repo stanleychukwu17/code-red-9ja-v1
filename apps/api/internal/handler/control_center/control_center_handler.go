@@ -206,16 +206,26 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		limit = *l
 	}
 
+	var matchesINEC *bool
+	if raw := q.Get("matches_inec"); raw == "true" {
+		v := true
+		matchesINEC = &v
+	} else if raw == "false" {
+		v := false
+		matchesINEC = &v
+	}
+
 	// Keep the area filters inside the user's allowed area
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	// Get this page of final uploaded results
 	page, err := h.service.ListFinalResults(r.Context(), controlcenterservice.ListFinalResultsParams{
-		ElectionID: *electionID,
-		PartyID:    access.PartyID,
-		Geo:        geo,
-		Cursor:     cursor,
-		Limit:      limit,
+		ElectionID:  *electionID,
+		PartyID:     access.PartyID,
+		Geo:         geo,
+		MatchesINEC: matchesINEC,
+		Cursor:      cursor,
+		Limit:       limit,
 	})
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch uploaded results")

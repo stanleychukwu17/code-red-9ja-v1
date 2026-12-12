@@ -268,9 +268,10 @@ WHERE fr.election_id = $1
   AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR fr.lga_id = ANY($4::int[]))
   AND ($5::int IS NULL OR fr.ward_id = $5::int)
   AND ($6::int IS NULL OR fr.polling_unit_id = $6::int)
-  AND ($7::bigint IS NULL OR fr.id < $7::bigint)
+  AND ($7::boolean IS NULL OR fr.matches_inec = $7::boolean)
+  AND ($8::bigint IS NULL OR fr.id < $8::bigint)
 ORDER BY fr.id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListControlCenterFinalResultsParams struct {
@@ -280,6 +281,7 @@ type ListControlCenterFinalResultsParams struct {
 	LgaIds        []int32     `json:"lga_ids"`
 	WardID        pgtype.Int4 `json:"ward_id"`
 	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	MatchesInec   pgtype.Bool `json:"matches_inec"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -323,6 +325,7 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 		arg.LgaIds,
 		arg.WardID,
 		arg.PollingUnitID,
+		arg.MatchesInec,
 		arg.Cursor,
 		arg.LimitVal,
 	)
@@ -379,6 +382,7 @@ SELECT
   pua.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone
 FROM polling_unit_assignments pua
@@ -400,6 +404,7 @@ type ListControlCenterPUAgentsRow struct {
 	UserID       int64       `json:"user_id"`
 	FirstName    pgtype.Text `json:"first_name"`
 	LastName     pgtype.Text `json:"last_name"`
+	Username     string      `json:"username"`
 	Avatar       string      `json:"avatar"`
 	Phone        string      `json:"phone"`
 }
@@ -418,6 +423,7 @@ func (q *Queries) ListControlCenterPUAgents(ctx context.Context, arg ListControl
 			&i.UserID,
 			&i.FirstName,
 			&i.LastName,
+			&i.Username,
 			&i.Avatar,
 			&i.Phone,
 		); err != nil {
@@ -437,8 +443,18 @@ SELECT
   pua.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone,
+  COALESCE(
+    ARRAY(
+      SELECT upn.phone::text
+      FROM users_phone_numbers upn
+      WHERE upn.user_id = u.id AND upn.is_active = TRUE
+      ORDER BY upn.is_default DESC, upn.id ASC
+    ),
+    '{}'::text[]
+  )::text[] AS phones,
   r.id AS polling_unit_result_id,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
@@ -470,8 +486,10 @@ type ListControlCenterPUAgentsWithSubmissionsRow struct {
 	UserID              int64              `json:"user_id"`
 	FirstName           pgtype.Text        `json:"first_name"`
 	LastName            pgtype.Text        `json:"last_name"`
+	Username            string             `json:"username"`
 	Avatar              string             `json:"avatar"`
 	Phone               string             `json:"phone"`
+	Phones              []string           `json:"phones"`
 	PollingUnitResultID pgtype.Int8        `json:"polling_unit_result_id"`
 	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl string             `json:"result_sheet_video_url"`
@@ -499,8 +517,10 @@ func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, 
 			&i.UserID,
 			&i.FirstName,
 			&i.LastName,
+			&i.Username,
 			&i.Avatar,
 			&i.Phone,
+			&i.Phones,
 			&i.PollingUnitResultID,
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
@@ -524,6 +544,7 @@ SELECT
   wes.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone
 FROM ward_election_supervisors wes
@@ -546,6 +567,7 @@ type ListControlCenterWardSupervisorsByPURow struct {
 	UserID       int64       `json:"user_id"`
 	FirstName    pgtype.Text `json:"first_name"`
 	LastName     pgtype.Text `json:"last_name"`
+	Username     string      `json:"username"`
 	Avatar       string      `json:"avatar"`
 	Phone        string      `json:"phone"`
 }
@@ -564,6 +586,7 @@ func (q *Queries) ListControlCenterWardSupervisorsByPU(ctx context.Context, arg 
 			&i.UserID,
 			&i.FirstName,
 			&i.LastName,
+			&i.Username,
 			&i.Avatar,
 			&i.Phone,
 		); err != nil {

@@ -21,7 +21,9 @@ export type PreviewPartyScore = {
 export type PreviewAgentSubmission = {
   id: string | number;
   agentName: string;
+  username?: string;
   avatarUrl?: string;
+  phones?: string[];
   partyLabel?: string;
   hasImage?: boolean;
   hasVideo?: boolean;
@@ -140,7 +142,9 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
     return rawAgents.map((a) => ({
       id: a.assignment_id,
       agentName: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Party Agent",
+      username: a.username || undefined,
       avatarUrl: a.avatar || undefined,
+      phones: a.phones?.length ? a.phones : a.phone ? [a.phone] : [],
       hasImage: Boolean(a.result_sheet_image_url),
       hasVideo: Boolean(a.result_sheet_video_url),
       onSelect:

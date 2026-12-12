@@ -177,8 +177,8 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskExtractPUResultAI(ctx c
 		}
 	}
 
-	// Trigger consensus calculation and hierarchical rollup
-	if status == constants.ResultStatusAIVerified {
+	// Trigger consensus calculation and hierarchical rollup (include disputed sheets so flagged results still ascend)
+	if status == constants.ResultStatusAIVerified || status == constants.ResultStatusDisputed {
 		err = redisTaskProcessor.taskDistributor.DistributeTaskCalculateFinalResult(ctx, &CalculateFinalResultPayload{
 			ElectionID:    payload.ElectionID,
 			PartyID:       updatedResult.PartyID,

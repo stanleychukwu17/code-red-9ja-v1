@@ -1,5 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Video } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPadding,
+  DialogTitle,
+} from "@repo/ui/components/dialog";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -72,6 +81,7 @@ function UploadResultFlow() {
   const [disruptedByElection, setDisruptedByElection] = useState<Record<number, boolean>>({});
   const [disruptionCodeByElection, setDisruptionCodeByElection] = useState<Record<number, string>>({});
   const [disruptionReasonByElection, setDisruptionReasonByElection] = useState<Record<number, string>>({});
+  const [videoWarningElectionId, setVideoWarningElectionId] = useState<number | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -374,7 +384,13 @@ function UploadResultFlow() {
                       [election.id]: reason,
                     }))
                   }
-                  onSubmit={() => submitMutation.mutate(election.id)}
+                  onSubmit={() => {
+                    if (!mediaByElection[election.id]?.video) {
+                      setVideoWarningElectionId(election.id);
+                      return;
+                    }
+                    submitMutation.mutate(election.id);
+                  }}
                 />
               ))}
             </div>
@@ -399,6 +415,57 @@ function UploadResultFlow() {
         ref={videoInputRef}
         onChange={(e) => handleMediaChange(e, "video")}
       />
+
+      {/* Warning dialog when submitting without a verification video */}
+      <Dialog
+        open={videoWarningElectionId !== null}
+        onOpenChange={(open) => !open && setVideoWarningElectionId(null)}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Video className="size-4 text-emerald-500" />
+              No video attached
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed pt-1">
+              Please attach a short 5s to 15s video of the signed result sheet if you can — it speeds up verification and reward approval. You won&apos;t be able to add a video after submitting.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPadding className="pt-0">
+            <DialogFooter className="flex-col sm:flex-row gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto rounded-full"
+                onClick={() => {
+                  const targetId = videoWarningElectionId;
+                  setVideoWarningElectionId(null);
+                  if (targetId !== null) {
+                    submitMutation.mutate(targetId);
+                  }
+                }}
+              >
+                Skip &amp; Submit
+              </Button>
+              <Button
+                type="button"
+                variant="black"
+                className="w-full sm:w-auto rounded-full gap-1.5"
+                onClick={() => {
+                  const targetId = videoWarningElectionId;
+                  setVideoWarningElectionId(null);
+                  if (targetId !== null) {
+                    triggerMediaUpload(targetId, "video");
+                  }
+                }}
+              >
+                <Video className="size-4" />
+                Attach Video
+              </Button>
+            </DialogFooter>
+          </DialogPadding>
+        </DialogContent>
+      </Dialog>
 
       {/* Step 1 Sticky Footer: Next button */}
       {step === 1 && (

@@ -164,6 +164,7 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR fr.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
   AND (sqlc.narg('ward_id')::int IS NULL OR fr.ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR fr.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('matches_inec')::boolean IS NULL OR fr.matches_inec = sqlc.narg('matches_inec')::boolean)
   AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit_val');
@@ -237,8 +238,18 @@ SELECT
   pua.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone,
+  COALESCE(
+    ARRAY(
+      SELECT upn.phone::text
+      FROM users_phone_numbers upn
+      WHERE upn.user_id = u.id AND upn.is_active = TRUE
+      ORDER BY upn.is_default DESC, upn.id ASC
+    ),
+    '{}'::text[]
+  )::text[] AS phones,
   r.id AS polling_unit_result_id,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
@@ -286,6 +297,7 @@ SELECT
   pua.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone
 FROM polling_unit_assignments pua
@@ -301,6 +313,7 @@ SELECT
   wes.user_id,
   u.first_name,
   u.last_name,
+  COALESCE(u.username, '')::text AS username,
   COALESCE(u.avatar, '')::text AS avatar,
   COALESCE(u.phone, '')::text AS phone
 FROM ward_election_supervisors wes

@@ -1,4 +1,5 @@
-import { Check } from "lucide-react";
+import { Check, Phone } from "lucide-react";
+import { formatPhoneWithDashes } from "./PUAgentsContactModal";
 import type { PreviewAgentSubmission } from "./ResultSheetPreviewDialog";
 
 type PreviewAgentSubmissionsStripProps = {
@@ -39,6 +40,11 @@ export function PreviewAgentSubmissionsStrip({ agents, selectedAgentId }: Previe
                 <p className="text-xs font-semibold text-foreground truncate">
                   {agent.agentName}
                 </p>
+                {agent.username && (
+                  <p className="text-[11px] text-muted-foreground truncate leading-none">
+                    @{agent.username}
+                  </p>
+                )}
                 <div className="flex items-center gap-2 pt-1 text-[10px] text-muted-foreground">
                   {agent.hasImage && (
                     <span className="inline-flex items-center gap-1">
@@ -53,6 +59,20 @@ export function PreviewAgentSubmissionsStrip({ agents, selectedAgentId }: Previe
                     </span>
                   )}
                 </div>
+                {agent.phones && agent.phones.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {agent.phones.map((phone) => (
+                      <a
+                        key={phone}
+                        href={`tel:${phone.replace(/\s+/g, "")}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-foreground hover:text-primary transition-colors tabular-nums"
+                      >
+                        <Phone className="size-2.5 shrink-0 text-primary" />
+                        <span>{formatPhoneWithDashes(phone)}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

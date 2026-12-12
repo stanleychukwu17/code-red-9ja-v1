@@ -35,7 +35,7 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
         body: JSON.stringify(data),
       });
       const resData = await response.json();
-      return resData;
+      return { ...resData, status: response.status };
     } catch (error: any) {
       return {
         success: false,
@@ -77,7 +77,7 @@ export const getPollingUnitResults = createServerFn({ method: "GET" })
       const url = `${API_URL.pollingUnitResults}${qs ? `?${qs}` : ""}`;
       const response = await apiFetch(url);
       const resData = await response.json();
-      return resData;
+      return { ...resData, status: response.status };
     } catch (error: any) {
       return {
         success: false,
@@ -96,7 +96,7 @@ export const getFinalResult = createServerFn({ method: "GET" })
         `${API_URL.pollingUnitResults}/final?election_id=${data.election_id}&polling_unit_id=${data.polling_unit_id}`,
       );
       const resData = await response.json();
-      return resData;
+      return { ...resData, status: response.status };
     } catch (error: any) {
       return {
         success: false,

@@ -17,21 +17,21 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
     // Upload result sheet or scene image to R2 if attached
     const uploadedImage = item.image
       ? await uploadOutboxMediaBlob({
-          blob: item.image.blob,
-          name: item.image.name,
-          folder: "results/images",
-          mediaType: "image",
-        })
+        blob: item.image.blob,
+        name: item.image.name,
+        folder: "results/images",
+        mediaType: "image",
+      })
       : undefined;
 
     // Upload optional verification video to R2 if attached
     const uploadedVideo = item.video
       ? await uploadOutboxMediaBlob({
-          blob: item.video.blob,
-          name: item.video.name,
-          folder: "results/videos",
-          mediaType: "video",
-        })
+        blob: item.video.blob,
+        name: item.video.name,
+        folder: "results/videos",
+        mediaType: "video",
+      })
       : undefined;
 
     // Submit result record to API with uploaded media URLs and file IDs
@@ -58,6 +58,12 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
     // Record submission on the API server
     const res = await submitPollingUnitResult({ data: payload });
     if (!res.success) {
+      // 409 Conflict means this PU result is already on the server — drop it from the outbox so it stops retrying
+      if (res.status === 409) {
+        await removeResultFromOutbox(item.id);
+        return true;
+      }
+
       throw new Error(res.message || "Failed to submit result");
     }
 
