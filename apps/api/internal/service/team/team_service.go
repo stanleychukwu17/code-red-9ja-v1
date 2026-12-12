@@ -18,6 +18,7 @@ type TeamMemberItem struct {
 	ID              int64  `json:"id"`
 	UserID          int64  `json:"user_id"`
 	UserName        string `json:"user_name"`
+	Username        string `json:"username"`
 	AvatarUrl       string `json:"avatar_url"`
 	Phone           string   `json:"phone"`
 	Phones          []string `json:"phones"`
@@ -70,6 +71,7 @@ func (s *Service) GetPollingAgents(ctx context.Context, partyID int16, electionG
 				ID:              r.ID,
 				UserID:          r.UserID,
 				UserName:        r.UserName,
+				Username:        r.Username,
 				AvatarUrl:       r.AvatarUrl,
 				Phone:           r.Phone,
 				Phones:          r.Phones,
@@ -117,6 +119,7 @@ func (s *Service) GetPollingAgents(ctx context.Context, partyID int16, electionG
 				ID:              r.ID,
 				UserID:          r.UserID,
 				UserName:        r.UserName,
+				Username:        r.Username,
 				AvatarUrl:       r.AvatarUrl,
 				Phone:           r.Phone,
 				Phones:          r.Phones,
@@ -167,6 +170,7 @@ func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electio
 				ID:              r.ID,
 				UserID:          r.UserID,
 				UserName:        r.UserName,
+				Username:        r.Username,
 				AvatarUrl:       r.AvatarUrl,
 				Phone:           r.Phone,
 				Phones:          r.Phones,
@@ -211,6 +215,7 @@ func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electio
 				ID:              r.ID,
 				UserID:          r.UserID,
 				UserName:        r.UserName,
+				Username:        r.Username,
 				AvatarUrl:       r.AvatarUrl,
 				Phone:           r.Phone,
 				Phones:          r.Phones,
@@ -251,6 +256,7 @@ func (s *Service) GetWardSupervisors(ctx context.Context, partyID int16, electio
 			ID:              r.ID,
 			UserID:          r.UserID,
 			UserName:        r.UserName,
+			Username:        r.Username,
 			AvatarUrl:       r.AvatarUrl,
 			Phone:           r.Phone,
 			Phones:          r.Phones,
@@ -293,6 +299,7 @@ func (s *Service) GetLgaSupervisors(ctx context.Context, partyID int16, election
 				ID:              r.ID,
 				UserID:          r.UserID,
 				UserName:        r.UserName,
+				Username:        r.Username,
 				AvatarUrl:       r.AvatarUrl,
 				Phone:           r.Phone,
 				Phones:          r.Phones,
@@ -332,6 +339,7 @@ func (s *Service) GetLgaSupervisors(ctx context.Context, partyID int16, election
 			ID:              r.ID,
 			UserID:          r.UserID,
 			UserName:        r.UserName,
+			Username:        r.Username,
 			AvatarUrl:       r.AvatarUrl,
 			Phone:           r.Phone,
 			Phones:          r.Phones,
@@ -374,6 +382,7 @@ func (s *Service) GetStateSupervisors(ctx context.Context, partyID int16, electi
 			ID:              r.ID,
 			UserID:          r.UserID,
 			UserName:        r.UserName,
+			Username:        r.Username,
 			AvatarUrl:       r.AvatarUrl,
 			Phone:           r.Phone,
 			Phones:          r.Phones,

@@ -16,6 +16,7 @@ SELECT
     les.id,
     les.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -57,6 +58,7 @@ type GetTeamLgaSupervisorsByLgaRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -85,6 +87,7 @@ func (q *Queries) GetTeamLgaSupervisorsByLga(ctx context.Context, arg GetTeamLga
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -114,6 +117,7 @@ SELECT
     les.id,
     les.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -155,6 +159,7 @@ type GetTeamLgaSupervisorsByStateRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -183,6 +188,7 @@ func (q *Queries) GetTeamLgaSupervisorsByState(ctx context.Context, arg GetTeamL
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -212,6 +218,7 @@ SELECT
     pua.id,
     pua.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -253,6 +260,7 @@ type GetTeamPollingAgentsByPollingUnitRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -281,6 +289,7 @@ func (q *Queries) GetTeamPollingAgentsByPollingUnit(ctx context.Context, arg Get
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -310,6 +319,7 @@ SELECT
     pua.id,
     pua.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -355,6 +365,7 @@ type GetTeamPollingAgentsByWardRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -389,6 +400,7 @@ func (q *Queries) GetTeamPollingAgentsByWard(ctx context.Context, arg GetTeamPol
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -418,6 +430,7 @@ SELECT
     ses.id,
     ses.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -459,6 +472,7 @@ type GetTeamStateSupervisorsByStateRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -487,6 +501,7 @@ func (q *Queries) GetTeamStateSupervisorsByState(ctx context.Context, arg GetTea
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -516,6 +531,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -559,6 +575,7 @@ type GetTeamWardSupervisorsByLgaRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -592,6 +609,7 @@ func (q *Queries) GetTeamWardSupervisorsByLga(ctx context.Context, arg GetTeamWa
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -621,6 +639,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -662,6 +681,7 @@ type GetTeamWardSupervisorsByStateRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -690,6 +710,7 @@ func (q *Queries) GetTeamWardSupervisorsByState(ctx context.Context, arg GetTeam
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,
@@ -719,6 +740,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -760,6 +782,7 @@ type GetTeamWardSupervisorsByWardRow struct {
 	ID              int64       `json:"id"`
 	UserID          int64       `json:"user_id"`
 	UserName        string      `json:"user_name"`
+	Username        string      `json:"username"`
 	AvatarUrl       string      `json:"avatar_url"`
 	Phone           string      `json:"phone"`
 	Phones          []string    `json:"phones"`
@@ -788,6 +811,7 @@ func (q *Queries) GetTeamWardSupervisorsByWard(ctx context.Context, arg GetTeamW
 			&i.ID,
 			&i.UserID,
 			&i.UserName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.Phone,
 			&i.Phones,

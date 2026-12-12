@@ -408,8 +408,8 @@ func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskCalculateFinalRe
 
 	// Prepend our standard options so callers can still append their own overrides.
 	defaults := []asynq.Option{
-		asynq.ProcessIn(2 * time.Minute), // debounce: wait 2 min before executing
-		asynq.Unique(2 * time.Minute),    // deduplicate within the debounce window
+		asynq.ProcessIn(1 * time.Minute), // debounce: wait 1 min before executing
+		asynq.Unique(1 * time.Minute),    // deduplicate within the debounce window
 		asynq.MaxRetry(3),                // retry up to 3 times on failure
 		asynq.Timeout(30 * time.Second),  // fail fast if the worker stalls
 		asynq.TaskID(uniqueKey),          // deterministic ID aids deduplication
@@ -430,6 +430,6 @@ func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskCalculateFinalRe
 		return fmt.Errorf("failed to enqueue task: %w", err)
 	}
 
-	slog.Info("enqueued task", "type", task.Type(), "queue", info.Queue, "max_retry", info.MaxRetry)
+	slog.Info("enqueued final result task", "type", task.Type(), "task_id", info.ID, "election_id", payload.ElectionID, "party_id", payload.PartyID, "polling_unit_id", payload.PollingUnitID, "queue", info.Queue, "max_retry", info.MaxRetry, "process_at", info.NextProcessAt)
 	return nil
 }

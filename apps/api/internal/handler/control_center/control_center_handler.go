@@ -285,6 +285,7 @@ func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.
 
 	page, err := h.service.ListInecNotUploadedPollingUnits(r.Context(), controlcenterservice.ListInecNotUploadedPollingUnitsParams{
 		ElectionID: *electionID,
+		PartyID:    access.PartyID,
 		Geo:        geo,
 		Cursor:     cursor,
 		Limit:      limit,

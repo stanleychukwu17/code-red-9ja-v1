@@ -208,7 +208,14 @@ SELECT
   pu.lga_name,
   COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_id,
-  pu.state_name
+  pu.state_name,
+  EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = sqlc.arg('election_id')
+      AND fr.party_id = sqlc.arg('party_id')
+      AND fr.polling_unit_id = pu.id
+  ) AS agent_uploaded
 FROM polling_units pu
 LEFT JOIN lgas l ON pu.lga_id = l.id
 LEFT JOIN wards w ON pu.ward_id = w.id

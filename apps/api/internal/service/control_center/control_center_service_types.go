@@ -1,0 +1,167 @@
+package controlcenter
+
+import (
+	"context"
+	"encoding/json"
+	"free9ja/api/internal/db/queries"
+	teamservice "free9ja/api/internal/service/team"
+)
+
+type SenatorialDistrictLookup interface {
+	GetSenatorialDistrictByID(ctx context.Context, id int32) (queries.SenatorialDistrict, error)
+}
+
+type FederalConstituencyLookup interface {
+	GetFederalConstituencyByID(ctx context.Context, id int32) (queries.FederalConstituency, error)
+}
+
+type StateConstituencyLookup interface {
+	GetStateConstituencyByID(ctx context.Context, id int32) (queries.StateConstituency, error)
+}
+
+type LGALookup interface {
+	GetLGAByID(ctx context.Context, id int32) (queries.Lga, error)
+	GetLGAs(ctx context.Context, stateID int32) ([]queries.Lga, error)
+	GetNationalMetrics(ctx context.Context) (queries.NationalMetric, error)
+}
+
+type WardLookup interface {
+	GetWardByID(ctx context.Context, id int32) (queries.Ward, error)
+}
+
+type PollingUnitLookup interface {
+	GetPollingUnitByID(ctx context.Context, id int32) (queries.PollingUnit, error)
+}
+
+type ElectionLookup interface {
+	GetElectionByID(ctx context.Context, id int32) (queries.ElectionDetails, error)
+}
+
+type TeamLookup interface {
+	GetPollingAgents(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32, pollingUnitID int32) ([]teamservice.TeamMemberItem, error)
+	GetWardSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32) ([]teamservice.TeamMemberItem, error)
+}
+
+type ScopedGeoFilters struct {
+	StateID               *int16  `json:"state_id"`
+	LgaID                 *int32  `json:"lga_id"`
+	LgaIDs                []int32 `json:"lga_ids,omitempty"`
+	WardID                *int32  `json:"ward_id"`
+	PollingUnitID         *int32  `json:"polling_unit_id"`
+	SenatorialDistrictID  *int32  `json:"senatorial_district_id"`
+	FederalConstituencyID *int32  `json:"federal_constituency_id"`
+	StateConstituencyID   *int32  `json:"state_constituency_id"`
+}
+
+type PartyResultUploadSummaryParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+}
+
+type InecUploadSummaryParams struct {
+	ElectionID int32
+	Geo        ScopedGeoFilters
+}
+
+type InecUploadedResultItem struct {
+	queries.ListINECPollingUnitResultsRow
+	Scores []queries.InecPollingUnitResultScore `json:"scores"`
+}
+
+type FinalResultItem struct {
+	queries.ListControlCenterFinalResultsRow
+	CandidateResults json.RawMessage `json:"candidate_results"`
+}
+
+type FinalResultsPage struct {
+	Total      *int64            `json:"total,omitempty"`
+	Results    []FinalResultItem `json:"results"`
+	NextCursor *int64            `json:"next_cursor,omitempty"`
+	HasMore    bool              `json:"has_more"`
+}
+
+type ListFinalResultsParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
+}
+
+type InecUploadedResultsPage struct {
+	Total      *int64                   `json:"total,omitempty"`
+	Results    []InecUploadedResultItem `json:"results"`
+	NextCursor *int64                   `json:"next_cursor,omitempty"`
+	HasMore    bool                     `json:"has_more"`
+}
+
+type ListInecUploadedResultsParams struct {
+	ElectionID int32
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
+}
+
+type InecNotUploadedPollingUnitsPage struct {
+	Total                     *int64                                          `json:"total,omitempty"`
+	InecElectionIDForThatYear string                                          `json:"inec_election_id_for_that_year,omitempty"`
+	Results                   []queries.ListPollingUnitsWithoutINECResultsRow `json:"results"`
+	NextCursor                *int32                                          `json:"next_cursor,omitempty"`
+	HasMore                   bool                                            `json:"has_more"`
+}
+
+type ListInecNotUploadedPollingUnitsParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+	Cursor     *int32
+	Limit      int32
+}
+
+type AgentsNotUploadedPage struct {
+	Total      *int64                                         `json:"total,omitempty"`
+	Results    []queries.ListPollingUnitsAgentsNotUploadedRow `json:"results"`
+	NextCursor *int64                                         `json:"next_cursor,omitempty"`
+	HasMore    bool                                           `json:"has_more"`
+}
+
+type ListAgentsNotUploadedParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+	Cursor     *int64
+	Limit      int32
+}
+
+type PUDetailsINECResult struct {
+	ID                  int64                                `json:"id"`
+	ResultSheetImageURL string                               `json:"result_sheet_image_url"`
+	Status              string                               `json:"status"`
+	Scores              []queries.InecPollingUnitResultScore `json:"scores"`
+}
+
+type PUDetailsFinalResult struct {
+	queries.GetControlCenterPUFinalResultRow
+	CandidateResults json.RawMessage `json:"candidate_results"`
+}
+
+type PUDetailsResponse struct {
+	Agents      []queries.ListControlCenterPUAgentsWithSubmissionsRow `json:"agents"`
+	InecResult  *PUDetailsINECResult                                  `json:"inec_result,omitempty"`
+	FinalResult *PUDetailsFinalResult                                 `json:"final_result,omitempty"`
+}
+
+type GetPollingUnitDetailsParams struct {
+	ElectionID      int32
+	ElectionGroupID int32
+	PartyID         int16
+	PollingUnitID   int32
+	IncludeINEC     bool
+	IncludeFinal    bool
+}
+
+type PUAgentsAndSupervisorsResponse struct {
+	Agents          []teamservice.TeamMemberItem `json:"agents"`
+	WardSupervisors []teamservice.TeamMemberItem `json:"ward_supervisors"`
+}

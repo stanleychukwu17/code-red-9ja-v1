@@ -3,6 +3,7 @@ SELECT
     pua.id,
     pua.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -38,6 +39,7 @@ SELECT
     pua.id,
     pua.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -75,6 +77,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -110,6 +113,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -146,6 +150,7 @@ SELECT
     wes.id,
     wes.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -181,6 +186,7 @@ SELECT
     les.id,
     les.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -216,6 +222,7 @@ SELECT
     les.id,
     les.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(
@@ -251,6 +258,7 @@ SELECT
     ses.id,
     ses.user_id,
     COALESCE(u.full_name, '')::varchar AS user_name,
+    COALESCE(u.username, '')::varchar AS username,
     COALESCE(u.avatar, '')::varchar AS avatar_url,
     COALESCE(u.phone, '')::varchar AS phone,
     COALESCE(

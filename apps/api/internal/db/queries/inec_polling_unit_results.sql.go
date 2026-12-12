@@ -400,31 +400,40 @@ SELECT
   pu.lga_name,
   COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_id,
-  pu.state_name
+  pu.state_name,
+  EXISTS (
+    SELECT 1
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = $1
+      AND fr.party_id = $2
+      AND fr.polling_unit_id = pu.id
+  ) AS agent_uploaded
 FROM polling_units pu
 LEFT JOIN lgas l ON pu.lga_id = l.id
 LEFT JOIN wards w ON pu.ward_id = w.id
 WHERE pu.status = 'active'
-  AND ($1::int IS NULL OR pu.state_id = $1::int)
-  AND ($2::int IS NULL OR pu.senatorial_district_id = $2::int)
-  AND ($3::int IS NULL OR pu.federal_constituency_id = $3::int)
-  AND ($4::int IS NULL OR pu.state_constituency_id = $4::int)
-  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR pu.lga_id = ANY($5::int[]))
-  AND ($6::int IS NULL OR pu.lga_id = $6::int)
-  AND ($7::int IS NULL OR pu.ward_id = $7::int)
-  AND ($8::int IS NULL OR pu.id = $8::int)
-  AND ($9::int IS NULL OR pu.id > $9::int)
+  AND ($3::int IS NULL OR pu.state_id = $3::int)
+  AND ($4::int IS NULL OR pu.senatorial_district_id = $4::int)
+  AND ($5::int IS NULL OR pu.federal_constituency_id = $5::int)
+  AND ($6::int IS NULL OR pu.state_constituency_id = $6::int)
+  AND (COALESCE(array_length($7::int[], 1), 0) = 0 OR pu.lga_id = ANY($7::int[]))
+  AND ($8::int IS NULL OR pu.lga_id = $8::int)
+  AND ($9::int IS NULL OR pu.ward_id = $9::int)
+  AND ($10::int IS NULL OR pu.id = $10::int)
+  AND ($11::int IS NULL OR pu.id > $11::int)
   AND NOT EXISTS (
     SELECT 1
     FROM inec_polling_unit_results r
-    WHERE r.election_id = $10
+    WHERE r.election_id = $1
       AND r.polling_unit_id = pu.id
   )
 ORDER BY pu.id ASC
-LIMIT $11
+LIMIT $12
 `
 
 type ListPollingUnitsWithoutINECResultsParams struct {
+	ElectionID            int32       `json:"election_id"`
+	PartyID               pgtype.Int2 `json:"party_id"`
 	StateID               pgtype.Int4 `json:"state_id"`
 	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
 	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
@@ -434,7 +443,6 @@ type ListPollingUnitsWithoutINECResultsParams struct {
 	WardID                pgtype.Int4 `json:"ward_id"`
 	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
 	Cursor                pgtype.Int4 `json:"cursor"`
-	ElectionID            int32       `json:"election_id"`
 	LimitVal              int32       `json:"limit_val"`
 }
 
@@ -450,10 +458,13 @@ type ListPollingUnitsWithoutINECResultsRow struct {
 	InecLgaID       string      `json:"inec_lga_id"`
 	StateID         int32       `json:"state_id"`
 	StateName       string      `json:"state_name"`
+	AgentUploaded   bool        `json:"agent_uploaded"`
 }
 
 func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg ListPollingUnitsWithoutINECResultsParams) ([]ListPollingUnitsWithoutINECResultsRow, error) {
 	rows, err := q.db.Query(ctx, listPollingUnitsWithoutINECResults,
+		arg.ElectionID,
+		arg.PartyID,
 		arg.StateID,
 		arg.SenatorialDistrictID,
 		arg.FederalConstituencyID,
@@ -463,7 +474,6 @@ func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg Li
 		arg.WardID,
 		arg.PollingUnitID,
 		arg.Cursor,
-		arg.ElectionID,
 		arg.LimitVal,
 	)
 	if err != nil {
@@ -485,6 +495,7 @@ func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg Li
 			&i.InecLgaID,
 			&i.StateID,
 			&i.StateName,
+			&i.AgentUploaded,
 		); err != nil {
 			return nil, err
 		}
