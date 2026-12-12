@@ -21,6 +21,7 @@ import { SelectWard } from "@repo/ui/components/selects/ward-select";
 import { cn } from "@repo/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Shield, ShieldCheck, ArrowRightLeft } from "lucide-react";
+import { toast } from "sonner";
 
 // Applicant details and current assignment payload
 export type ApplicationData = {
@@ -341,11 +342,11 @@ export function PartyApplicationDialog({ open, onClose, application }: PartyAppl
       queryClient.invalidateQueries({
         queryKey: ["state-supervisor-performance"],
       });
-      alert("Agent assignment updated successfully!");
+      toast.success("Agent assignment updated successfully!");
       onClose();
     },
     onError: (err: any) => {
-      alert(err.message || "Failed to update agent assignment");
+      toast.error(err.message || "Failed to update agent assignment");
     },
   });
 
@@ -358,19 +359,19 @@ export function PartyApplicationDialog({ open, onClose, application }: PartyAppl
     }
 
     if (role === "polling_agent" && !selectedUnitId) {
-      alert("Please select a polling unit for this polling agent.");
+      toast.error("Please select a polling unit for this polling agent.");
       return;
     }
     if (role === "state_election_supervisor" && !selectedState) {
-      alert("Please select a state.");
+      toast.error("Please select a state.");
       return;
     }
     if (role === "lga_election_supervisor" && (!selectedState || !selectedLga)) {
-      alert("Please select a state and LGA.");
+      toast.error("Please select a state and LGA.");
       return;
     }
     if (role === "ward_election_supervisor" && (!selectedState || !selectedLga || !selectedWard)) {
-      alert("Please select a state, LGA, and Ward.");
+      toast.error("Please select a state, LGA, and Ward.");
       return;
     }
 
@@ -413,10 +414,11 @@ export function PartyApplicationDialog({ open, onClose, application }: PartyAppl
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["applications"] });
       queryClient.invalidateQueries({ queryKey: ["puRecommendations"] });
+      toast.success("Application approved successfully!");
       onClose();
     },
     onError: (err: any) => {
-      alert(err.message || "Failed to approve application");
+      toast.error(err.message || "Failed to approve application");
     },
   });
 
@@ -439,29 +441,30 @@ export function PartyApplicationDialog({ open, onClose, application }: PartyAppl
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["applications"] });
+      toast.success("Application rejected");
       onClose();
     },
     onError: (err: any) => {
-      alert(err.message || "Failed to reject application");
+      toast.error(err.message || "Failed to reject application");
     },
   });
 
   // Validate requirements and approve the pending application
   const handleAccept = async () => {
     if (role === "polling_agent" && !selectedUnitId && pollingUnits.length > 0) {
-      alert("Please select a polling unit to assign.");
+      toast.error("Please select a polling unit to assign.");
       return;
     }
     if (role === "state_election_supervisor" && !selectedState) {
-      alert("Please select a state.");
+      toast.error("Please select a state.");
       return;
     }
     if (role === "lga_election_supervisor" && (!selectedState || !selectedLga)) {
-      alert("Please select a state and LGA.");
+      toast.error("Please select a state and LGA.");
       return;
     }
     if (role === "ward_election_supervisor" && (!selectedState || !selectedLga || !selectedWard)) {
-      alert("Please select a state, LGA, and Ward.");
+      toast.error("Please select a state, LGA, and Ward.");
       return;
     }
 

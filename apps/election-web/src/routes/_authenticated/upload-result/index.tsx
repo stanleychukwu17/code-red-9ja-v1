@@ -398,11 +398,10 @@ function UploadResultFlow() {
         )}
       </div>
 
-      {/* Hidden file inputs configured for mobile rear camera capture */}
+      {/* Hidden file inputs allowing camera capture or gallery selection on mobile */}
       <input
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         ref={imageInputRef}
         onChange={(e) => handleMediaChange(e, "image")}
@@ -410,7 +409,6 @@ function UploadResultFlow() {
       <input
         type="file"
         accept="video/*"
-        capture="environment"
         className="hidden"
         ref={videoInputRef}
         onChange={(e) => handleMediaChange(e, "video")}
@@ -455,7 +453,7 @@ function UploadResultFlow() {
                   const targetId = videoWarningElectionId;
                   setVideoWarningElectionId(null);
                   if (targetId !== null) {
-                    triggerMediaUpload(targetId, "video");
+                    triggerMediaPicker(targetId, "video");
                   }
                 }}
               >

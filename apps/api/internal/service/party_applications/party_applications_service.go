@@ -1267,6 +1267,9 @@ func (s *Service) BatchApproveApplications(ctx context.Context, input BatchAppro
 		if err != nil {
 			tx.Rollback(ctx)
 			slog.Warn("batch approve: insufficient slots or deduction error", "error", err)
+			if len(approvedList) == 0 {
+				return nil, errors.New("insufficient slots to approve applications")
+			}
 			break
 		}
 
@@ -1279,6 +1282,9 @@ func (s *Service) BatchApproveApplications(ctx context.Context, input BatchAppro
 			if err != nil {
 				tx.Rollback(ctx)
 				slog.Warn("batch approve: insufficient payment balance", "error", err)
+				if len(approvedList) == 0 {
+					return nil, errors.New("insufficient agent payment balance to approve applications")
+				}
 				break
 			}
 		}

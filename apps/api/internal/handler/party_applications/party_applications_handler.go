@@ -684,7 +684,7 @@ func (h *Handler) ApproveApplication(w http.ResponseWriter, r *http.Request) {
 			h.utils.RespondError(w, http.StatusConflict, "Application has already been processed")
 			return
 		}
-		if strings.Contains(errStr, "insufficient slots") {
+		if strings.Contains(errStr, "insufficient slots") || strings.Contains(errStr, "insufficient agent payment balance") {
 			h.utils.RespondError(w, http.StatusPaymentRequired, errStr)
 			return
 		}
@@ -816,7 +816,7 @@ func (h *Handler) BatchApproveApplications(w http.ResponseWriter, r *http.Reques
 			h.utils.RespondError(w, http.StatusBadRequest, errStr)
 			return
 		}
-		if strings.Contains(errStr, "insufficient slots") {
+		if strings.Contains(errStr, "insufficient slots") || strings.Contains(errStr, "insufficient agent payment balance") {
 			h.utils.RespondError(w, http.StatusPaymentRequired, errStr)
 			return
 		}
@@ -869,7 +869,11 @@ func (h *Handler) BatchApproveApplications(w http.ResponseWriter, r *http.Reques
 		})
 	}
 
-	h.utils.RespondSuccessData(w, http.StatusOK, fmt.Sprintf("Successfully approved %d applications (%d skipped)", res.ApprovedCount, res.SkippedCount), res)
+	msg := fmt.Sprintf("Successfully approved %d applications (%d skipped)", res.ApprovedCount, res.SkippedCount)
+	if res.ApprovedCount == 0 && res.SkippedCount == 0 {
+		msg = "No pending polling agent applications found in this area"
+	}
+	h.utils.RespondSuccessData(w, http.StatusOK, msg, res)
 }
 
 type RejectApplicationRequest struct {

@@ -13,6 +13,7 @@ import { TileHeader, TileLeft, TileRight, TileRow } from "@repo/ui/components/ti
 import { cn } from "@repo/ui/lib/utils";
 import { PartyApplicationDialog } from "#/components/dialogs/party-application-dialog";
 import { approveApplication, rejectApplication } from "#/lib/server/applications";
+import { toast } from "sonner";
 
 export type ApplicationType = {
   // Database fields
@@ -314,7 +315,7 @@ export function ApplicationTableTile({ data, refetch }: ApplicationTableTileProp
   const handleTileAccept = async (e: MouseEvent) => {
     e.stopPropagation(); // Prevent opening the details modal when clicking approve
     if (data.id === undefined) {
-      alert("Application ID is missing");
+      toast.error("Application ID is missing");
       return;
     }
 
@@ -339,8 +340,9 @@ export function ApplicationTableTile({ data, refetch }: ApplicationTableTileProp
         lgaId,
         wardId,
       });
+      toast.success("Application approved successfully!");
     } catch (err: any) {
-      alert(err.message || "Failed to approve application");
+      toast.error(err.message || "Failed to approve application");
     }
   };
 
@@ -348,13 +350,14 @@ export function ApplicationTableTile({ data, refetch }: ApplicationTableTileProp
   const handleTileReject = async (e: MouseEvent) => {
     e.stopPropagation(); // Prevent opening the details modal when clicking reject
     if (data.id === undefined) {
-      alert("Application ID is missing");
+      toast.error("Application ID is missing");
       return;
     }
     try {
       await rejectMutation.mutateAsync({ id: data.id });
+      toast.success("Application rejected");
     } catch (err: any) {
-      alert(err.message || "Failed to reject application");
+      toast.error(err.message || "Failed to reject application");
     }
   };
 

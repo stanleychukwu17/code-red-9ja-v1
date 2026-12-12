@@ -2,10 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded/inec-flagged")({
-  head: () =>
-    getPageHeader({
-      title: "INEC Uploads Flagged | Results Uploaded",
-    }),
+  head: () => getPageHeader({
+    title: "INEC Uploads Flagged",
+  }),
   component: InecFlaggedPage,
 });
 
