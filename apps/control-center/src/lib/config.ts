@@ -73,6 +73,7 @@ export const API_URL = {
   pollingUnitUpdates: (query?: string | URLSearchParams) => withQuery(`${api}/polling-unit-updates`, query),
   pollingUnitUpdatesNewsLead: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/polling-unit-updates/news-lead`, query),
   pollingUnitUpdatesFeed: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/polling-unit-updates/feed`, query),
+  controlCenterIncidents: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/incidents`, query),
   resultsUploadedList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded`, query),
   resultsUploadedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/summary`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),

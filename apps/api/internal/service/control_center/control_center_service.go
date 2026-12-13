@@ -937,3 +937,102 @@ func (s *Service) ListPollingUnitUpdatesFeed(ctx context.Context, params ListPol
 		HasMore:    hasMore,
 	}, nil
 }
+
+// ListIncidents returns paginated polling unit incidents plus summary and top issue counts on the first page.
+func (s *Service) ListIncidents(ctx context.Context, params ListIncidentsParams) (*IncidentsPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	partyID := utils.PgInt2FromInt16(params.PartyID)
+	stateID := utils.PgInt2FromPtrNullable(params.Geo.StateID)
+	wardID := utils.PgInt4FromPtr(params.Geo.WardID)
+	puID := utils.PgInt4FromPtr(params.Geo.PollingUnitID)
+	senID := utils.PgInt4FromPtr(params.Geo.SenatorialDistrictID)
+	fedID := utils.PgInt4FromPtr(params.Geo.FederalConstituencyID)
+	stateConstID := utils.PgInt4FromPtr(params.Geo.StateConstituencyID)
+
+	rows, err := s.queries.ListControlCenterIncidents(ctx, queries.ListControlCenterIncidentsParams{
+		ElectionGroupID:             params.ElectionGroupID,
+		PartyID:                     partyID,
+		StateID:                     stateID,
+		LgaIds:                      params.Geo.LgaIDs,
+		WardID:                      wardID,
+		PollingUnitID:               puID,
+		SenatorialDistrictID:        senID,
+		FederalConstituencyID:       fedID,
+		StateAssemblyConstituencyID: stateConstID,
+		IsActive:                    utils.PgBoolFromPtr(params.IsActive),
+		Severity:                    utils.PgTextFromPtr(params.Severity),
+		IssueOptionIds:              params.IssueOptionIDs,
+		Cursor:                      utils.PgInt8FromPtr(params.Cursor),
+		LimitVal:                    limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	var nextCursor *int64
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+	if rows == nil {
+		rows = []queries.ListControlCenterIncidentsRow{}
+	}
+
+	var summary *IncidentsSummary
+	var topIssues []queries.GetControlCenterTopIssuesRow
+	if params.Cursor == nil {
+		sumRow, err := s.queries.GetControlCenterIncidentsSummary(ctx, queries.GetControlCenterIncidentsSummaryParams{
+			ElectionGroupID:             params.ElectionGroupID,
+			PartyID:                     partyID,
+			StateID:                     stateID,
+			LgaIds:                      params.Geo.LgaIDs,
+			WardID:                      wardID,
+			PollingUnitID:               puID,
+			SenatorialDistrictID:        senID,
+			FederalConstituencyID:       fedID,
+			StateAssemblyConstituencyID: stateConstID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		summary = &IncidentsSummary{
+			TotalCount:    sumRow.TotalCount,
+			ActiveCount:   sumRow.ActiveCount,
+			ResolvedCount: sumRow.ResolvedCount,
+		}
+
+		topIssues, err = s.queries.GetControlCenterTopIssues(ctx, queries.GetControlCenterTopIssuesParams{
+			ElectionGroupID:             params.ElectionGroupID,
+			PartyID:                     partyID,
+			StateID:                     stateID,
+			LgaIds:                      params.Geo.LgaIDs,
+			WardID:                      wardID,
+			PollingUnitID:               puID,
+			SenatorialDistrictID:        senID,
+			FederalConstituencyID:       fedID,
+			StateAssemblyConstituencyID: stateConstID,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return &IncidentsPage{
+		Summary:    summary,
+		TopIssues:  topIssues,
+		Incidents:  rows,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}

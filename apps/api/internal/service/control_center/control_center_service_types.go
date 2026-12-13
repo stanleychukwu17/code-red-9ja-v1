@@ -191,3 +191,28 @@ type PollingUnitUpdatesFeedPage struct {
 	NextCursor *int64                      `json:"next_cursor,omitempty"`
 	HasMore    bool                        `json:"has_more"`
 }
+
+type ListIncidentsParams struct {
+	ElectionGroupID int32
+	PartyID         int16
+	Geo             ScopedGeoFilters
+	IsActive        *bool
+	Severity        *string
+	IssueOptionIDs  []int16
+	Cursor          *int64
+	Limit           int32
+}
+
+type IncidentsSummary struct {
+	TotalCount    int64 `json:"total_count"`
+	ActiveCount   int64 `json:"active_count"`
+	ResolvedCount int64 `json:"resolved_count"`
+}
+
+type IncidentsPage struct {
+	Summary    *IncidentsSummary                         `json:"summary,omitempty"`
+	TopIssues  []queries.GetControlCenterTopIssuesRow    `json:"top_issues,omitempty"`
+	Incidents  []queries.ListControlCenterIncidentsRow   `json:"incidents"`
+	NextCursor *int64                                    `json:"next_cursor,omitempty"`
+	HasMore    bool                                      `json:"has_more"`
+}

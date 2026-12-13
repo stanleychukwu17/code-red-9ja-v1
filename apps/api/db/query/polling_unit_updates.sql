@@ -215,3 +215,97 @@ WHERE pu.election_group_id = sqlc.arg('election_group_id')
   AND (sqlc.narg('cursor')::bigint IS NULL OR pu.id < sqlc.narg('cursor')::bigint)
 ORDER BY pu.id DESC
 LIMIT sqlc.arg('limit_val');
+
+-- name: ListControlCenterIncidents :many
+SELECT
+  pui.id,
+  pui.update_id,
+  pui.role_type,
+  pui.election_group_id,
+  pui.party_id,
+  pui.user_id,
+  pui.state_id,
+  pui.lga_id,
+  pui.ward_id,
+  pui.polling_unit_id,
+  pui.issue_category_id,
+  pui.issue_option_id,
+  pui.is_active,
+  pui.time_issue_started,
+  pui.time_issue_ended,
+  pui.resolution_notes,
+  pic.name AS category_name,
+  pio.name AS issue_name,
+  pio.severity,
+  pu.title AS update_title,
+  pu.message AS update_message,
+  u.first_name AS user_first_name,
+  u.last_name AS user_last_name,
+  u.avatar AS user_avatar,
+  u.phone AS user_phone_number,
+  punits.name AS polling_unit_name,
+  punits.pu_code AS polling_unit_code,
+  s.name AS state_name,
+  l.name AS lga_name,
+  w.name AS ward_name
+FROM polling_unit_with_issues_main pui
+JOIN polling_unit_issue_categories pic ON pui.issue_category_id = pic.id
+JOIN polling_unit_issue_options pio ON pui.issue_option_id = pio.id
+JOIN polling_unit_updates pu ON pui.update_id = pu.id
+JOIN users u ON pui.user_id = u.id
+LEFT JOIN polling_units punits ON pui.polling_unit_id = punits.id
+LEFT JOIN c_states s ON pui.state_id = s.id
+LEFT JOIN lgas l ON pui.lga_id = l.id
+LEFT JOIN wards w ON pui.ward_id = w.id
+WHERE pui.election_group_id = sqlc.arg('election_group_id')
+  AND pui.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pui.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pui.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR pui.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pui.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pui.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pui.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_assembly_constituency_id')::int IS NULL OR pui.state_assembly_constituency_id = sqlc.narg('state_assembly_constituency_id')::int)
+  AND (sqlc.narg('is_active')::boolean IS NULL OR pui.is_active = sqlc.narg('is_active')::boolean)
+  AND (sqlc.narg('severity')::varchar IS NULL OR pio.severity = sqlc.narg('severity')::varchar)
+  AND (COALESCE(array_length(sqlc.narg('issue_option_ids')::smallint[], 1), 0) = 0 OR pui.issue_option_id = ANY(sqlc.narg('issue_option_ids')::smallint[]))
+  AND (sqlc.narg('cursor')::bigint IS NULL OR pui.id < sqlc.narg('cursor')::bigint)
+ORDER BY pui.id DESC
+LIMIT sqlc.arg('limit_val');
+
+-- name: GetControlCenterIncidentsSummary :one
+SELECT
+  COUNT(*)::bigint AS total_count,
+  COUNT(*) FILTER (WHERE pui.is_active = true)::bigint AS active_count,
+  COUNT(*) FILTER (WHERE pui.is_active = false)::bigint AS resolved_count
+FROM polling_unit_with_issues_main pui
+WHERE pui.election_group_id = sqlc.arg('election_group_id')
+  AND pui.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pui.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pui.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR pui.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pui.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pui.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pui.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_assembly_constituency_id')::int IS NULL OR pui.state_assembly_constituency_id = sqlc.narg('state_assembly_constituency_id')::int);
+
+-- name: GetControlCenterTopIssues :many
+SELECT
+  pio.id AS issue_option_id,
+  pio.name AS issue_name,
+  pio.severity,
+  COUNT(*)::bigint AS issue_count
+FROM polling_unit_with_issues_main pui
+JOIN polling_unit_issue_options pio ON pui.issue_option_id = pio.id
+WHERE pui.election_group_id = sqlc.arg('election_group_id')
+  AND pui.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR pui.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR pui.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR pui.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR pui.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pui.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pui.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_assembly_constituency_id')::int IS NULL OR pui.state_assembly_constituency_id = sqlc.narg('state_assembly_constituency_id')::int)
+GROUP BY pio.id, pio.name, pio.severity
+ORDER BY issue_count DESC, pio.id ASC
+LIMIT 4;

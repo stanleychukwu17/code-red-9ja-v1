@@ -653,6 +653,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Use(controlCenterAccess)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/news-lead", controlCenterHandler.GetNewsLead)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/polling-unit-updates/feed", controlCenterHandler.GetPollingUnitUpdatesFeed)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/incidents", controlCenterHandler.GetIncidents)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded", controlCenterHandler.GetFinalUploadedResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/summary", controlCenterHandler.GetResultsUploadedSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec", controlCenterHandler.GetInecUploadedResults)

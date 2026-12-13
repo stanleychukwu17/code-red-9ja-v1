@@ -479,3 +479,68 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Live field updates fetched", page)
 }
+
+// GetIncidents returns paginated polling unit incidents and summary metrics for the control-center incidents view.
+func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	if electionGroupID == nil {
+		if access.ElectionGroupID > 0 {
+			eg := access.ElectionGroupID
+			electionGroupID = &eg
+		} else {
+			h.utils.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+			return
+		}
+	}
+
+	cursor := parsePositiveInt64(q.Get("cursor"))
+	limit := int32(20)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	var isActive *bool
+	if raw := q.Get("is_active"); raw == "true" {
+		v := true
+		isActive = &v
+	} else if raw == "false" {
+		v := false
+		isActive = &v
+	}
+
+	var severity *string
+	if raw := strings.TrimSpace(strings.ToLower(q.Get("severity"))); raw != "" && raw != "all" {
+		severity = &raw
+	}
+
+	var issueOptionIDs []int16
+	if raw := strings.TrimSpace(q.Get("issue_option_ids")); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 16); err == nil && id > 0 {
+				issueOptionIDs = append(issueOptionIDs, int16(id))
+			}
+		}
+	}
+
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	page, err := h.service.ListIncidents(r.Context(), controlcenterservice.ListIncidentsParams{
+		ElectionGroupID: *electionGroupID,
+		PartyID:         access.PartyID,
+		Geo:             geo,
+		IsActive:        isActive,
+		Severity:        severity,
+		IssueOptionIDs:  issueOptionIDs,
+		Cursor:          cursor,
+		Limit:           limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch incidents")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Incidents fetched", page)
+}
