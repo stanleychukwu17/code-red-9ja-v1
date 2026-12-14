@@ -143,9 +143,11 @@ type SubmitResultRequest struct {
 	PollingUnitID          int32  `json:"polling_unit_id"`
 	ResultSheetImageURL    string `json:"result_sheet_image_url"`
 	ResultSheetVideoURL    string `json:"result_sheet_video_url"`
-	ResultSheetImageFileID *int64 `json:"result_sheet_image_file_id,omitempty"`
-	ResultSheetVideoFileID *int64 `json:"result_sheet_video_file_id,omitempty"`
-	PUOutcome              string `json:"pu_outcome,omitempty"`
+	ResultSheetImageFileID *int64          `json:"result_sheet_image_file_id,omitempty"`
+	ResultSheetVideoFileID *int64          `json:"result_sheet_video_file_id,omitempty"`
+	ImageMetadata          json.RawMessage `json:"image_metadata,omitempty"`
+	VideoMetadata          json.RawMessage `json:"video_metadata,omitempty"`
+	PUOutcome              string          `json:"pu_outcome,omitempty"`
 	DisruptionCode         string `json:"disruption_code,omitempty"`
 	DisruptionReason       string `json:"disruption_reason,omitempty"`
 }
@@ -272,7 +274,9 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			ResultSheetVideoURL:    req.ResultSheetVideoURL,
 			ResultSheetImageFileID: req.ResultSheetImageFileID,
 			ResultSheetVideoFileID: req.ResultSheetVideoFileID,
-			PUOutcome:             req.PUOutcome,
+			ImageMetadata:          req.ImageMetadata,
+			VideoMetadata:          req.VideoMetadata,
+			PUOutcome:              req.PUOutcome,
 			DisruptionCode:        req.DisruptionCode,
 			DisruptionReason:      req.DisruptionReason,
 		})

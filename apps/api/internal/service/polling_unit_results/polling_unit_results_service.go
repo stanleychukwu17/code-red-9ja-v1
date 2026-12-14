@@ -97,7 +97,9 @@ type SubmitResultInput struct {
 	ResultSheetVideoURL    string
 	ResultSheetImageFileID *int64
 	ResultSheetVideoFileID *int64
-	PUOutcome             string
+	ImageMetadata          json.RawMessage
+	VideoMetadata          json.RawMessage
+	PUOutcome              string
 	DisruptionCode        string
 	DisruptionReason      string
 }
@@ -150,25 +152,34 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 
 	qtx := s.queries.WithTx(tx)
 
+	imageCapturedAt, imageDeviceModel, imageMetadataBytes := utils.NormalizeAgentMediaMetadata(input.ImageMetadata)
+	videoCapturedAt, videoDeviceModel, videoMetadataBytes := utils.NormalizeAgentMediaMetadata(input.VideoMetadata)
+
 	// Insert raw submission record
 	result, err := qtx.SubmitPollingUnitResult(ctx, queries.SubmitPollingUnitResultParams{
-		AssignmentID:          utils.PgInt8FromInt64(input.AssignmentID),
-		ElectionID:            input.ElectionID,
-		ElectionGroupID:       input.ElectionGroupID,
-		PollingUnitID:         input.PollingUnitID,
-		SubmittedBy:           utils.PgInt8FromInt64(input.UserID),
-		PartyID:               input.PartyID,
-		StateID:               utils.PgInt2FromInt16(int16(input.StateID)),
-		SenatorialDistrictID:  input.SenatorialDistrictID,
-		FederalConstituencyID: input.FederalConstituencyID,
-		StateConstituencyID:   input.StateConstituencyID,
-		LgaID:                 utils.PgInt4FromInt32(input.LgaID),
-		WardID:                utils.PgInt4FromInt32(input.WardID),
+		AssignmentID:           utils.PgInt8FromInt64(input.AssignmentID),
+		ElectionID:             input.ElectionID,
+		ElectionGroupID:        input.ElectionGroupID,
+		PollingUnitID:          input.PollingUnitID,
+		SubmittedBy:            utils.PgInt8FromInt64(input.UserID),
+		PartyID:                input.PartyID,
+		StateID:                utils.PgInt2FromInt16(int16(input.StateID)),
+		SenatorialDistrictID:   input.SenatorialDistrictID,
+		FederalConstituencyID:  input.FederalConstituencyID,
+		StateConstituencyID:    input.StateConstituencyID,
+		LgaID:                  utils.PgInt4FromInt32(input.LgaID),
+		WardID:                 utils.PgInt4FromInt32(input.WardID),
 		ResultSheetImageUrl:    utils.PgTextFromString(input.ResultSheetImageURL),
 		ResultSheetVideoUrl:    utils.PgTextFromString(input.ResultSheetVideoURL),
 		ResultSheetImageFileID: utils.PgInt8FromPositivePtr(input.ResultSheetImageFileID),
 		ResultSheetVideoFileID: utils.PgInt8FromPositivePtr(input.ResultSheetVideoFileID),
-		Status:                utils.PgTextFromString(initialStatus),
+		ImageCapturedAt:        imageCapturedAt,
+		ImageDeviceModel:       imageDeviceModel,
+		ImageMetadata:          imageMetadataBytes,
+		VideoCapturedAt:        videoCapturedAt,
+		VideoDeviceModel:       videoDeviceModel,
+		VideoMetadata:          videoMetadataBytes,
+		Status:                 utils.PgTextFromString(initialStatus),
 		PuOutcome:             utils.PgTextFromString(puOutcome),
 		DisruptionCode:        utils.PgTextFromString(input.DisruptionCode),
 		DisputedReason:        utils.PgTextFromString(input.DisruptionReason),

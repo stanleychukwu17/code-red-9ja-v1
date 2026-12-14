@@ -14,6 +14,8 @@ export const Route = createFileRoute("/_authenticated/inec-result-grabber/")({
 });
 
 function RouteComponent() {
+
+  // Load INEC result grabbers page by page
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
     queryKey: ["inec-result-grabbers"],
     queryFn: async ({ pageParam }) => {
@@ -35,16 +37,19 @@ function RouteComponent() {
     staleTime: Infinity,
   });
 
+  // Watch the bottom of the list so we know when to load more
   const { ref: sentinelRef, isIntersecting } = useIntersectionObserver({
     threshold: 0.1,
   });
 
+  // Load the next page when the user scrolls to the bottom
   useEffect(() => {
     if (isIntersecting && hasNextPage && !isFetchingNextPage) {
       fetchNextPage();
     }
   }, [isIntersecting, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  // Join all loaded pages into one list
   const grabbers: INECResultGrabberType[] = data
     ? data.pages.flatMap((page) => page.data?.inec_result_grabbers ?? [])
     : [];

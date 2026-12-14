@@ -46,6 +46,7 @@ type Querier interface {
 	ConfirmUpload(ctx context.Context, arg ConfirmUploadParams) (File, error)
 	CountActivePositionOccupants(ctx context.Context, arg CountActivePositionOccupantsParams) (int64, error)
 	CountAllUserPhoneNumbers(ctx context.Context, userID int64) (int64, error)
+	CountAndSaveGrabberTotalPollingUnits(ctx context.Context, id int64) (int32, error)
 	CountCandidatesInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountDistinctSubmittedResultsForAssignment(ctx context.Context, dollar_1 int64) (int32, error)
 	CountElectionsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)

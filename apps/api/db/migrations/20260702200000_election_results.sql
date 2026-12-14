@@ -123,6 +123,14 @@ CREATE TABLE polling_unit_results (
   result_is_ai_generated   BOOLEAN DEFAULT FALSE, -- Flag indicating if Gemini suspects the result_sheet_image_url is AI-generated
   ai_confidence_score      NUMERIC(5, 4),   -- 0.0000 – 1.0000
 
+  -- Forensic capture metadata extracted from original image & video files before compression
+  image_captured_at          TIMESTAMPTZ,
+  image_device_model         VARCHAR(150),
+  image_metadata             JSONB,
+  video_captured_at          TIMESTAMPTZ,
+  video_device_model         VARCHAR(150),
+  video_metadata             JSONB,
+
   -- Manual override (platform admin)
   dispute_codes            TEXT[] NOT NULL DEFAULT '{}',
   disputed_reason          TEXT,
@@ -135,6 +143,7 @@ CREATE TABLE polling_unit_results (
 CREATE UNIQUE INDEX uq_result_submission ON polling_unit_results (election_id, party_id, polling_unit_id, submitted_by);
 CREATE INDEX idx_pu_results_assignment ON polling_unit_results (assignment_id);
 CREATE INDEX idx_pu_results_verified_parties ON polling_unit_results (election_id, polling_unit_id, party_id) WHERE status = 'ai_verified';
+-- CREATE INDEX idx_pu_results_image_captured_at ON polling_unit_results (election_id, image_captured_at) WHERE image_captured_at IS NOT NULL;
 
 -- Partial indexes so orphan-file checks can quickly see if an image or video file is still in use
 CREATE INDEX idx_pu_results_image_file_id ON polling_unit_results (result_sheet_image_file_id) WHERE result_sheet_image_file_id IS NOT NULL;
@@ -344,6 +353,11 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,
   ai_confidence_score      NUMERIC(5, 4),
 
+  -- Forensic capture metadata extracted from the scraped IReV document (PDF / JPEG)
+  document_captured_at     TIMESTAMPTZ,
+  document_device_model    VARCHAR(150),
+  document_metadata        JSONB,
+
   -- Manual override (platform admin)
   dispute_codes            TEXT[] NOT NULL DEFAULT '{}',
   disputed_reason          TEXT,
@@ -353,6 +367,7 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
 );
 
 CREATE UNIQUE INDEX uq_inec_pu_result ON inec_polling_unit_results (election_id, polling_unit_id);
+-- CREATE INDEX idx_inec_pu_results_doc_captured_at ON inec_polling_unit_results (election_id, document_captured_at) WHERE document_captured_at IS NOT NULL;
 
 
 CREATE TABLE IF NOT EXISTS inec_polling_unit_result_scores (

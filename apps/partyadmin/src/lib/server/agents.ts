@@ -45,17 +45,17 @@ export const getAgentPerformanceStats = createServerFn({ method: "GET" })
     (
       data:
         | {
-            roleType: "polling_agent" | "ward_supervisor" | "lga_supervisor" | "state_supervisor";
-            partyId?: number;
-            electionGroupId?: number;
-            electionId?: number;
-            stateId?: number;
-            lgaId?: number;
-            wardId?: number;
-            search?: string;
-            limit?: number;
-            cursor?: string;
-          }
+          roleType: "polling_agent" | "ward_supervisor" | "lga_supervisor" | "state_supervisor";
+          partyId?: number;
+          electionGroupId?: number;
+          electionId?: number;
+          stateId?: number;
+          lgaId?: number;
+          wardId?: number;
+          search?: string;
+          limit?: number;
+          cursor?: string;
+        }
         | undefined,
     ) => data,
   )
@@ -76,7 +76,6 @@ export const getAgentPerformanceStats = createServerFn({ method: "GET" })
       const response = await apiFetch(API_URL.agentPerformance(params));
       const resData = await response.json();
       if (!response.ok) {
-        console.error("agent-performance error:", resData);
         return { success: false, data: [] };
       }
       return resData;

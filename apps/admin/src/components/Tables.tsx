@@ -310,11 +310,7 @@ export function MarketingTable({ items }: { items: MarketingCampaignType[] }) {
   );
 }
 
-export function INECResultGrabberTable({
-  items,
-}: {
-  items: INECResultGrabberType[];
-}) {
+export function INECResultGrabberTable({ items }: { items: INECResultGrabberType[]; }) {
   const grabberList = Array.isArray(items) ? items : [];
   return (
     <div className="w-full">
@@ -328,11 +324,7 @@ export function INECResultGrabberTable({
   );
 }
 
-export function INECResultGrabberLogsTable({
-  items,
-}: {
-  items: INECResultGrabberLogType[];
-}) {
+export function INECResultGrabberLogsTable({ items }: { items: INECResultGrabberLogType[]; }) {
   const logsList = Array.isArray(items) ? items : [];
   return (
     <div className="w-full">

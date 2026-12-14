@@ -1,3 +1,5 @@
+import type { ExtractedMediaMetadata } from "./media-metadata";
+
 // Lightweight native IndexedDB storage for offline outbox updates, results, and active issues
 const DB_NAME = "election_offline_store";
 const DB_VERSION = 1;
@@ -51,6 +53,8 @@ export type OutboxResultItem = {
     name: string;
     blob: Blob;
   };
+  imageMetadata?: ExtractedMediaMetadata;
+  videoMetadata?: ExtractedMediaMetadata;
   createdAt: number;
   syncStatus: "pending" | "syncing" | "failed";
   retryCount: number;

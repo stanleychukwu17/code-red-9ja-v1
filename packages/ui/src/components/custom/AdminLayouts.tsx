@@ -259,23 +259,19 @@ export function PageSearchLayer({
   );
 }
 
-/**
- * Standardized page header for admin views.
- * Displays the page title, navigation tabs, and optional right-aligned actions.
- */
-export function PageHeader({
-  title,
-  rightComponent,
-  activeTab,
-  tabs,
-  onBackClick,
-}: {
+export type PageHeaderProps = {
   title: string;
   rightComponent?: ReactNode;
   activeTab: string;
   tabs?: PageHeaderTabProps[];
   onBackClick?: () => void;
-}) {
+};
+
+/**
+ * Standardized page header for admin views.
+ * Displays the page title, navigation tabs, and optional right-aligned actions.
+ */
+export function PageHeader({ title, rightComponent, activeTab, tabs, onBackClick }: PageHeaderProps) {
   return (
     <div className="h-16 pt-5 flex items-center justify-between gap-4">
       <div className="flex items-center gap-4">

@@ -467,6 +467,9 @@ type InecPollingUnitResult struct {
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
 	ResultIsAiGenerated          pgtype.Bool        `json:"result_is_ai_generated"`
 	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
+	DocumentCapturedAt           pgtype.Timestamptz `json:"document_captured_at"`
+	DocumentDeviceModel          pgtype.Text        `json:"document_device_model"`
+	DocumentMetadata             []byte             `json:"document_metadata"`
 	DisputeCodes                 []string           `json:"dispute_codes"`
 	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
@@ -497,6 +500,7 @@ type InecResultGrabber struct {
 	InecElectionIDForThatYear pgtype.Text        `json:"inec_election_id_for_that_year"`
 	Scope                     string             `json:"scope"`
 	ElectionDate              pgtype.Date        `json:"election_date"`
+	TotalPollingUnits         int32              `json:"total_polling_units"`
 	SyncStatus                string             `json:"sync_status"`
 	SyncErrorMessage          pgtype.Text        `json:"sync_error_message"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
@@ -994,6 +998,12 @@ type PollingUnitResult struct {
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
 	ResultIsAiGenerated          pgtype.Bool        `json:"result_is_ai_generated"`
 	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
+	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
+	ImageMetadata                []byte             `json:"image_metadata"`
+	VideoCapturedAt              pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel             pgtype.Text        `json:"video_device_model"`
+	VideoMetadata                []byte             `json:"video_metadata"`
 	DisputeCodes                 []string           `json:"dispute_codes"`
 	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`

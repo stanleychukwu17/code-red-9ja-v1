@@ -1037,6 +1037,10 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 	// Load dev cache once so DB resets reuse saved R2 URL, local image path, and Gemini OCR
 	devCache, hasDevCache := loadDevGeminiCache(docURL)
 	devCacheDirty := false
+	var docMeta *utils.ExtractedMediaMetadata
+	if hasDevCache && devCache.DocMetadata != nil {
+		docMeta = devCache.DocMetadata
+	}
 
 	// Final Result Image URL
 	finalImageURL := docURL
@@ -1048,12 +1052,16 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		} else {
 			slog.Info("INEC SyncGrabber: uploading result sheet image to Cloudflare R2", "pu_code", rawPUCode)
 
-			r2URL, uploadErr := s.uploadImageToR2(ctx, docURL, formattedPUCode)
+			r2URL, extractedMeta, uploadErr := s.uploadImageToR2(ctx, docURL, formattedPUCode)
 			if uploadErr == nil && r2URL != "" {
 				finalImageURL = r2URL    // Use the new R2 link
 				devCache.DocURL = docURL // Remember which INEC link this came from
 				devCache.R2URL = r2URL   // Save R2 link so dev runs don't re-upload
-				devCacheDirty = true     // Tell the end of this function to save to disk
+				if extractedMeta != nil {
+					docMeta = extractedMeta
+					devCache.DocMetadata = extractedMeta
+				}
+				devCacheDirty = true // Tell the end of this function to save to disk
 			} else if uploadErr != nil {
 				slog.Warn("INEC SyncGrabber: R2 upload failed, falling back to CDN URL", "pu_code", rawPUCode, "err", uploadErr)
 			}
@@ -1073,11 +1081,15 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 
 		// Download and save locally if we don't have it yet
 		if !hasDevCache || devCache.LocalPath == "" {
-			if localPath, saveErr := s.saveImageLocally(ctx, docURL, params.ElectionG.ElectionDate.Time.Year(), params.ElectionG.OfficeName, params.stateName, params.lgaName, params.wardName, formattedPUCode); saveErr == nil {
+			if localPath, extractedMeta, saveErr := s.saveImageLocally(ctx, docURL, params.ElectionG.ElectionDate.Time.Year(), params.ElectionG.OfficeName, params.stateName, params.lgaName, params.wardName, formattedPUCode); saveErr == nil {
 				slog.Info("INEC SyncGrabber: saved result sheet image locally", "pu_code", rawPUCode, "path", localPath)
 				devCache.DocURL = docURL       // Remember which INEC link this came from
 				devCache.LocalPath = localPath // Save disk path so dev runs don't re-save
-				devCacheDirty = true           // Tell the end of this function to save to disk
+				if docMeta == nil && extractedMeta != nil {
+					docMeta = extractedMeta
+					devCache.DocMetadata = extractedMeta
+				}
+				devCacheDirty = true // Tell the end of this function to save to disk
 			} else {
 				slog.Warn("INEC SyncGrabber: failed saving result sheet locally", "pu_code", rawPUCode, "err", saveErr)
 			}
@@ -1187,6 +1199,8 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		return true
 	}
 
+	docCapturedAt, docDeviceModel, docMetadataBytes := docMeta.ToDBMetadata()
+
 	// Insert or update in inec_polling_unit_results
 	submittedRes, err := s.queries.UpsertINECPollingUnitResult(ctx, queries.UpsertINECPollingUnitResultParams{
 		ElectionID:                   params.ElectionG.ElectionID,
@@ -1218,6 +1232,9 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		IsValidResultSheet:           isValidResultSheet,
 		ResultIsAiGenerated:          isAIGenerated,
 		AiConfidenceScore:            confidenceScore,
+		DocumentCapturedAt:           docCapturedAt,
+		DocumentDeviceModel:          docDeviceModel,
+		DocumentMetadata:             docMetadataBytes,
 		DisputeCodes:                 disputeCodes,
 		DisputedReason:               disputedReason,
 	})
@@ -1279,35 +1296,35 @@ func (s *INECGrabberService) createUnmatchedRecord(
 }
 
 // DONE: reviewed
-// fetchAndCompressImage downloads a result sheet from INEC, leaving PDFs as-is and compressing images to JPEG.
-// fetchAndCompressImage downloads a result sheet from INEC, leaving PDFs as-is and compressing images to JPEG.
-func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL, puCode string) ([]byte, string, string, error) {
+// fetchAndCompressImage downloads a result sheet from INEC, extracts metadata from the raw bytes, leaves PDFs as-is, and compresses images to JPEG.
+func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL, puCode string) ([]byte, string, string, *utils.ExtractedMediaMetadata, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
 
 	// Send HTTP request using the service's configured timeout client
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", "", fmt.Errorf("unexpected HTTP status %d fetching image", resp.StatusCode)
+		return nil, "", "", nil, fmt.Errorf("unexpected HTTP status %d fetching image", resp.StatusCode)
 	}
 
 	imgData, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
 
 	// Return PDFs as-is without trying to decode/re-encode them as JPEG
 	detectedType := http.DetectContentType(imgData)
 	respContentType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	if detectedType == "application/pdf" || respContentType == "application/pdf" || strings.HasSuffix(strings.ToLower(imageURL), ".pdf") {
-		return imgData, "application/pdf", "pdf", nil
+		docMeta := utils.ExtractDocumentMetadata(imgData, "application/pdf")
+		return imgData, "application/pdf", "pdf", docMeta, nil
 	}
 
 	// Preserve the real image type as fallback if decoding or compression is skipped
@@ -1320,6 +1337,9 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 		contentType, extension = "image/png", "png"
 	}
 
+	// Extract EXIF and dimensions from the raw downloaded bytes BEFORE JPEG re-encoding strips EXIF.
+	docMeta := utils.ExtractDocumentMetadata(imgData, contentType)
+
 	// Re-encode to JPEG (Quality 80) only when it actually shrinks the file
 	if img, _, decodeErr := image.Decode(bytes.NewReader(imgData)); decodeErr == nil {
 		var buf bytes.Buffer
@@ -1331,38 +1351,37 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 		}
 	}
 
-	return uploadBytes, contentType, extension, nil
+	return uploadBytes, contentType, extension, docMeta, nil
 }
 
 // DONE: reviewed
-// uploadImageToR2 fetches a result sheet (JPEG or PDF) and uploads it to Cloudflare R2.
-// uploadImageToR2 fetches a result sheet (JPEG or PDF) and uploads it to Cloudflare R2.
-func (s *INECGrabberService) uploadImageToR2(ctx context.Context, imageURL, puCode string) (string, error) {
-	uploadBytes, contentType, extension, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
+// uploadImageToR2 fetches a result sheet (JPEG or PDF), extracts its metadata, and uploads it to Cloudflare R2.
+func (s *INECGrabberService) uploadImageToR2(ctx context.Context, imageURL, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
+	uploadBytes, contentType, extension, docMeta, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	filename := fmt.Sprintf("inec-results/%s-%d.%s", puCode, time.Now().Unix(), extension)
 	r2URL, err := s.r2Svc.UploadFile(ctx, filename, bytes.NewReader(uploadBytes), int64(len(uploadBytes)), contentType)
 	if err != nil {
-		return "", err
+		return "", docMeta, err
 	}
-	return r2URL, nil
+	return r2URL, docMeta, nil
 }
 
 // DONE: reviewed
 // saveImageLocally writes the INEC result sheet to a gitignored local folder (year/office/state/lga/ward) in development only.
-func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL string, year int, officeName, stateName, lgaName, wardName, puCode string) (string, error) {
+func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL string, year int, officeName, stateName, lgaName, wardName, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
 	// Never write scraped files to local disk in staging or production
 	if !isDevEnv() {
-		return "", fmt.Errorf("local saving is only allowed in development environment")
+		return "", nil, fmt.Errorf("local saving is only allowed in development environment")
 	}
 
 	// Download the sheet (compressed to JPEG if it's an image, or raw bytes if it's a PDF)
-	imgBytes, _, extension, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
+	imgBytes, _, extension, docMeta, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	// Clean folder names so slashes, colons, spaces, or empty values don't break local paths
@@ -1385,17 +1404,17 @@ func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL stri
 		sanitizeSegment(strings.ToLower(wardName)),
 	)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return "", docMeta, err
 	}
 
 	// Save the file as <puCode>-<timestamp>.<ext>
 	safePU := strings.ReplaceAll(filepath.Base(puCode), string(filepath.Separator), "_")
 	filePathAndFileName := filepath.Join(dir, fmt.Sprintf("%s-%d.%s", safePU, time.Now().Unix(), extension))
 	if err := os.WriteFile(filePathAndFileName, imgBytes, 0o644); err != nil {
-		return "", err
+		return "", docMeta, err
 	}
 
-	return filePathAndFileName, nil
+	return filePathAndFileName, docMeta, nil
 }
 
 // ListLogs returns a page of sync run logs for a single grabber.
@@ -1508,10 +1527,23 @@ func (s *INECGrabberService) ListGrabbersPaginated(ctx context.Context, cursor *
 		limit = 20
 	}
 	cur := utils.PgInt8FromPtr(cursor)
-	return s.queries.ListINECResultGrabbersPaginated(ctx, queries.ListINECResultGrabbersPaginatedParams{
+	rows, err := s.queries.ListINECResultGrabbersPaginated(ctx, queries.ListINECResultGrabbersPaginatedParams{
 		Cursor: cur,
 		Limit:  limit,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Lazily compute and persist total_polling_units once when a grabber still has 0.
+	for i := range rows {
+		if rows[i].TotalPollingUnits == 0 {
+			if total, countErr := s.queries.CountAndSaveGrabberTotalPollingUnits(ctx, rows[i].ID); countErr == nil {
+				rows[i].TotalPollingUnits = total
+			}
+		}
+	}
+	return rows, nil
 }
 
 // ListLogsPaginated returns cursor-paginated sync run logs, optionally filtered by grabber ID.
@@ -1573,11 +1605,12 @@ func devGeminiCachePath(docURL string) string {
 
 // devGeminiCacheEntry is the JSON structure saved to disk for each cached INEC sheet.
 type devGeminiCacheEntry struct {
-	DocURL    string                       `json:"doc_url"`
-	R2URL     string                       `json:"r2_url,omitempty"`
-	LocalPath string                       `json:"local_path,omitempty"`
-	Data      *utils.GeminiExtractedResult `json:"data,omitempty"`
-	RawJSON   json.RawMessage              `json:"raw_json,omitempty"`
+	DocURL      string                        `json:"doc_url"`
+	R2URL       string                        `json:"r2_url,omitempty"`
+	LocalPath   string                        `json:"local_path,omitempty"`
+	DocMetadata *utils.ExtractedMediaMetadata `json:"document_metadata,omitempty"`
+	Data        *utils.GeminiExtractedResult  `json:"data,omitempty"`
+	RawJSON     json.RawMessage               `json:"raw_json,omitempty"`
 }
 
 // loadDevGeminiCache returns a previously cached INEC sheet entry from .data/inec-gemini-cache in dev mode.

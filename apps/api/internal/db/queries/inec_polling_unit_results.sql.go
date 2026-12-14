@@ -71,7 +71,7 @@ func (q *Queries) DeleteINECPollingUnitResultScoresByResultID(ctx context.Contex
 }
 
 const getINECPollingUnitResultByElectionAndPU = `-- name: GetINECPollingUnitResultByElectionAndPU :one
-SELECT id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, document_captured_at, document_device_model, document_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM inec_polling_unit_results
 WHERE election_id = $1 AND polling_unit_id = $2
 LIMIT 1
@@ -116,6 +116,9 @@ func (q *Queries) GetINECPollingUnitResultByElectionAndPU(ctx context.Context, a
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.DocumentCapturedAt,
+		&i.DocumentDeviceModel,
+		&i.DocumentMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -271,6 +274,9 @@ SELECT
   r.is_valid_result_sheet,
   r.dispute_codes,
   r.disputed_reason,
+  r.document_captured_at,
+  r.document_device_model,
+  r.document_metadata,
   r.created_at,
   r.updated_at,
   pu.name AS polling_unit_name,
@@ -337,6 +343,9 @@ type ListINECPollingUnitResultsRow struct {
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
 	DisputeCodes                 []string           `json:"dispute_codes"`
 	DisputedReason               pgtype.Text        `json:"disputed_reason"`
+	DocumentCapturedAt           pgtype.Timestamptz `json:"document_captured_at"`
+	DocumentDeviceModel          pgtype.Text        `json:"document_device_model"`
+	DocumentMetadata             []byte             `json:"document_metadata"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	PollingUnitName              string             `json:"polling_unit_name"`
@@ -395,6 +404,9 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 			&i.IsValidResultSheet,
 			&i.DisputeCodes,
 			&i.DisputedReason,
+			&i.DocumentCapturedAt,
+			&i.DocumentDeviceModel,
+			&i.DocumentMetadata,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PollingUnitName,
@@ -567,6 +579,9 @@ INSERT INTO inec_polling_unit_results (
   is_valid_result_sheet,
   result_is_ai_generated,
   ai_confidence_score,
+  document_captured_at,
+  document_device_model,
+  document_metadata,
   dispute_codes,
   disputed_reason
 ) VALUES (
@@ -599,8 +614,11 @@ INSERT INTO inec_polling_unit_results (
   $27,
   $28,
   $29,
-  COALESCE($30::text[], '{}'),
-  $31
+  $30,
+  $31,
+  $32,
+  COALESCE($33::text[], '{}'),
+  $34
 )
 ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   registered_voters               = EXCLUDED.registered_voters,
@@ -623,44 +641,50 @@ ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   is_valid_result_sheet           = EXCLUDED.is_valid_result_sheet,
   result_is_ai_generated          = EXCLUDED.result_is_ai_generated,
   ai_confidence_score             = EXCLUDED.ai_confidence_score,
+  document_captured_at            = COALESCE(EXCLUDED.document_captured_at, inec_polling_unit_results.document_captured_at),
+  document_device_model           = COALESCE(EXCLUDED.document_device_model, inec_polling_unit_results.document_device_model),
+  document_metadata               = COALESCE(EXCLUDED.document_metadata, inec_polling_unit_results.document_metadata),
   dispute_codes                   = EXCLUDED.dispute_codes,
   disputed_reason                 = EXCLUDED.disputed_reason,
   updated_at                      = NOW()
-RETURNING id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, document_captured_at, document_device_model, document_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpsertINECPollingUnitResultParams struct {
-	ElectionID                   int32          `json:"election_id"`
-	ElectionGroupID              int32          `json:"election_group_id"`
-	PollingUnitID                int32          `json:"polling_unit_id"`
-	StateID                      pgtype.Int2    `json:"state_id"`
-	SenatorialDistrictID         pgtype.Int4    `json:"senatorial_district_id"`
-	FederalConstituencyID        pgtype.Int4    `json:"federal_constituency_id"`
-	StateConstituencyID          pgtype.Int4    `json:"state_constituency_id"`
-	LgaID                        pgtype.Int4    `json:"lga_id"`
-	WardID                       pgtype.Int4    `json:"ward_id"`
-	RegisteredVoters             interface{}    `json:"registered_voters"`
-	AccreditedVoters             int32          `json:"accredited_voters"`
-	BallotPapersIssued           interface{}    `json:"ballot_papers_issued"`
-	UnusedBallotPapers           interface{}    `json:"unused_ballot_papers"`
-	SpoiledBallotPapers          interface{}    `json:"spoiled_ballot_papers"`
-	RejectedVotes                int32          `json:"rejected_votes"`
-	ValidVotes                   int32          `json:"valid_votes"`
-	UsedBallotPapers             interface{}    `json:"used_ballot_papers"`
-	VotesCast                    int32          `json:"votes_cast"`
-	ResultSheetImageUrl          pgtype.Text    `json:"result_sheet_image_url"`
-	IrevDocumentUrl              pgtype.Text    `json:"irev_document_url"`
-	SerialNumber                 pgtype.Text    `json:"serial_number"`
-	SheetDate                    pgtype.Date    `json:"sheet_date"`
-	PresidingOfficerName         pgtype.Text    `json:"presiding_officer_name"`
-	HasPresidingOfficerSignature interface{}    `json:"has_presiding_officer_signature"`
-	Status                       pgtype.Text    `json:"status"`
-	AiExtractedData              []byte         `json:"ai_extracted_data"`
-	IsValidResultSheet           pgtype.Bool    `json:"is_valid_result_sheet"`
-	ResultIsAiGenerated          pgtype.Bool    `json:"result_is_ai_generated"`
-	AiConfidenceScore            pgtype.Numeric `json:"ai_confidence_score"`
-	DisputeCodes                 []string       `json:"dispute_codes"`
-	DisputedReason               pgtype.Text    `json:"disputed_reason"`
+	ElectionID                   int32              `json:"election_id"`
+	ElectionGroupID              int32              `json:"election_group_id"`
+	PollingUnitID                int32              `json:"polling_unit_id"`
+	StateID                      pgtype.Int2        `json:"state_id"`
+	SenatorialDistrictID         pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID        pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID          pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                        pgtype.Int4        `json:"lga_id"`
+	WardID                       pgtype.Int4        `json:"ward_id"`
+	RegisteredVoters             interface{}        `json:"registered_voters"`
+	AccreditedVoters             int32              `json:"accredited_voters"`
+	BallotPapersIssued           interface{}        `json:"ballot_papers_issued"`
+	UnusedBallotPapers           interface{}        `json:"unused_ballot_papers"`
+	SpoiledBallotPapers          interface{}        `json:"spoiled_ballot_papers"`
+	RejectedVotes                int32              `json:"rejected_votes"`
+	ValidVotes                   int32              `json:"valid_votes"`
+	UsedBallotPapers             interface{}        `json:"used_ballot_papers"`
+	VotesCast                    int32              `json:"votes_cast"`
+	ResultSheetImageUrl          pgtype.Text        `json:"result_sheet_image_url"`
+	IrevDocumentUrl              pgtype.Text        `json:"irev_document_url"`
+	SerialNumber                 pgtype.Text        `json:"serial_number"`
+	SheetDate                    pgtype.Date        `json:"sheet_date"`
+	PresidingOfficerName         pgtype.Text        `json:"presiding_officer_name"`
+	HasPresidingOfficerSignature interface{}        `json:"has_presiding_officer_signature"`
+	Status                       pgtype.Text        `json:"status"`
+	AiExtractedData              []byte             `json:"ai_extracted_data"`
+	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
+	ResultIsAiGenerated          pgtype.Bool        `json:"result_is_ai_generated"`
+	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
+	DocumentCapturedAt           pgtype.Timestamptz `json:"document_captured_at"`
+	DocumentDeviceModel          pgtype.Text        `json:"document_device_model"`
+	DocumentMetadata             []byte             `json:"document_metadata"`
+	DisputeCodes                 []string           `json:"dispute_codes"`
+	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 }
 
 func (q *Queries) UpsertINECPollingUnitResult(ctx context.Context, arg UpsertINECPollingUnitResultParams) (InecPollingUnitResult, error) {
@@ -694,6 +718,9 @@ func (q *Queries) UpsertINECPollingUnitResult(ctx context.Context, arg UpsertINE
 		arg.IsValidResultSheet,
 		arg.ResultIsAiGenerated,
 		arg.AiConfidenceScore,
+		arg.DocumentCapturedAt,
+		arg.DocumentDeviceModel,
+		arg.DocumentMetadata,
 		arg.DisputeCodes,
 		arg.DisputedReason,
 	)
@@ -729,6 +756,9 @@ func (q *Queries) UpsertINECPollingUnitResult(ctx context.Context, arg UpsertINE
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.DocumentCapturedAt,
+		&i.DocumentDeviceModel,
+		&i.DocumentMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,

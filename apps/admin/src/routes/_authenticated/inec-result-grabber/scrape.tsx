@@ -15,9 +15,7 @@ import { SyncMongoIDsCard } from "./-components/SyncMongoIDsCard";
 import { discoverINECElections } from "#/lib/server/inec_grabber";
 import { useQuery } from "@tanstack/react-query";
 
-export const Route = createFileRoute(
-  "/_authenticated/inec-result-grabber/scrape",
-)({
+export const Route = createFileRoute("/_authenticated/inec-result-grabber/scrape")({
   head: () => getPageHeader({ title: "Discover INEC Elections" }),
   component: RouteComponent,
 });
@@ -33,8 +31,7 @@ function RouteComponent() {
     stateId?: string;
     year?: number;
   } | null>(null);
-  const [selectedInecElectionId, setSelectedInecElectionId] =
-    useState<string>("");
+  const [selectedInecElectionId, setSelectedInecElectionId] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
 
   // Query IReV for matching elections by office, optional state, and year (cached per filter)
@@ -63,8 +60,8 @@ function RouteComponent() {
       return;
     }
     const parsedYear = discoverFilter.year.trim()
-      ? Number(discoverFilter.year.trim())
-      : undefined;
+      ? Number(discoverFilter.year.trim()) : undefined;
+
     setErrorMessage("");
     setSelectedInecElectionId("");
     setDiscoverParams({
@@ -74,9 +71,7 @@ function RouteComponent() {
     });
   };
 
-  const combinedError =
-    errorMessage ||
-    (discoverQuery.error instanceof Error ? discoverQuery.error.message : "");
+  const combinedError = errorMessage || (discoverQuery.error instanceof Error ? discoverQuery.error.message : "");
 
   return (
     <Layout>

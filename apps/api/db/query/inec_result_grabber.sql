@@ -27,13 +27,45 @@ WHERE e.election_date <= NOW()
 ORDER BY g.id ASC;
 
 -- name: ListINECResultGrabbersPaginated :many
-SELECT g.*, e.name AS election_name, e.scope, e.election_date, e.office_id, o.name AS office_name
+SELECT
+  g.*,
+  e.name AS election_name,
+  e.scope,
+  e.election_date,
+  e.office_id,
+  o.name AS office_name,
+  (
+    SELECT COUNT(*)::bigint
+    FROM inec_polling_unit_results ipr
+    WHERE ipr.election_id = g.election_id
+  ) AS scraped_count
 FROM inec_result_grabber g
 JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
 WHERE (sqlc.narg('cursor')::bigint IS NULL OR g.id < sqlc.narg('cursor')::bigint)
 ORDER BY g.id DESC
 LIMIT sqlc.arg('limit');
+
+-- name: CountAndSaveGrabberTotalPollingUnits :one
+UPDATE inec_result_grabber g
+SET
+  total_polling_units = (
+    SELECT CASE e.scope
+      WHEN 'nationwide' THEN (SELECT COUNT(*)::int FROM polling_units)
+      WHEN 'state' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.state_id = e.state_id)
+      WHEN 'senatorial-district' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.senatorial_district_id = e.senatorial_district_id)
+      WHEN 'federal-constituency' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.federal_constituency_id = e.federal_constituency_id)
+      WHEN 'state-constituency' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.state_constituency_id = e.state_constituency_id)
+      WHEN 'lga' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.lga_id = e.lga_id)
+      WHEN 'ward' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.ward_id = e.ward_id)
+      ELSE 0
+    END
+    FROM elections e
+    WHERE e.id = g.election_id
+  ),
+  updated_at = NOW()
+WHERE g.id = $1
+RETURNING total_polling_units;
 
 -- name: ToggleINECResultGrabberPause :one
 UPDATE inec_result_grabber

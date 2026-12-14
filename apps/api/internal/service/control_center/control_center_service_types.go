@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"free9ja/api/internal/db/queries"
 	teamservice "free9ja/api/internal/service/team"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type SenatorialDistrictLookup interface {
@@ -141,6 +143,9 @@ type PUDetailsINECResult struct {
 	ID                  int64                                `json:"id"`
 	ResultSheetImageURL string                               `json:"result_sheet_image_url"`
 	Status              string                               `json:"status"`
+	DocumentCapturedAt  pgtype.Timestamptz                   `json:"document_captured_at"`
+	DocumentDeviceModel pgtype.Text                          `json:"document_device_model"`
+	DocumentMetadata    json.RawMessage                      `json:"document_metadata,omitempty"`
 	Scores              []queries.InecPollingUnitResultScore `json:"scores"`
 }
 

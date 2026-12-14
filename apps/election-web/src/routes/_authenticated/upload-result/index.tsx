@@ -21,6 +21,7 @@ import { StickyFooter } from "#/components/Footers";
 import { PageWrapper } from "#/components/Wrappers";
 import { getPollingUnitResults } from "#/lib/server/polling_unit_results";
 import { saveResultToOutbox, type OutboxResultItem } from "#/lib/outbox-db";
+import { extractImageMetadata, extractVideoMetadata, type ExtractedMediaMetadata } from "#/lib/media-metadata";
 import { useOfflineResultOutbox } from "#/lib/use-offline-result-outbox";
 import { QUERY_KEYS } from "#/lib/config";
 import { convertToWebP } from "@repo/ui/lib/image";
@@ -218,7 +219,12 @@ function UploadResultFlow() {
       setSubmittingElectionId(electionId);
 
       let imageEntry: OutboxResultItem["image"];
+      let imageMetadata: ExtractedMediaMetadata | undefined;
       if (media?.image) {
+        // Extract EXIF & dimensions from the raw image File BEFORE WebP conversion strips EXIF.
+        imageMetadata = await extractImageMetadata(media.image.file);
+
+        // Shrink and convert the photo to WebP so it uploads faster
         let imageBlob: Blob = media.image.file;
         let imageName = media.image.file.name;
         try {
@@ -228,10 +234,17 @@ function UploadResultFlow() {
         } catch {
           // Fall back to original file if WebP compression fails
         }
+
+        // Pack the final image name and data to save in the offline outbox
         imageEntry = { name: imageName, blob: imageBlob };
       }
 
-      // Build offline outbox record with optional compressed image, video, and disruption info
+      // Grab length and size info from the video if one was picked
+      const videoMetadata: ExtractedMediaMetadata | undefined = media?.video
+        ? await extractVideoMetadata(media.video.file)
+        : undefined;
+
+      // Build offline outbox record with optional compressed image, video, forensic metadata, and disruption info
       const outboxItem: OutboxResultItem = {
         id: `result_${electionId}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
         electionId,
@@ -243,6 +256,8 @@ function UploadResultFlow() {
         disruptionReason: isDisrupted && disruptionReason ? disruptionReason : undefined,
         image: imageEntry,
         video: media?.video ? { name: media.video.file.name, blob: media.video.file } : undefined,
+        imageMetadata,
+        videoMetadata,
         createdAt: Date.now(),
         syncStatus: "pending",
         retryCount: 0,

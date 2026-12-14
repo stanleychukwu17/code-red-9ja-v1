@@ -45,14 +45,24 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
       disruption_reason: item.disruptionReason,
     };
 
+    // Attach the uploaded photo URL and file ID if we have one
     if (uploadedImage) {
       payload.result_sheet_image_url = uploadedImage.public_url;
       payload.result_sheet_image_file_id = uploadedImage.file_id;
     }
+    // Include photo camera/EXIF info if available
+    if (item.imageMetadata) {
+      payload.image_metadata = item.imageMetadata;
+    }
 
+    // Attach the uploaded video URL and file ID if we have one
     if (uploadedVideo) {
       payload.result_sheet_video_url = uploadedVideo.public_url;
       payload.result_sheet_video_file_id = uploadedVideo.file_id;
+    }
+    // Include video length and size info if available
+    if (item.videoMetadata) {
+      payload.video_metadata = item.videoMetadata;
     }
 
     // Record submission on the API server

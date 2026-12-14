@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS inec_result_grabber (
   inec_election_id_for_that_year VARCHAR(100), -- Upstream INEC IReV election ID for that year
   scope VARCHAR(50) NOT NULL, -- nationwide, state, senatorial-district, federal-constituency, lga, state-constituency, ward
   election_date DATE NOT NULL,
+  total_polling_units INT NOT NULL DEFAULT 0,
 
   -- Party Vote Totals [{ "party_code": "apc", "votes": 1500 }, ...]
   -- party_results JSONB NOT NULL DEFAULT '[]'::jsonb,

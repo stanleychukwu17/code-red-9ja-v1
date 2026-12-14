@@ -29,6 +29,9 @@ INSERT INTO inec_polling_unit_results (
   is_valid_result_sheet,
   result_is_ai_generated,
   ai_confidence_score,
+  document_captured_at,
+  document_device_model,
+  document_metadata,
   dispute_codes,
   disputed_reason
 ) VALUES (
@@ -61,6 +64,9 @@ INSERT INTO inec_polling_unit_results (
   sqlc.narg('is_valid_result_sheet'),
   sqlc.narg('result_is_ai_generated'),
   sqlc.narg('ai_confidence_score'),
+  sqlc.narg('document_captured_at'),
+  sqlc.narg('document_device_model'),
+  sqlc.narg('document_metadata'),
   COALESCE(sqlc.narg('dispute_codes')::text[], '{}'),
   sqlc.narg('disputed_reason')
 )
@@ -85,6 +91,9 @@ ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
   is_valid_result_sheet           = EXCLUDED.is_valid_result_sheet,
   result_is_ai_generated          = EXCLUDED.result_is_ai_generated,
   ai_confidence_score             = EXCLUDED.ai_confidence_score,
+  document_captured_at            = COALESCE(EXCLUDED.document_captured_at, inec_polling_unit_results.document_captured_at),
+  document_device_model           = COALESCE(EXCLUDED.document_device_model, inec_polling_unit_results.document_device_model),
+  document_metadata               = COALESCE(EXCLUDED.document_metadata, inec_polling_unit_results.document_metadata),
   dispute_codes                   = EXCLUDED.dispute_codes,
   disputed_reason                 = EXCLUDED.disputed_reason,
   updated_at                      = NOW()
@@ -166,6 +175,9 @@ SELECT
   r.is_valid_result_sheet,
   r.dispute_codes,
   r.disputed_reason,
+  r.document_captured_at,
+  r.document_device_model,
+  r.document_metadata,
   r.created_at,
   r.updated_at,
   pu.name AS polling_unit_name,

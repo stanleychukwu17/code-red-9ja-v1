@@ -82,7 +82,13 @@ SELECT
   fr.disruption_code,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
-  COALESCE(r.status, '')::text AS status
+  COALESCE(r.status, '')::text AS status,
+  r.image_captured_at,
+  r.image_device_model,
+  r.image_metadata,
+  r.video_captured_at,
+  r.video_device_model,
+  r.video_metadata
 FROM election_polling_unit_final_results fr
 LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
 WHERE fr.election_id = $1
@@ -98,20 +104,26 @@ type GetControlCenterPUFinalResultParams struct {
 }
 
 type GetControlCenterPUFinalResultRow struct {
-	ID                       int64       `json:"id"`
-	PollingUnitResultID      pgtype.Int8 `json:"polling_unit_result_id"`
-	CandidateResults         []byte      `json:"candidate_results"`
-	MatchingSubmissionsCount int32       `json:"matching_submissions_count"`
-	TotalSubmissionsCount    int32       `json:"total_submissions_count"`
-	MatchesInec              pgtype.Bool `json:"matches_inec"`
-	InecMismatchCodes        []string    `json:"inec_mismatch_codes"`
-	InecMismatchReasons      []string    `json:"inec_mismatch_reasons"`
-	AllAgentsMatched         pgtype.Bool `json:"all_agents_matched"`
-	PuOutcome                string      `json:"pu_outcome"`
-	DisruptionCode           pgtype.Text `json:"disruption_code"`
-	ResultSheetImageUrl      string      `json:"result_sheet_image_url"`
-	ResultSheetVideoUrl      string      `json:"result_sheet_video_url"`
-	Status                   string      `json:"status"`
+	ID                       int64              `json:"id"`
+	PollingUnitResultID      pgtype.Int8        `json:"polling_unit_result_id"`
+	CandidateResults         []byte             `json:"candidate_results"`
+	MatchingSubmissionsCount int32              `json:"matching_submissions_count"`
+	TotalSubmissionsCount    int32              `json:"total_submissions_count"`
+	MatchesInec              pgtype.Bool        `json:"matches_inec"`
+	InecMismatchCodes        []string           `json:"inec_mismatch_codes"`
+	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
+	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
+	PuOutcome                string             `json:"pu_outcome"`
+	DisruptionCode           pgtype.Text        `json:"disruption_code"`
+	ResultSheetImageUrl      string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl      string             `json:"result_sheet_video_url"`
+	Status                   string             `json:"status"`
+	ImageCapturedAt          pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel         pgtype.Text        `json:"image_device_model"`
+	ImageMetadata            []byte             `json:"image_metadata"`
+	VideoCapturedAt          pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel         pgtype.Text        `json:"video_device_model"`
+	VideoMetadata            []byte             `json:"video_metadata"`
 }
 
 func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetControlCenterPUFinalResultParams) (GetControlCenterPUFinalResultRow, error) {
@@ -132,6 +144,12 @@ func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetCont
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
 		&i.Status,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 	)
 	return i, err
 }
@@ -463,7 +481,13 @@ SELECT
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
   COALESCE(r.status, '')::text AS status,
   COALESCE(r.pu_outcome, '')::text AS pu_outcome,
-  r.created_at AS submitted_at
+  r.created_at AS submitted_at,
+  r.image_captured_at,
+  r.image_device_model,
+  r.image_metadata,
+  r.video_captured_at,
+  r.video_device_model,
+  r.video_metadata
 FROM polling_unit_assignments pua
 JOIN users u ON pua.user_id = u.id
 LEFT JOIN polling_unit_results r
@@ -499,6 +523,12 @@ type ListControlCenterPUAgentsWithSubmissionsRow struct {
 	Status              string             `json:"status"`
 	PuOutcome           string             `json:"pu_outcome"`
 	SubmittedAt         pgtype.Timestamptz `json:"submitted_at"`
+	ImageCapturedAt     pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel    pgtype.Text        `json:"image_device_model"`
+	ImageMetadata       []byte             `json:"image_metadata"`
+	VideoCapturedAt     pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel    pgtype.Text        `json:"video_device_model"`
+	VideoMetadata       []byte             `json:"video_metadata"`
 }
 
 func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, arg ListControlCenterPUAgentsWithSubmissionsParams) ([]ListControlCenterPUAgentsWithSubmissionsRow, error) {
@@ -530,6 +560,12 @@ func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, 
 			&i.Status,
 			&i.PuOutcome,
 			&i.SubmittedAt,
+			&i.ImageCapturedAt,
+			&i.ImageDeviceModel,
+			&i.ImageMetadata,
+			&i.VideoCapturedAt,
+			&i.VideoDeviceModel,
+			&i.VideoMetadata,
 		); err != nil {
 			return nil, err
 		}

@@ -261,7 +261,13 @@ SELECT
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
   COALESCE(r.status, '')::text AS status,
   COALESCE(r.pu_outcome, '')::text AS pu_outcome,
-  r.created_at AS submitted_at
+  r.created_at AS submitted_at,
+  r.image_captured_at,
+  r.image_device_model,
+  r.image_metadata,
+  r.video_captured_at,
+  r.video_device_model,
+  r.video_metadata
 FROM polling_unit_assignments pua
 JOIN users u ON pua.user_id = u.id
 LEFT JOIN polling_unit_results r
@@ -289,7 +295,13 @@ SELECT
   fr.disruption_code,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
-  COALESCE(r.status, '')::text AS status
+  COALESCE(r.status, '')::text AS status,
+  r.image_captured_at,
+  r.image_device_model,
+  r.image_metadata,
+  r.video_captured_at,
+  r.video_device_model,
+  r.video_metadata
 FROM election_polling_unit_final_results fr
 LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
 WHERE fr.election_id = sqlc.arg('election_id')
