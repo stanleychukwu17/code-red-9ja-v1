@@ -33,7 +33,7 @@ type Querier interface {
 	BulkDeleteElectionInstances(ctx context.Context, electionIds []int32) error
 	BulkUpdateElectionCandidatesGroup(ctx context.Context, arg BulkUpdateElectionCandidatesGroupParams) error
 	BulkUpdateElectionGroup(ctx context.Context, arg BulkUpdateElectionGroupParams) error
-	CalculateElectionMetrics(ctx context.Context, electionID int32) (CalculateElectionMetricsRow, error)
+	CalculateElectionMetrics(ctx context.Context, arg CalculateElectionMetricsParams) (CalculateElectionMetricsRow, error)
 	CheckFileOwner(ctx context.Context, arg CheckFileOwnerParams) (bool, error)
 	CheckIfPageHasAnyVerification(ctx context.Context, arg CheckIfPageHasAnyVerificationParams) (bool, error)
 	CheckIfUserEverContested(ctx context.Context, candidateID int64) (bool, error)

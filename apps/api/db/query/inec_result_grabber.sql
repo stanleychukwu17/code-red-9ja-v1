@@ -22,7 +22,7 @@ WHERE e.election_date <= NOW()
   AND NOW() <= e.election_date + (sqlc.arg('active_sync_days_limit')::int || ' days')::INTERVAL
   AND (
     g.sync_status NOT IN ('syncing', 'completed', 'paused')
-    OR (g.sync_status = 'syncing' AND g.updated_at < NOW() - INTERVAL '1 hour')
+    OR (g.sync_status = 'syncing' AND g.updated_at < NOW() - INTERVAL '6 hours')
   )
 ORDER BY g.id ASC;
 
@@ -109,17 +109,15 @@ WITH election_pu_totals AS (
     COUNT(pu.id) AS total_pus,
     COUNT(ipr.polling_unit_id) AS uploaded_pus
   FROM polling_units pu
-  JOIN elections e ON e.id = sqlc.arg('election_id')::int
   LEFT JOIN inec_polling_unit_results ipr
-    ON pu.id = ipr.polling_unit_id AND ipr.election_id = e.id
+    ON pu.id = ipr.polling_unit_id AND ipr.election_id = sqlc.arg('election_id')::int
   WHERE
-    (e.scope = 'nationwide') OR
-    (e.scope = 'state' AND pu.state_id = e.state_id) OR
-    (e.scope = 'senatorial-district' AND pu.senatorial_district_id = e.senatorial_district_id) OR
-    (e.scope = 'federal-constituency' AND pu.federal_constituency_id = e.federal_constituency_id) OR
-    (e.scope = 'state-constituency' AND pu.state_constituency_id = e.state_constituency_id) OR
-    (e.scope = 'lga' AND pu.lga_id = e.lga_id) OR
-    (e.scope = 'ward' AND pu.ward_id = e.ward_id)
+    (sqlc.narg('state_id')::int IS NULL OR pu.state_id = sqlc.narg('state_id')::int)
+    AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+    AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+    AND (sqlc.narg('state_constituency_id')::int IS NULL OR pu.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+    AND (sqlc.narg('lga_id')::int IS NULL OR pu.lga_id = sqlc.narg('lga_id')::int)
+    AND (sqlc.narg('ward_id')::int IS NULL OR pu.ward_id = sqlc.narg('ward_id')::int)
   GROUP BY pu.ward_id, pu.lga_id
 ),
 ward_completion AS (

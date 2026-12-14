@@ -63,17 +63,15 @@ WITH election_pu_totals AS (
     COUNT(pu.id) AS total_pus,
     COUNT(ipr.polling_unit_id) AS uploaded_pus
   FROM polling_units pu
-  JOIN elections e ON e.id = $1::int
   LEFT JOIN inec_polling_unit_results ipr
-    ON pu.id = ipr.polling_unit_id AND ipr.election_id = e.id
+    ON pu.id = ipr.polling_unit_id AND ipr.election_id = $1::int
   WHERE
-    (e.scope = 'nationwide') OR
-    (e.scope = 'state' AND pu.state_id = e.state_id) OR
-    (e.scope = 'senatorial-district' AND pu.senatorial_district_id = e.senatorial_district_id) OR
-    (e.scope = 'federal-constituency' AND pu.federal_constituency_id = e.federal_constituency_id) OR
-    (e.scope = 'state-constituency' AND pu.state_constituency_id = e.state_constituency_id) OR
-    (e.scope = 'lga' AND pu.lga_id = e.lga_id) OR
-    (e.scope = 'ward' AND pu.ward_id = e.ward_id)
+    ($2::int IS NULL OR pu.state_id = $2::int)
+    AND ($3::int IS NULL OR pu.senatorial_district_id = $3::int)
+    AND ($4::int IS NULL OR pu.federal_constituency_id = $4::int)
+    AND ($5::int IS NULL OR pu.state_constituency_id = $5::int)
+    AND ($6::int IS NULL OR pu.lga_id = $6::int)
+    AND ($7::int IS NULL OR pu.ward_id = $7::int)
   GROUP BY pu.ward_id, pu.lga_id
 ),
 ward_completion AS (
@@ -99,6 +97,16 @@ SELECT
   (SELECT COUNT(*) FROM lga_completion) AS total_lgas_count
 `
 
+type CalculateElectionMetricsParams struct {
+	ElectionID            int32       `json:"election_id"`
+	StateID               pgtype.Int4 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+}
+
 type CalculateElectionMetricsRow struct {
 	UploadedResultsCount          int64 `json:"uploaded_results_count"`
 	WardsWithCompleteResultsCount int64 `json:"wards_with_complete_results_count"`
@@ -107,8 +115,16 @@ type CalculateElectionMetricsRow struct {
 	TotalLgasCount                int64 `json:"total_lgas_count"`
 }
 
-func (q *Queries) CalculateElectionMetrics(ctx context.Context, electionID int32) (CalculateElectionMetricsRow, error) {
-	row := q.db.QueryRow(ctx, calculateElectionMetrics, electionID)
+func (q *Queries) CalculateElectionMetrics(ctx context.Context, arg CalculateElectionMetricsParams) (CalculateElectionMetricsRow, error) {
+	row := q.db.QueryRow(ctx, calculateElectionMetrics,
+		arg.ElectionID,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaID,
+		arg.WardID,
+	)
 	var i CalculateElectionMetricsRow
 	err := row.Scan(
 		&i.UploadedResultsCount,
@@ -294,7 +310,7 @@ WHERE e.election_date <= NOW()
   AND NOW() <= e.election_date + ($1::int || ' days')::INTERVAL
   AND (
     g.sync_status NOT IN ('syncing', 'completed', 'paused')
-    OR (g.sync_status = 'syncing' AND g.updated_at < NOW() - INTERVAL '1 hour')
+    OR (g.sync_status = 'syncing' AND g.updated_at < NOW() - INTERVAL '6 hours')
   )
 ORDER BY g.id ASC
 `

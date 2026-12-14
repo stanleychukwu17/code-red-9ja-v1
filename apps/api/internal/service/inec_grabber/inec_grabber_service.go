@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -232,16 +233,7 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 		return nil, fmt.Errorf("grabber not found: %w", err)
 	}
 
-	slog.Info("INEC SyncGrabber service starting run",
-		"grabber_id", grabberID,
-		"election_id", ElectionG.ElectionID,
-		"election_group_id", ElectionG.ElectionGroupID,
-		"scope", ElectionG.Scope,
-		"sync_status", ElectionG.SyncStatus,
-		"upload_to_r2", opts.UploadToR2,
-		"ai_extract", opts.AIExtract,
-		"force", opts.Force,
-	)
+	slog.Info("INEC SyncGrabber service starting run", "grabber_id", grabberID, "election_id", ElectionG.ElectionID, "election_group_id", ElectionG.ElectionGroupID, "scope", ElectionG.Scope, "sync_status", ElectionG.SyncStatus, "upload_to_r2", opts.UploadToR2, "ai_extract", opts.AIExtract, "force", opts.Force)
 
 	// Check if paused or completed and force is not requested (do NOT insert log records)
 	if err := validateGrabberSync(ElectionG, opts); err != nil {
@@ -254,6 +246,37 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	if err != nil {
 		slog.Error("INEC grabber failed to load API config", "err", err)
 		return nil, fmt.Errorf("failed to load inec api config: %w", err)
+	}
+
+	// Acquire per-grabber heartbeat lock so two workers never run the same grabber concurrently.
+	runningKey := db.RedisINECGrabberRunning + strconv.FormatInt(grabberID, 10)
+	lockErr := s.rdb.SetArgs(ctx, runningKey, "1", redis.SetArgs{
+		Mode: "NX",
+		TTL:  5 * time.Minute,
+	}).Err()
+	if errors.Is(lockErr, redis.Nil) {
+		slog.Info("INEC SyncGrabber: sync already actively running on another worker, skipping", "grabber_id", grabberID, "election_id", ElectionG.ElectionID)
+		return nil, fmt.Errorf("sync is already actively running for this grabber")
+	}
+
+	heartbeatCtx, stopHeartbeat := context.WithCancel(context.Background())
+	defer func() {
+		stopHeartbeat()
+		_ = s.rdb.Del(context.Background(), runningKey).Err()
+	}()
+	if lockErr == nil {
+		go func() {
+			ticker := time.NewTicker(1 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-heartbeatCtx.Done():
+					return
+				case <-ticker.C:
+					_ = s.rdb.Expire(heartbeatCtx, runningKey, 5*time.Minute).Err()
+				}
+			}
+		}()
 	}
 
 	// Mark status as syncing
@@ -271,7 +294,15 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	defer finalCancel()
 
 	// Check if all LGAs have complete results
-	metrics, calcErr := s.queries.CalculateElectionMetrics(finalCtx, ElectionG.ElectionID)
+	metrics, calcErr := s.queries.CalculateElectionMetrics(finalCtx, queries.CalculateElectionMetricsParams{
+		ElectionID:            ElectionG.ElectionID,
+		StateID:               pgtype.Int4{Int32: int32(ElectionG.StateID.Int16), Valid: ElectionG.StateID.Valid},
+		SenatorialDistrictID:  ElectionG.SenatorialDistrictID,
+		FederalConstituencyID: ElectionG.FederalConstituencyID,
+		StateConstituencyID:   ElectionG.StateConstituencyID,
+		LgaID:                 ElectionG.LgaID,
+		WardID:                ElectionG.WardID,
+	})
 	isFullyComplete := calcErr == nil && metrics.TotalLgasCount > 0 && metrics.LgasWithCompleteResultsCount >= metrics.TotalLgasCount
 
 	// Record execution end time and resolve final status based on errors or full LGA completion
@@ -713,8 +744,14 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 		// loops through the electionData received from inec
 		// we want to find the matching election from the list returned from inec
 		for i := range inecElectionData {
-			// Skip elections that aren't from the same year
 			returnedInecElection := &inecElectionData[i]
+
+			// Never match upstream IReV mock elections
+			if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(returnedInecElection.FullName)), "MOCK-") {
+				continue
+			}
+
+			// Skip elections that aren't from the same year
 			elDate, err := time.Parse(time.RFC3339, returnedInecElection.ElectionDate)
 			if err != nil {
 				elDate, _ = time.Parse("2006-01-02", returnedInecElection.ElectionDate)
