@@ -149,6 +149,19 @@ func (q *Queries) CountAndSaveGrabberTotalPollingUnits(ctx context.Context, id i
 	return total_polling_units, err
 }
 
+const countINECResultsByElectionID = `-- name: CountINECResultsByElectionID :one
+SELECT COUNT(*)::bigint
+FROM inec_polling_unit_results
+WHERE election_id = $1
+`
+
+func (q *Queries) CountINECResultsByElectionID(ctx context.Context, electionID int32) (int64, error) {
+	row := q.db.QueryRow(ctx, countINECResultsByElectionID, electionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getINECResultGrabberByElectionID = `-- name: GetINECResultGrabberByElectionID :one
 SELECT g.id, g.election_group_id, g.election_id, g.name, g.inec_election_id_for_that_year, g.scope, g.election_date, g.total_polling_units, g.sync_status, g.sync_error_message, g.created_at, g.updated_at, e.scope, e.election_date, e.state_id, e.office_id, o.inec_election_type_id, o.name AS office_name
 FROM inec_result_grabber g

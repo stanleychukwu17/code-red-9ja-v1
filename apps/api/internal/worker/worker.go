@@ -131,8 +131,10 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	// Recommended schedule: "5 0 * * *" (5 minutes past midnight) to process previous day's campaign allocations cleanly.
 	redisTaskProcessor.cron.AddFunc("5 0 * * *", redisTaskProcessor.ProcessDailyMarketingCampaignDeductions)
 
-	// INEC Result Grabber sync cron job (runs every 15 minutes)
-	// redisTaskProcessor.cron.AddFunc("*/15 * * * *", redisTaskProcessor.ProcessINECResultGrabberSync)
+	// INEC Result Grabber sync cron job (runs every 15 minutes when INEC_CRON_ENABLED is true)
+	if config.Load().INECCronEnabled {
+		_, _ = redisTaskProcessor.cron.AddFunc("*/15 * * * *", redisTaskProcessor.ProcessINECResultGrabberSync)
+	}
 
 	// Start the cron scheduler in its own background Goroutine to evaluate scheduled triggers
 	redisTaskProcessor.cron.Start()
@@ -191,7 +193,8 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 	// 2. Retrieve Gemini API key for multi-modal AI OCR extraction of EC8A result sheets
 	geminiKey := redisTaskProcessor.cfg.GeminiAPIKey
 
-	// 3. Define callback: when a result sheet is processed, enqueue an asynchronous rollup task
+	// 3. Define callback: when a result sheet is processed, enqueue an asynchronous rollup task to
+	// update the polling unit result and recalculate the election final result for the polling unit
 	var notifier inecgrabber.ResultNotifierFunc
 	notifier = func(ctx context.Context, electionID int32, puID int32) {
 		_ = redisTaskProcessor.taskDistributor.DistributeTaskCalculateFinalResult(ctx, &CalculateFinalResultPayload{
@@ -225,6 +228,12 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 	// 7. Iterate through each active election grabber and sync newly available results from INEC IReV
 	slog.Info("cron INEC grabber: starting sync for active election grabbers", "count", len(activeElectionsToGrab))
 	for _, electionGrabber := range activeElectionsToGrab {
+		// Skip elections that weren't found on IReV recently (1-hour Redis cooldown)
+		if grabberSvc.IsInNotFoundCooldown(ctx, electionGrabber.ID) {
+			slog.Debug("cron INEC grabber: election in 1h not-found cooldown, skipping", "grabber_id", electionGrabber.ID)
+			continue
+		}
+
 		opts := inecgrabber.SyncOptions{}
 		_, err := grabberSvc.SyncGrabber(ctx, electionGrabber.ID, opts)
 		if err != nil {

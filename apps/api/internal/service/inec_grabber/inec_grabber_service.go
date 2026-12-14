@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -176,17 +177,17 @@ type INECDocument struct {
 	URL string `json:"url"`
 }
 
-// DONE: reviewed
+// GetINECAPIConfig returns the INEC IReV base URL, sync schedule settings, feature flags, and endpoint templates.
 func (s *INECGrabberService) GetINECAPIConfig(ctx context.Context) (INECAPIConfig, error) {
 	// Load app settings (R2 upload, local save, and AI extraction)
 	appCfg := config.Load()
 	return INECAPIConfig{
 		BaseURL:             strings.TrimRight(cleanStr(appCfg.INECAPIBaseURL), "/"),
-		SyncIntervalMinutes: 15,
-		ActiveSyncDaysLimit: 14,
+		SyncIntervalMinutes: 15, // How often the background cron checks for new INEC uploads
+		ActiveSyncDaysLimit: 14, // Keep syncing an election for up to 14 days after election_date
 		UploadToR2Default:   appCfg.INECUploadToR2,
 		AIExtractDefault:    appCfg.INECAIExtract,
-		SaveToLocalDefault:  appCfg.INECSaveToLocal && isDevEnv(),
+		SaveToLocalDefault:  appCfg.INECSaveToLocal && isDevEnv(), // Local disk caching is dev-only
 		Endpoints: INECEndpoints{
 			Elections:    "/elections?election_type={inec_election_type_id}",
 			LGAs:         "/elections/{election_id}/lga",
@@ -218,7 +219,6 @@ func (s *INECGrabberService) ValidateSync(ctx context.Context, grabberID int64, 
 	return validateGrabberSync(ElectionG, opts)
 }
 
-// DONE: reviewed
 // SyncGrabber runs an INEC result sync for the given grabber ID: it validates status/options,
 // executes the upstream scrape via executeSync, updates grabber metrics/status, and records a run log.
 func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, opts SyncOptions) (*queries.InecResultGrabberLog, error) {
@@ -313,7 +313,6 @@ func (s *INECGrabberService) SyncGrabber(ctx context.Context, grabberID int64, o
 	return &logRecord, syncErr
 }
 
-// DONE: reviewed
 // fetchINECElections grabs the list of elections from INEC for an election type (and state, if provided).
 func (s *INECGrabberService) fetchINECElections(ctx context.Context, baseURL string, inecTypeID string, stateID pgtype.Int2) ([]INECElection, error) {
 	stateKey := int16(0)
@@ -358,9 +357,9 @@ func (s *INECGrabberService) fetchINECElections(ctx context.Context, baseURL str
 		return nil, fmt.Errorf("failed to parse inec elections JSON: %w", err)
 	}
 
-	// Cache an empty list when IReV reports unsuccessful to avoid hammering the endpoint
+	// Cache empty list for 5 mins if IReV fails
 	if !electionsResp.Success {
-		_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, []INECElection{}, db.RedisFifteenMinutesTTL)
+		_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, []INECElection{}, db.RedisFiveMinutesTTL)
 		return nil, nil
 	}
 
@@ -369,13 +368,12 @@ func (s *INECGrabberService) fetchINECElections(ctx context.Context, baseURL str
 	if data == nil {
 		data = []INECElection{}
 	}
-	// Cache elections list in Redis for 15 minutes
-	_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, data, db.RedisFifteenMinutesTTL)
+	// Cache elections list in Redis for 24 hours
+	_ = utils.SetCachedJSON(ctx, s.rdb, cacheKey, data, db.RedisOneDayTTL)
 
 	return data, nil
 }
 
-// DONE: reviewed
 // DiscoverINECElections queries INEC elections directly by local office ID, optional state ID, and optional year.
 func (s *INECGrabberService) DiscoverINECElections(ctx context.Context, officeID int16, stateID *int16, year *int) ([]INECElection, error) {
 	// Resolve the local office to its upstream INEC election_type ID
@@ -398,7 +396,6 @@ func (s *INECGrabberService) DiscoverINECElections(ctx context.Context, officeID
 	return s.filterINECElections(ctx, inecTypeID, statePgID, year)
 }
 
-// DONE: reviewed
 // filterINECElections fetches INEC elections for an office type + optional state and filters by year.
 func (s *INECGrabberService) filterINECElections(ctx context.Context, inecTypeID string, stateID pgtype.Int2, year *int) ([]INECElection, error) {
 	// Load base URL and INEC API settings from config
@@ -433,7 +430,6 @@ func (s *INECGrabberService) filterINECElections(ctx context.Context, inecTypeID
 	return filtered, nil
 }
 
-// DONE: reviewed
 // PreviewINECElections fetches candidate INEC elections for a grabber, optionally filtered by year.
 func (s *INECGrabberService) PreviewINECElections(ctx context.Context, grabberID int64, year *int) ([]INECElection, error) {
 	ElectionG, err := s.queries.GetINECResultGrabberByID(ctx, grabberID)
@@ -448,7 +444,6 @@ func (s *INECGrabberService) PreviewINECElections(ctx context.Context, grabberID
 	return s.filterINECElections(ctx, inecTypeID, ElectionG.StateID, year)
 }
 
-// DONE: reviewed
 // syncLGAsAndWardsMongoIDs batch-backfills lgas.mongo_id and wards.mongo_id directly by local primary key (lga_id / ward_id).
 func (s *INECGrabberService) syncLGAsAndWardsMongoIDs(ctx context.Context, lgas []INECLGA) (int, int) {
 	// Pre-allocate parallel slices for batch SQL updates
@@ -511,7 +506,6 @@ func (s *INECGrabberService) syncLGAsAndWardsMongoIDs(ctx context.Context, lgas 
 	return lgasSynced, wardsSynced
 }
 
-// DONE: reviewed
 // SyncAllStatesMongoIDs loops through all states (1..37) with bounded concurrency (5 workers)
 // for a nationwide INEC election and batch-backfills lgas.mongo_id and wards.mongo_id.
 func (s *INECGrabberService) SyncAllStatesMongoIDs(ctx context.Context, inecElectionID string) (int, int, error) {
@@ -560,7 +554,94 @@ func (s *INECGrabberService) SyncAllStatesMongoIDs(ctx context.Context, inecElec
 	return int(totalLGAs.Load()), int(totalWards.Load()), nil
 }
 
-// DONE: reviewed
+// IsInNotFoundCooldown reports whether a grabber is temporarily paused for 1 hour because no matching INEC election was found.
+func (s *INECGrabberService) IsInNotFoundCooldown(ctx context.Context, grabberID int64) bool {
+	key := db.RedisINECGrabberNotFound + strconv.FormatInt(grabberID, 10)
+	exists, err := s.rdb.Exists(ctx, key).Result()
+	return err == nil && exists > 0
+}
+
+// Pause this grabber for 1 hour when INEC doesn't have the election yet.
+func (s *INECGrabberService) setNotFoundCooldown(ctx context.Context, grabberID int64) {
+	key := db.RedisINECGrabberNotFound + strconv.FormatInt(grabberID, 10)
+	_ = s.rdb.Set(ctx, key, "1", db.RedisOneHourTTL).Err()
+}
+
+// Remove the 1-hour pause once we find the election on INEC.
+func (s *INECGrabberService) clearNotFoundCooldown(ctx context.Context, grabberID int64) {
+	key := db.RedisINECGrabberNotFound + strconv.FormatInt(grabberID, 10)
+	_ = s.rdb.Del(ctx, key).Err()
+}
+
+// Redis key that tracks which wards are already 100% done for this election.
+func (s *INECGrabberService) completedWardsRedisKey(electionID int32) string {
+	return db.RedisINECGrabberCompletedWards + strconv.FormatInt(int64(electionID), 10)
+}
+
+// Redis key that tracks which polling units we've already saved for this election.
+func (s *INECGrabberService) extractedPUsRedisKey(electionID int32) string {
+	return db.RedisINECGrabberExtractedPUs + strconv.FormatInt(int64(electionID), 10)
+}
+
+// Get all ward IDs we've already finished scraping for this election.
+func (s *INECGrabberService) getCompletedWardIDs(ctx context.Context, electionID int32) map[string]bool {
+	return s.readRedisStringSet(ctx, s.completedWardsRedisKey(electionID))
+}
+
+// Check which of this ward's polling unit codes are already saved in Redis.
+func (s *INECGrabberService) getExtractedPUCodes(ctx context.Context, electionID int32, wardPUs []INECPU) map[string]bool {
+	extracted := make(map[string]bool)
+	if len(wardPUs) == 0 {
+		return extracted
+	}
+
+	// Collect all non-empty polling unit codes
+	puCodes := make([]string, 0, len(wardPUs))
+	args := make([]any, 0, len(wardPUs))
+	for _, pu := range wardPUs {
+		if pu.PUCode != "" {
+			puCodes = append(puCodes, pu.PUCode)
+			args = append(args, pu.PUCode)
+		}
+	}
+	if len(args) == 0 {
+		return extracted
+	}
+
+	// Ask Redis which of these codes are already saved
+	alreadySavedPUs, err := s.rdb.SMIsMember(ctx, s.extractedPUsRedisKey(electionID), args...).Result()
+	if err != nil {
+		return extracted
+	}
+
+	// Mark the ones Redis already has as true
+	for i, exists := range alreadySavedPUs {
+		if exists && i < len(puCodes) {
+			extracted[puCodes[i]] = true
+		}
+	}
+
+	return extracted
+}
+
+// Read a Redis list/set into a map so we can check if an ID exists quickly.
+func (s *INECGrabberService) readRedisStringSet(ctx context.Context, key string) map[string]bool {
+	memberSet := make(map[string]bool)
+
+	members, err := s.rdb.SMembers(ctx, key).Result()
+	if err != nil {
+		return memberSet
+	}
+
+	for _, member := range members {
+		if member != "" {
+			memberSet[member] = true
+		}
+	}
+
+	return memberSet
+}
+
 // executeSync orchestrates scraping an INEC election: resolves the upstream election ID,
 // traverses scoped LGAs and wards, and ingests EC8A result sheets within specified limits.
 func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.GetINECResultGrabberByIDRow, config INECAPIConfig, opts SyncOptions) (int, error) {
@@ -587,9 +668,10 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 			return 0, err
 		}
 
-		// Exit early with 0 results if IReV returned no candidate elections
+		// Exit early with 0 results if IReV returned no candidate elections (1h cooldown for cron retries)
 		if len(inecElectionData) == 0 {
-			slog.Info("INEC SyncGrabber: no elections returned from INEC API", "grabber_id", ElectionG.ID)
+			s.setNotFoundCooldown(ctx, ElectionG.ID)
+			slog.Info("INEC SyncGrabber: no elections returned from INEC API, cooling down 1h", "grabber_id", ElectionG.ID, "election_id", ElectionG.ElectionID)
 			return 0, nil
 		}
 
@@ -658,9 +740,10 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 			}
 		}
 
-		// Stop here if we didn't find any matching election on INEC
+		// Stop here if we didn't find any matching election on INEC (1h cooldown for cron retries)
 		if matchedINECElection == nil {
-			slog.Warn("INEC SyncGrabber: no matching INEC election found", "grabber_id", ElectionG.ID, "target_year", ElectionG.ElectionDate.Time.Year(), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
+			s.setNotFoundCooldown(ctx, ElectionG.ID)
+			slog.Warn("INEC SyncGrabber: no matching INEC election found, cooling down 1h", "grabber_id", ElectionG.ID, "target_year", ElectionG.ElectionDate.Time.Year(), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
 			return 0, nil
 		}
 
@@ -683,6 +766,15 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 				slog.Warn("INEC SyncGrabber: failed saving inec_election_id_for_that_year on election", "election_id", ElectionG.ElectionID, "err", err)
 			}
 		}
+	}
+
+	// Remove the 1-hour wait flag since we found the election
+	s.clearNotFoundCooldown(ctx, ElectionG.ID)
+
+	// If the DB currently has 0 INEC results for this election (e.g., after a dev DB reset),
+	// clear any stale Redis ward/PU tracking sets so every PU is re-ingested cleanly.
+	if dbCount, countErr := s.queries.CountINECResultsByElectionID(ctx, ElectionG.ElectionID); countErr == nil && dbCount == 0 {
+		_ = s.rdb.Del(ctx, s.completedWardsRedisKey(ElectionG.ElectionID), s.extractedPUsRedisKey(ElectionG.ElectionID)).Err()
 	}
 
 	inecElectionID := cleanStr(matchedINECElection.ID)
@@ -809,18 +901,25 @@ type processWardPUsParams struct {
 	collected      *atomic.Int64
 }
 
-// DONE: reviewed
-// traverseLGAs collects every ward across the given LGAs and scrapes their polling units using up to 5 concurrent workers.
+// traverseLGAs collects every incomplete ward across the given LGAs and scrapes their polling units using up to 5 concurrent workers.
 func (s *INECGrabberService) traverseLGAs(ctx context.Context, params traverseLGAsParams) {
 	type wardJob struct {
 		lgaName string
 		ward    INECWard
 	}
 
-	// Flatten all wards across every LGA into one list (keeping each ward's LGA name) so workers can process them concurrently
+	// Skip wards already marked 100% scraped for this election in Redis.
+	completedWards := s.getCompletedWardIDs(ctx, params.ElectionG.ElectionID)
+
+	// Flatten incomplete wards across every LGA into one list (keeping each ward's LGA name) so workers can process them concurrently
 	var wardJobs []wardJob
 	for _, lga := range params.lgas {
 		for _, ward := range lga.Wards {
+			// Skip wards we already finished
+			if completedWards[cleanStr(ward.ID)] {
+				continue
+			}
+
 			wardJobs = append(wardJobs, wardJob{lgaName: lga.Name, ward: ward})
 		}
 	}
@@ -878,9 +977,18 @@ func (s *INECGrabberService) traverseLGAs(ctx context.Context, params traverseLG
 	wg.Wait()
 }
 
-// DONE: reviewed
-// fetchLGAsWithWards retrieves LGAs and their nested wards from the upstream INEC API.
+// fetchLGAsWithWards retrieves LGAs and their nested wards from Redis cache (30d TTL) or the upstream INEC API.
 func (s *INECGrabberService) fetchLGAsWithWards(ctx context.Context, url string) ([]INECLGA, error) {
+	sum := sha256.Sum256([]byte(url))
+	cacheKey := db.RedisINECGrabberLGAWards + hex.EncodeToString(sum[:16])
+
+	if cached, err := s.rdb.Get(ctx, cacheKey).Bytes(); err == nil && len(cached) > 0 {
+		var lgas []INECLGA
+		if json.Unmarshal(cached, &lgas) == nil && len(lgas) > 0 {
+			return lgas, nil
+		}
+	}
+
 	// Build and execute GET request for the election's LGAs/wards
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -911,10 +1019,15 @@ func (s *INECGrabberService) fetchLGAsWithWards(ctx context.Context, url string)
 		}
 	}
 
+	if len(res.Data) > 0 {
+		if encoded, err := json.Marshal(res.Data); err == nil {
+			_ = s.rdb.Set(ctx, cacheKey, encoded, db.RedisThirtyDaysTTL).Err()
+		}
+	}
+
 	return res.Data, nil
 }
 
-// DONE: reviewed
 // processWardPUs fetches polling unit results for a single ward from INEC, skips already-ingested PUs,
 // optionally uploads/saves the sheet and runs Gemini OCR, and upserts the result.
 func (s *INECGrabberService) processWardPUs(ctx context.Context, params processWardPUsParams) (int, error) {
@@ -950,6 +1063,9 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 		return 0, nil
 	}
 
+	// Check which of this ward's PU codes are already saved in Redis to skip duplicate DB lookups.
+	extractedPUs := s.getExtractedPUCodes(ctx, params.ElectionG.ElectionID, wardPUsResponse.Data)
+
 	// Process polling units within the ward concurrently using a bounded worker pool
 	workerCount := 8
 	if len(wardPUsResponse.Data) < workerCount {
@@ -958,6 +1074,9 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 
 	puCh := make(chan INECPU)
 	var newResults atomic.Int32
+	var missingDocOrFailed atomic.Int32
+	var mu sync.Mutex
+	var newlyExtractedPUCodes []string
 	var wg sync.WaitGroup
 	for range workerCount {
 		wg.Add(1)
@@ -965,43 +1084,99 @@ func (s *INECGrabberService) processWardPUs(ctx context.Context, params processW
 			defer wg.Done()
 			for inecPU := range puCh {
 				if ctx.Err() != nil {
+					missingDocOrFailed.Add(1)
 					continue
 				}
 
-				if s.processSingleWardPU(ctx, params, inecPU) {
+				// Process this polling unit and get its result
+				outcome := s.processSingleWardPU(ctx, params, inecPU, extractedPUs)
+				// Count it if we saved a new result
+				if outcome.savedNew {
 					newResults.Add(1)
+				}
+
+				// Save this PU code so we remember we already checked it
+				if outcome.extractedPUCode != "" {
+					mu.Lock()
+					newlyExtractedPUCodes = append(newlyExtractedPUCodes, outcome.extractedPUCode)
+					mu.Unlock()
+				}
+
+				// Count it if it still has no file or failed
+				if !outcome.done {
+					missingDocOrFailed.Add(1)
 				}
 			}
 		}()
 	}
 
+	// Loop through every polling unit in this ward
 	for _, inecPU := range wardPUsResponse.Data {
 		if ctx.Err() != nil {
+			missingDocOrFailed.Add(1)
 			break
 		}
+
+		// Send this polling unit to a worker
 		puCh <- inecPU
 	}
+
+	// Tell workers no more jobs are coming, then wait for all of them to finish
 	close(puCh)
 	wg.Wait()
 
+	// Persist newly extracted PU codes and mark the ward completed when every PU has an ingested sheet.
+	if len(newlyExtractedPUCodes) > 0 {
+		puRedisKey := s.extractedPUsRedisKey(params.ElectionG.ElectionID)
+		members := make([]any, len(newlyExtractedPUCodes))
+		for i, code := range newlyExtractedPUCodes {
+			members[i] = code
+		}
+
+		// Save these PU codes to Redis for 30 days
+		_ = s.rdb.SAdd(ctx, puRedisKey, members...).Err()
+		_ = s.rdb.Expire(ctx, puRedisKey, db.RedisThirtyDaysTTL).Err()
+	}
+
+	// If every PU in this ward is done, mark the ward as finished for 30 days
+	if ctx.Err() == nil && missingDocOrFailed.Load() == 0 {
+		wardRedisKey := s.completedWardsRedisKey(params.ElectionG.ElectionID)
+
+		// Save this ward ID to Redis for 30 days
+		_ = s.rdb.SAdd(ctx, wardRedisKey, cleanStr(params.wardID)).Err()
+		_ = s.rdb.Expire(ctx, wardRedisKey, db.RedisThirtyDaysTTL).Err()
+	}
+
+	// Return how many new results we saved and any stop error
 	return int(newResults.Load()), ctx.Err()
 }
 
+type puProcessOutcome struct {
+	savedNew        bool
+	done            bool
+	extractedPUCode string
+}
+
 // processSingleWardPU ingests one polling unit's INEC result sheet (skip check, R2 upload, AI OCR, DB upsert).
-func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params processWardPUsParams, inecPU INECPU) bool {
+func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params processWardPUsParams, inecPU INECPU, extractedPUs map[string]bool) puProcessOutcome {
 	// Skip polling units that haven't uploaded a result sheet yet
 	docURL := ""
 	if inecPU.Document != nil && inecPU.Document.URL != "" {
 		docURL = cleanStr(inecPU.Document.URL)
 	}
 	if docURL == "" {
-		return false
+		return puProcessOutcome{}
 	}
 
 	// Skip if INEC didn't include a polling unit code
 	rawPUCode := inecPU.PUCode
 	if rawPUCode == "" {
-		return false
+		return puProcessOutcome{}
+	}
+
+	// Fast-path Redis skip for PUs already extracted for this election.
+	if extractedPUs[rawPUCode] {
+		return puProcessOutcome{done: true}
 	}
 
 	// Replace "/" with "-" so PU codes work safely as filenames in R2 and local storage
@@ -1017,7 +1192,7 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 			PollingUnitID: pu.ID,
 		}); err == nil && existing.IrevDocumentUrl.String == docURL {
 			slog.Debug("INEC SyncGrabber: PU result already ingested, skipping", "pu_code", rawPUCode)
-			return false
+			return puProcessOutcome{done: true, extractedPUCode: rawPUCode}
 		}
 	} else {
 		// Check if already queued in unmatched_polling_unit_results
@@ -1027,7 +1202,7 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		})
 		if alreadyUnmatched {
 			slog.Debug("INEC SyncGrabber: PU result already in unmatched queue, skipping", "raw_pu_code", rawPUCode)
-			return false
+			return puProcessOutcome{done: true, extractedPUCode: rawPUCode}
 		}
 	}
 
@@ -1196,7 +1371,7 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		slog.Warn("INEC SyncGrabber: Polling unit code not matched in database, queuing as unmatched result", "raw_pu_code", rawPUCode, "pu_name", puName, "ward_name", params.wardName)
 		_ = s.createUnmatchedRecord(ctx, params.ElectionG, rawPUCode, puName, params.wardName, params.lgaName, params.stateName, finalImageURL, accreditedVoters, votesCast, validVotes, rejectedVotes, candidateResultsBytes)
 		params.collected.Add(1)
-		return true
+		return puProcessOutcome{savedNew: true, done: true, extractedPUCode: rawPUCode}
 	}
 
 	docCapturedAt, docDeviceModel, docMetadataBytes := docMeta.ToDBMetadata()
@@ -1241,7 +1416,7 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 
 	if err != nil {
 		slog.Error("failed to submit INEC polling unit result", "pu_code", rawPUCode, "err", err)
-		return false
+		return puProcessOutcome{}
 	}
 
 	// Save each party's vote count for this polling unit
@@ -1255,10 +1430,9 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 
 	// Add 1 to the total polling units saved
 	params.collected.Add(1)
-	return true
+	return puProcessOutcome{savedNew: true, done: true, extractedPUCode: rawPUCode}
 }
 
-// DONE: reviewed
 // createUnmatchedRecord queues an INEC result for admin review when its PU code isn't found in our DB.
 func (s *INECGrabberService) createUnmatchedRecord(
 	ctx context.Context,
@@ -1295,7 +1469,6 @@ func (s *INECGrabberService) createUnmatchedRecord(
 	return err
 }
 
-// DONE: reviewed
 // fetchAndCompressImage downloads a result sheet from INEC, extracts metadata from the raw bytes, leaves PDFs as-is, and compresses images to JPEG.
 func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL, puCode string) ([]byte, string, string, *utils.ExtractedMediaMetadata, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
@@ -1354,7 +1527,6 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 	return uploadBytes, contentType, extension, docMeta, nil
 }
 
-// DONE: reviewed
 // uploadImageToR2 fetches a result sheet (JPEG or PDF), extracts its metadata, and uploads it to Cloudflare R2.
 func (s *INECGrabberService) uploadImageToR2(ctx context.Context, imageURL, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
 	uploadBytes, contentType, extension, docMeta, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
@@ -1370,7 +1542,6 @@ func (s *INECGrabberService) uploadImageToR2(ctx context.Context, imageURL, puCo
 	return r2URL, docMeta, nil
 }
 
-// DONE: reviewed
 // saveImageLocally writes the INEC result sheet to a gitignored local folder (year/office/state/lga/ward) in development only.
 func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL string, year int, officeName, stateName, lgaName, wardName, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
 	// Never write scraped files to local disk in staging or production
@@ -1565,7 +1736,6 @@ func (s *INECGrabberService) TogglePause(ctx context.Context, id int64) (queries
 	return s.queries.ToggleINECResultGrabberPause(ctx, id)
 }
 
-// DONE: reviewed
 // saveINECResultScores replaces the normalized per-party scores for an INEC polling unit result.
 func (s *INECGrabberService) saveINECResultScores(ctx context.Context, inecResultID int64, electionGroupID, electionID, pollingUnitID int32, candidates []utils.GeminiExtractedPartyScore) {
 	if err := s.queries.DeleteINECPollingUnitResultScoresByResultID(ctx, inecResultID); err != nil {

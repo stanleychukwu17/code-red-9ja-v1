@@ -51,6 +51,7 @@ type Querier interface {
 	CountDistinctSubmittedResultsForAssignment(ctx context.Context, dollar_1 int64) (int32, error)
 	CountElectionsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountExpectedElectionsForPollingUnit(ctx context.Context, arg CountExpectedElectionsForPollingUnitParams) (int32, error)
+	CountINECResultsByElectionID(ctx context.Context, electionID int32) (int64, error)
 	CountMediaAssetsByFolder(ctx context.Context, arg CountMediaAssetsByFolderParams) (int64, error)
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error)

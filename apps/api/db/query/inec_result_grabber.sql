@@ -159,3 +159,8 @@ FROM (
   SELECT UNNEST(sqlc.arg('ids')::int[]) AS id, UNNEST(sqlc.arg('mongo_ids')::text[]) AS mongo_id
 ) AS v
 WHERE w.id = v.id;
+
+-- name: CountINECResultsByElectionID :one
+SELECT COUNT(*)::bigint
+FROM inec_polling_unit_results
+WHERE election_id = $1;

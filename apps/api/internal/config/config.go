@@ -68,6 +68,7 @@ type Config struct {
 	INECUploadToR2       bool   // Default: upload scraped INEC sheets to R2
 	INECAIExtract        bool   // Default: run Gemini OCR on scraped INEC sheets
 	INECSaveToLocal      bool   // Default (dev only): save scraped INEC sheets to local folder
+	INECCronEnabled      bool   // Enable 15-minute INEC IReV background sync cron
 }
 
 var (
@@ -227,6 +228,7 @@ func LoadConfig() (*Config, error) {
 		INECUploadToR2:  GetBoolEnv("INEC_UPLOAD_TO_R2", true),
 		INECAIExtract:   GetBoolEnv("INEC_AI_EXTRACT", true),
 		INECSaveToLocal: GetBoolEnv("INEC_SAVE_TO_LOCAL", false),
+		INECCronEnabled: GetBoolEnv("INEC_CRON_ENABLED", true),
 	}
 
 	// Validation: Ensure critical variables are set

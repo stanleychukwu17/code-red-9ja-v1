@@ -4,6 +4,7 @@ import "time"
 
 const (
 	// Reusable duration TTLs
+	RedisFiveMinutesTTL    = 5 * time.Minute
 	RedisFifteenMinutesTTL = 15 * time.Minute
 	RedisThirtyMinutesTTL  = 30 * time.Minute
 	RedisOneHourTTL        = 1 * time.Hour
@@ -162,6 +163,10 @@ const (
 	//--START-- for background worker & cron distributed locks
 	RedisCronLockINECGrabberSync           = "cron:lock:inec_grabber_sync"        // STRING: distributed lock to prevent duplicate concurrent INEC IReV result syncing
 	RedisINECGrabberElectionsList          = "inec_grabber:elections:"            // STRING: "inec_grabber:elections:<inecTypeID>:<stateID>" cached INEC elections list for 15 minutes
+	RedisINECGrabberNotFound               = "inec_grabber:not_found:"            // STRING: "inec_grabber:not_found:<grabberID>" 1-hour cooldown when no matching INEC election was found
+	RedisINECGrabberCompletedWards         = "inec_grabber:completed_wards:"      // SET: "inec_grabber:completed_wards:<electionID>" INEC ward IDs fully scraped (30d TTL)
+	RedisINECGrabberExtractedPUs           = "inec_grabber:extracted_pus:"        // SET: "inec_grabber:extracted_pus:<electionID>" raw PU codes already ingested (30d TTL)
+	RedisINECGrabberLGAWards               = "inec_grabber:lga_wards:"            // STRING: "inec_grabber:lga_wards:<inecElectionID>:<scopeKey>" cached LGAs & wards tree (30d TTL)
 	RedisCronLockMarketingDeductionsPrefix = "cron:lock:marketing_deductions:"    // STRING: "cron:lock:marketing_deductions:<YYYY-MM-DD>" daily marketing deductions lock
 	RedisLockElectoralUnitsSync            = "bodies:lock:electoral_units_sync"   // STRING: distributed lock to prevent duplicate electoral units sync (24h in prod, 30m in dev)
 	RedisElectoralUnitsSyncStatus          = "bodies:status:electoral_units_sync" // STRING: holds current/last sync status JSON
@@ -293,6 +298,10 @@ var AllRedisPrefixes = []string{
 	RedisControlCenterAccess,
 	RedisCronLockINECGrabberSync,
 	RedisINECGrabberElectionsList,
+	RedisINECGrabberNotFound,
+	RedisINECGrabberCompletedWards,
+	RedisINECGrabberExtractedPUs,
+	RedisINECGrabberLGAWards,
 	RedisCronLockMarketingDeductionsPrefix,
 	RedisLockElectoralUnitsSync,
 	RedisElectoralUnitsSyncStatus,
