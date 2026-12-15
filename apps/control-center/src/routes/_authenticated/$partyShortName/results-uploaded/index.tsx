@@ -19,6 +19,7 @@ import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
 import { QUERY_KEYS } from "#/lib/config";
+import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getFinalUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -53,17 +54,20 @@ function ResultsUploadedPage() {
 
   // Load final uploaded results page by page when party, group, and election are ready
   const fetchFinalResults = useServerFn(getFinalUploadedResults);
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.finalResults, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) => fetchFinalResults({
-      data: {
-        ...filters,
-        partyId: party?.id as number,
-        cursor: pageParam,
-        limit: 20,
-      },
-    }),
+    queryFn: async ({ pageParam }) => ensureQuerySuccess(
+      await fetchFinalResults({
+        data: {
+          ...filters,
+          partyId: party?.id as number,
+          cursor: pageParam,
+          limit: 20,
+        },
+      }),
+      "Failed to load uploaded results",
+    ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
@@ -103,6 +107,10 @@ function ResultsUploadedPage() {
           ) : isLoading ? (
             <div className="py-12 flex justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : isError ? (
+            <div className="py-12 text-center text-sm text-red-600">
+              {(error as Error)?.message || "Failed to load uploaded results."}
             </div>
           ) : results.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">

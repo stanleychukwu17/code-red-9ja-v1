@@ -281,8 +281,7 @@ CREATE TABLE IF NOT EXISTS collation_results (
   has_collation_officer_signature BOOLEAN  NOT NULL DEFAULT FALSE,
 
   -- Gemini AI verification lifecycle
-  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted'
-                           CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
+  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
   ai_extracted_data        JSONB,
   is_valid_result_sheet    BOOLEAN,
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,
@@ -346,8 +345,7 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
   has_presiding_officer_signature BOOLEAN NOT NULL DEFAULT FALSE,
 
   -- Gemini AI verification lifecycle
-  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted'
-                           CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
+  status                   VARCHAR(30) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'ai_verified', 'disputed')),
   ai_extracted_data        JSONB,
   is_valid_result_sheet    BOOLEAN,
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,

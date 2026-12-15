@@ -38,17 +38,17 @@ export function InecFlaggedResultCard({
   const agentResultStatus: string | null = item.agent_result_status ?? null;
   const agentPuOutcome: string | null = item.agent_pu_outcome ?? null;
 
-  let agentStatusLabel = "Agent: Not Uploaded";
+  let agentStatusLabel = "No Agent Upload";
   let agentStatusClass = "bg-muted text-muted-foreground";
   if (agentUploaded) {
     if (agentPuOutcome === "disrupted") {
-      agentStatusLabel = "Agent: Disrupted";
+      agentStatusLabel = "Agent: Reported Disrupted";
       agentStatusClass = "bg-amber-500/10 text-amber-700";
     } else if (agentResultStatus === "disputed") {
-      agentStatusLabel = "Agent: Disputed";
+      agentStatusLabel = "Agent: Uploaded (Flagged)";
       agentStatusClass = "bg-red-500/10 text-red-600";
     } else {
-      agentStatusLabel = "Agent: Uploaded (OK)";
+      agentStatusLabel = "Agent: Uploaded (Verified)";
       agentStatusClass = "bg-emerald-500/10 text-emerald-700";
     }
   }

@@ -152,7 +152,6 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
-  COALESCE(r.disruption_reason, '')::text AS disruption_reason,
   fr.result_status,
   fr.dispute_codes,
   fr.disputed_reason,

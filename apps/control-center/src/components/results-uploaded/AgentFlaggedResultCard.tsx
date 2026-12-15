@@ -17,6 +17,7 @@ export function AgentFlaggedResultCard({ item, partyColorMap, partyLogoMap, onPr
   const imageUrl = item.result_sheet_image_url || "/nigerian_result_sheet_mockup.png";
   const thumbnailUrl = getCloudflareThumbnailUrl(imageUrl);
 
+  // Location details to display in the middle column
   const metadataRows = [
     { label: "State", value: item.state_name },
     { label: "LGA", value: item.lga_name },
@@ -25,9 +26,11 @@ export function AgentFlaggedResultCard({ item, partyColorMap, partyLogoMap, onPr
     { label: "PU Code", value: item.polling_unit_code, tabular: true },
   ];
 
+  // Dispute codes and reason explaining why this sheet was flagged
   const disputeCodes: string[] = Array.isArray(item.dispute_codes) ? item.dispute_codes : [];
   const disputedReason: string = item.disputed_reason || "";
 
+  // Pick badge label and color based on whether this matches INEC
   let inecStatusLabel = "INEC: Pending";
   let inecStatusClass = "bg-muted text-muted-foreground";
   if (item.matches_inec === true) {
@@ -38,6 +41,7 @@ export function AgentFlaggedResultCard({ item, partyColorMap, partyLogoMap, onPr
     inecStatusClass = "bg-red-500/10 text-red-600";
   }
 
+  // Find the highest vote count and check if there is a tie
   const allScores: any[] = Array.isArray(item.candidate_results) ? item.candidate_results : [];
   const maxVotes = allScores.reduce((max, sc) => Math.max(max, Number(sc.vote_count ?? 0)), 0);
   const topScores = maxVotes > 0 ? allScores.filter((sc) => Number(sc.vote_count ?? 0) === maxVotes) : [];

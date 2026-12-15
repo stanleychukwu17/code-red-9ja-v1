@@ -14,6 +14,7 @@ import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
 import { QUERY_KEYS } from "#/lib/config";
+import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getInecUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -46,18 +47,21 @@ function InecUploadedPage() {
   const fetchInecResults = useServerFn(getInecUploadedResults);
 
   // Load INEC result sheets page by page when party and election group are ready.
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.inecResults, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) =>
-      fetchInecResults({
-        data: {
-          ...filters,
-          partyId: party?.id as number,
-          cursor: pageParam,
-          limit: 15,
-        },
-      }),
+    queryFn: async ({ pageParam }) =>
+      ensureQuerySuccess(
+        await fetchInecResults({
+          data: {
+            ...filters,
+            partyId: party?.id as number,
+            cursor: pageParam,
+            limit: 15,
+          },
+        }),
+        "Failed to load INEC uploaded results",
+      ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
@@ -98,6 +102,10 @@ function InecUploadedPage() {
           ) : isLoading ? (
             <div className="py-12 flex justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : isError ? (
+            <div className="py-12 text-center text-sm text-red-600">
+              {(error as Error)?.message || "Failed to load INEC uploaded results."}
             </div>
           ) : results.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">

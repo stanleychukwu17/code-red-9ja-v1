@@ -11,6 +11,7 @@ import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
 import { QUERY_KEYS } from "#/lib/config";
+import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getAgentsNotUploadedPollingUnits } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -43,17 +44,21 @@ function AgentsNotUploadedPage() {
 
   // Load polling units page by page when party, group, and election are ready
   const fetchAgentsNotUploaded = useServerFn(getAgentsNotUploadedPollingUnits);
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.agentsNotUploaded, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) => fetchAgentsNotUploaded({
-      data: {
-        ...filters,
-        partyId: party?.id as number,
-        cursor: pageParam,
-        limit: 30,
-      },
-    }),
+    queryFn: async ({ pageParam }) =>
+      ensureQuerySuccess(
+        await fetchAgentsNotUploaded({
+          data: {
+            ...filters,
+            partyId: party?.id as number,
+            cursor: pageParam,
+            limit: 30,
+          },
+        }),
+        "Failed to load polling units without agent uploads",
+      ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
@@ -91,6 +96,10 @@ function AgentsNotUploadedPage() {
       ) : isLoading ? (
         <div className="py-12 flex justify-center">
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : isError ? (
+        <div className="py-12 text-center text-sm text-red-600">
+          {(error as Error)?.message || "Failed to load polling units without agent uploads."}
         </div>
       ) : results.length === 0 ? (
         <div className="py-12 text-center text-sm text-muted-foreground">

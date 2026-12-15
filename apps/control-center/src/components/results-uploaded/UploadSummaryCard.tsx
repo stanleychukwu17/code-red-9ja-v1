@@ -7,6 +7,7 @@ import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
 import { QUERY_KEYS } from "#/lib/config";
+import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getResultsUploadedPartyTotals } from "#/lib/server/election-results";
 
 type UploadSummaryCardProps = {
@@ -44,15 +45,18 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
 
   // Fetch total votes for each party matching the active filters (cached for 5 minutes)
   const fetchPartyTotals = useServerFn(getResultsUploadedPartyTotals);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.partyTotals, filters],
-    queryFn: () =>
-      fetchPartyTotals({
-        data: {
-          ...filters,
-          partyId: party?.id as number,
-        },
-      }),
+    queryFn: async () =>
+      ensureQuerySuccess(
+        await fetchPartyTotals({
+          data: {
+            ...filters,
+            partyId: party?.id as number,
+          },
+        }),
+        "Failed to fetch party vote totals",
+      ),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
   });
@@ -70,6 +74,10 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
           <div className="py-6 flex justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
+        ) : isError ? (
+          <p className="py-4 text-center text-xs text-red-600">
+            {(error as Error)?.message || "Failed to load vote totals."}
+          </p>
         ) : totals.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted-foreground">
             No vote figures recorded yet.

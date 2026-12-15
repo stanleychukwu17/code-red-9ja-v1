@@ -346,7 +346,6 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
-  COALESCE(r.disruption_reason, '')::text AS disruption_reason,
   fr.result_status,
   fr.dispute_codes,
   fr.disputed_reason,
@@ -410,7 +409,6 @@ type ListControlCenterFinalResultsRow struct {
 	MatchesInec         pgtype.Bool        `json:"matches_inec"`
 	PuOutcome           string             `json:"pu_outcome"`
 	DisruptionCode      pgtype.Text        `json:"disruption_code"`
-	DisruptionReason    string             `json:"disruption_reason"`
 	ResultStatus        string             `json:"result_status"`
 	DisputeCodes        []string           `json:"dispute_codes"`
 	DisputedReason      pgtype.Text        `json:"disputed_reason"`
@@ -466,7 +464,6 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.MatchesInec,
 			&i.PuOutcome,
 			&i.DisruptionCode,
-			&i.DisruptionReason,
 			&i.ResultStatus,
 			&i.DisputeCodes,
 			&i.DisputedReason,
