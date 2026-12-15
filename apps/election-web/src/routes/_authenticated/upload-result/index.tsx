@@ -1,20 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Video } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPadding,
-  DialogTitle,
-} from "@repo/ui/components/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPadding, DialogTitle } from "@repo/ui/components/dialog";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useElection } from "#/hooks/useElection";
 import { useAssignments } from "#/hooks/useAssignments";
 import { PageHeader } from "#/components/Headers";
+import { getPageHeader } from "#/lib/shared/meta";
 import { OfflineSyncBanner } from "#/components/OfflineSyncBanner";
 import { Button } from "@repo/ui/components/button";
 import { StickyFooter } from "#/components/Footers";
@@ -26,24 +19,15 @@ import { useOfflineResultOutbox } from "#/lib/use-offline-result-outbox";
 import { QUERY_KEYS } from "#/lib/config";
 import { convertToWebP } from "@repo/ui/lib/image";
 import { DescriptiveText, TitleText } from "@repo/ui/components/custom/Texts";
-import {
-  ElectionResultCard,
-  type ElectionMediaState,
-} from "./components/ElectionResultCard";
-import {
-  AssignmentsLoadingScreen,
-  NoActiveElectionGroup,
-  NoEligibleElections,
-  ResultUploadUnavailable,
-} from "./components/UploadResultGuard";
+import { ElectionResultCard, type ElectionMediaState } from "./components/ElectionResultCard";
+import { AssignmentsLoadingScreen, NoActiveElectionGroup, NoEligibleElections, ResultUploadUnavailable } from "./components/UploadResultGuard";
 
-/**
- * Route definition for EC8A polling unit result sheet photo & video upload.
- */
 export const Route = createFileRoute("/_authenticated/upload-result/")({
+  head: () => getPageHeader({ title: "Upload Election Results" }),
   component: UploadResultFlow,
 });
 
+// Maps each agent/supervisor role to the INEC result form they upload
 const FORM_BY_ROLE: Record<string, string> = {
   polling_agent: "EC8A",
   ward_election_supervisor: "EC8B",
@@ -64,6 +48,7 @@ function UploadResultFlow() {
   const { selectedElectionGroup, electionDay } = useElection();
   const { pollingUnitAssignment, pollingUnitId, elections, role_type, isLoading: assignmentsLoading } = useAssignments();
   const { pendingCount, pendingElectionIds, isOnline, refreshCount, triggerSync } = useOfflineResultOutbox();
+  // Pick the form code (EC8A-EC8D) and page title based on the user's role
   const expectedForm = role_type ? FORM_BY_ROLE[role_type] : undefined;
   const uploadTitle = `${role_type && role_type !== "polling_agent" ? "Upload Collation Results" : "Upload Election Results"}${expectedForm ? ` (${expectedForm})` : ""}`;
 

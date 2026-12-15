@@ -128,14 +128,8 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 	if puOutcome == constants.PUOutcomeConcluded && input.ResultSheetImageURL == "" {
 		return queries.PollingUnitResult{}, errors.New("result_sheet_image_url is required")
 	}
-	if input.PartyID <= 0 {
-		return queries.PollingUnitResult{}, errors.New("party_id is required")
-	}
-	if input.UserID <= 0 {
-		return queries.PollingUnitResult{}, errors.New("user_id is required")
-	}
-	if input.AssignmentID <= 0 {
-		return queries.PollingUnitResult{}, errors.New("assignment_id is required")
+	if input.PartyID <= 0 || input.UserID <= 0 || input.AssignmentID <= 0 {
+		return queries.PollingUnitResult{}, errors.New("important value missing")
 	}
 
 	initialStatus := constants.ResultStatusSubmitted

@@ -411,8 +411,8 @@ func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskCalculateFinalRe
 
 	// Prepend our standard options so callers can still append their own overrides.
 	defaults := []asynq.Option{
-		asynq.ProcessIn(1 * time.Minute), // debounce: wait 1 min before executing
-		asynq.Unique(1 * time.Minute),    // deduplicate within the debounce window
+		asynq.ProcessIn(15 * time.Second), // debounce: wait 15s before executing
+		asynq.Unique(15 * time.Second),    // deduplicate within the debounce window
 		asynq.MaxRetry(3),                // retry up to 3 times on failure
 		asynq.Timeout(30 * time.Second),  // fail fast if the worker stalls
 		asynq.TaskID(uniqueKey),          // deterministic ID aids deduplication

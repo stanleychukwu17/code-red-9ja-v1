@@ -11,12 +11,11 @@ import { useUserParty } from "#/hooks/useUserParty";
 import { ResultsUploadSummaryHeader } from "#/components/results-uploaded/ResultsUploadSummaryHeader";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded")({
-  head: () => getPageHeader({
-    title: "Results Uploaded | Free9ja Control Center",
-  }),
+  head: () => getPageHeader({ title: "Results Uploaded" }),
   component: ResultsUploadedLayout,
 });
 
+// Sub-navigation tabs under /$partyShortName/results-uploaded (empty slug maps to the index route)
 const RESULT_SUB_LINKS = [
   { label: "Pu Agents uploaded", slug: "" },
   { label: "Agents not uploaded", slug: "agents-not-uploaded" },
@@ -34,7 +33,10 @@ function ResultsUploadedLayout() {
   const displayParty = party?.short_name || "Party";
   const basePath = `/${party?.short_name?.toLowerCase()}/results-uploaded`;
 
+  // Strip trailing slash so route matching stays consistent
   const normalizedPath = pathname.replace(/\/$/, "");
+
+  // Build scrollable sub-navigation tabs and highlight the active route
   const tabs: ScrollableTabItem[] = RESULT_SUB_LINKS.map((tab) => {
     const href = tab.slug ? `${basePath}/${tab.slug}` : basePath;
     const isActive = normalizedPath === href || (tab.slug !== "" && normalizedPath.endsWith(`/${tab.slug}`));
