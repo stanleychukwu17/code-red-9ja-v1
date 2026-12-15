@@ -282,3 +282,21 @@ WHERE pu.status = 'active'
     WHERE r.election_id = sqlc.arg('election_id')
       AND r.polling_unit_id = pu.id
   );
+
+-- name: GetINECPartyVoteTotals :many
+SELECT
+  UPPER(TRIM(s.party_short_name))::text AS party_short_name,
+  SUM(s.vote_count)::bigint AS total_votes
+FROM inec_polling_unit_result_scores s
+JOIN inec_polling_unit_results r ON s.inec_result_id = r.id
+WHERE r.election_id = sqlc.arg('election_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR r.state_id = sqlc.narg('state_id')::smallint)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR r.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR r.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_constituency_id')::int IS NULL OR r.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR r.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR r.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR r.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+GROUP BY UPPER(TRIM(s.party_short_name))
+ORDER BY total_votes DESC, party_short_name ASC
+LIMIT sqlc.arg('limit_val');

@@ -70,6 +70,72 @@ func (q *Queries) DeleteINECPollingUnitResultScoresByResultID(ctx context.Contex
 	return err
 }
 
+const getINECPartyVoteTotals = `-- name: GetINECPartyVoteTotals :many
+SELECT
+  UPPER(TRIM(s.party_short_name))::text AS party_short_name,
+  SUM(s.vote_count)::bigint AS total_votes
+FROM inec_polling_unit_result_scores s
+JOIN inec_polling_unit_results r ON s.inec_result_id = r.id
+WHERE r.election_id = $1
+  AND ($2::smallint IS NULL OR r.state_id = $2::smallint)
+  AND ($3::int IS NULL OR r.senatorial_district_id = $3::int)
+  AND ($4::int IS NULL OR r.federal_constituency_id = $4::int)
+  AND ($5::int IS NULL OR r.state_constituency_id = $5::int)
+  AND (COALESCE(array_length($6::int[], 1), 0) = 0 OR r.lga_id = ANY($6::int[]))
+  AND ($7::int IS NULL OR r.ward_id = $7::int)
+  AND ($8::int IS NULL OR r.polling_unit_id = $8::int)
+GROUP BY UPPER(TRIM(s.party_short_name))
+ORDER BY total_votes DESC, party_short_name ASC
+LIMIT $9
+`
+
+type GetINECPartyVoteTotalsParams struct {
+	ElectionID            int32       `json:"election_id"`
+	StateID               pgtype.Int2 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	LimitVal              int32       `json:"limit_val"`
+}
+
+type GetINECPartyVoteTotalsRow struct {
+	PartyShortName string `json:"party_short_name"`
+	TotalVotes     int64  `json:"total_votes"`
+}
+
+func (q *Queries) GetINECPartyVoteTotals(ctx context.Context, arg GetINECPartyVoteTotalsParams) ([]GetINECPartyVoteTotalsRow, error) {
+	rows, err := q.db.Query(ctx, getINECPartyVoteTotals,
+		arg.ElectionID,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetINECPartyVoteTotalsRow
+	for rows.Next() {
+		var i GetINECPartyVoteTotalsRow
+		if err := rows.Scan(&i.PartyShortName, &i.TotalVotes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getINECPollingUnitResultByElectionAndPU = `-- name: GetINECPollingUnitResultByElectionAndPU :one
 SELECT id, election_group_id, election_id, polling_unit_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, result_sheet_image_url, irev_document_url, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, document_captured_at, document_device_model, document_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM inec_polling_unit_results

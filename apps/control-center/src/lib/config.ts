@@ -77,6 +77,7 @@ export const API_URL = {
   controlCenterIncidents: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/incidents`, query),
   resultsUploadedList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded`, query),
   resultsUploadedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/summary`, query),
+  resultsUploadedPartyTotals: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/party-totals`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
   resultsUploadedInecNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec-not-uploaded`, query),
   resultsUploadedAgentsNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/agents-not-uploaded`, query),
@@ -115,6 +116,7 @@ export const QUERY_KEYS = {
     inecResults: ["inec-uploaded-results"],
     agentsNotUploaded: ["agents-not-uploaded-polling-units"],
     inecNotUploaded: ["inec-not-uploaded-polling-units"],
+    partyTotals: ["results-uploaded-party-totals"],
   },
 } as const;
 

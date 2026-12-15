@@ -202,12 +202,14 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
+	// Read the page cursor and how many results to return (default 30)
 	cursor := parsePositiveInt64(q.Get("cursor"))
 	limit := int32(30)
 	if l := parsePositiveInt32(q.Get("limit")); l != nil {
 		limit = *l
 	}
 
+	// Filter by whether the agent result matches INEC's figure
 	var matchesINEC *bool
 	if raw := q.Get("matches_inec"); raw == "true" {
 		v := true
@@ -217,10 +219,17 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		matchesINEC = &v
 	}
 
+	// Show only disputed results when flagged=true
 	var resultStatus *string
 	if q.Get("flagged") == "true" {
 		s := "disputed"
 		resultStatus = &s
+	}
+
+	// Filter by polling unit outcome (concluded or disrupted)
+	var puOutcome *string
+	if raw := strings.TrimSpace(q.Get("pu_outcome")); raw == "concluded" || raw == "disrupted" {
+		puOutcome = &raw
 	}
 
 	// Keep the area filters inside the user's allowed area
@@ -233,6 +242,7 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		Geo:          geo,
 		MatchesINEC:  matchesINEC,
 		ResultStatus: resultStatus,
+		PUOutcome:    puOutcome,
 		Cursor:       cursor,
 		Limit:        limit,
 	})
@@ -551,4 +561,50 @@ func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Incidents fetched", page)
+}
+
+// GetResultsUploadedPartyTotals returns aggregated party vote totals from either agent final results or INEC results.
+func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.Request) {
+	// Get the user's party and access info from the request
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	// Check that election_id is provided and valid
+	q := r.URL.Query()
+	electionID := parsePositiveInt32(q.Get("election_id"))
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Make sure source is either "agents" or "inec"
+	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
+	if source != "agents" && source != "inec" {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agents' or 'inec'")
+		return
+	}
+
+	// Default to top 5 parties unless a custom limit is given
+	limit := int32(5)
+	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+		limit = *l
+	}
+
+	// Apply any location filters (state, LGA, ward, etc.) the user is allowed to see
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Fetch the total votes per party from the database
+	res, err := h.service.GetResultsUploadedPartyTotals(r.Context(), controlcenterservice.PartyVoteTotalsParams{
+		ElectionID: *electionID,
+		PartyID:    access.PartyID,
+		Source:     source,
+		Geo:        geo,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch party vote totals")
+		return
+	}
+
+	// Send the party totals back as JSON
+	h.utils.RespondSuccessData(w, http.StatusOK, "Party vote totals fetched", res)
 }

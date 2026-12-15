@@ -268,42 +268,43 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
       <div className="flex justify-end">
         <Button
           type="button"
+          variant="black"
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="gap-1.5 rounded-lg h-8 px-3 text-xs bg-foreground text-background hover:bg-foreground/90"
+          className="gap-1.5 rounded-lg h-8 px-3 text-xs"
         >
           <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
+          <span>Refresh Results</span>
         </Button>
       </div>
 
       <div className="grid grid-cols-13 gap-10 items-center">
-      <UploadDonutCard
-        title={`${displayParty} agents uploads`}
-        stats={agentUploadStats}
-      />
+        <UploadDonutCard
+          title={`${displayParty} agents uploads`}
+          stats={agentUploadStats}
+        />
 
-      <UploadDonutCard
-        title="INEC officers uploads"
-        stats={inecUploadStats}
-        highlighted
-      />
+        <UploadDonutCard
+          title="INEC officers uploads"
+          stats={inecUploadStats}
+          highlighted
+        />
 
-      {/* Mismatch Callout */}
-      <div className="col-span-3 flex flex-col justify-center cursor-pointer group px-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-4xl sm:text-5xl font-bold tracking-tight text-[#FF3B30] tabular-nums">
-            3500
+        {/* Mismatch Callout */}
+        <div className="col-span-3 flex flex-col justify-center cursor-pointer group px-1">
+          <div className="flex items-baseline gap-2">
+            <span className="text-4xl sm:text-5xl font-bold tracking-tight text-[#FF3B30] tabular-nums">
+              3500
+            </span>
+            <span className="text-xs font-semibold text-[#FF3B30]">
+              results
+            </span>
+          </div>
+          <span className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground mt-0.5">
+            Mismatch
           </span>
-          <span className="text-xs font-semibold text-[#FF3B30]">
-            results
-          </span>
+          <div className="mt-2 h-1.5 w-full max-w-44 rounded-full bg-linear-to-r from-foreground to-[#D80000]" />
         </div>
-        <span className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground mt-0.5">
-          Mismatch
-        </span>
-        <div className="mt-2 h-1.5 w-full max-w-44 rounded-full bg-linear-to-r from-foreground to-[#D80000]" />
-      </div>
       </div>
     </div>
   );

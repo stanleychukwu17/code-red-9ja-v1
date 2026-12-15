@@ -67,6 +67,75 @@ func (q *Queries) CountPollingUnitsAgentsNotUploaded(ctx context.Context, arg Co
 	return column_1, err
 }
 
+const getAgentPartyVoteTotals = `-- name: GetAgentPartyVoteTotals :many
+SELECT
+  UPPER(TRIM(s.party_short_name))::text AS party_short_name,
+  SUM(s.vote_count)::bigint AS total_votes
+FROM election_polling_unit_final_results fr
+JOIN polling_unit_result_scores s ON s.result_id = fr.polling_unit_result_id
+WHERE fr.election_id = $1
+  AND fr.party_id = $2
+  AND ($3::smallint IS NULL OR fr.state_id = $3::smallint)
+  AND ($4::int IS NULL OR fr.senatorial_district_id = $4::int)
+  AND ($5::int IS NULL OR fr.federal_constituency_id = $5::int)
+  AND ($6::int IS NULL OR fr.state_constituency_id = $6::int)
+  AND (COALESCE(array_length($7::int[], 1), 0) = 0 OR fr.lga_id = ANY($7::int[]))
+  AND ($8::int IS NULL OR fr.ward_id = $8::int)
+  AND ($9::int IS NULL OR fr.polling_unit_id = $9::int)
+GROUP BY UPPER(TRIM(s.party_short_name))
+ORDER BY total_votes DESC, party_short_name ASC
+LIMIT $10
+`
+
+type GetAgentPartyVoteTotalsParams struct {
+	ElectionID            int32       `json:"election_id"`
+	PartyID               pgtype.Int2 `json:"party_id"`
+	StateID               pgtype.Int2 `json:"state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaIds                []int32     `json:"lga_ids"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	PollingUnitID         pgtype.Int4 `json:"polling_unit_id"`
+	LimitVal              int32       `json:"limit_val"`
+}
+
+type GetAgentPartyVoteTotalsRow struct {
+	PartyShortName string `json:"party_short_name"`
+	TotalVotes     int64  `json:"total_votes"`
+}
+
+func (q *Queries) GetAgentPartyVoteTotals(ctx context.Context, arg GetAgentPartyVoteTotalsParams) ([]GetAgentPartyVoteTotalsRow, error) {
+	rows, err := q.db.Query(ctx, getAgentPartyVoteTotals,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAgentPartyVoteTotalsRow
+	for rows.Next() {
+		var i GetAgentPartyVoteTotalsRow
+		if err := rows.Scan(&i.PartyShortName, &i.TotalVotes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getControlCenterPUFinalResult = `-- name: GetControlCenterPUFinalResult :one
 SELECT
   fr.id,
@@ -277,6 +346,7 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
+  COALESCE(r.disruption_reason, '')::text AS disruption_reason,
   fr.result_status,
   fr.dispute_codes,
   fr.disputed_reason,
@@ -301,9 +371,10 @@ WHERE fr.election_id = $1
   AND ($6::int IS NULL OR fr.polling_unit_id = $6::int)
   AND ($7::boolean IS NULL OR fr.matches_inec = $7::boolean)
   AND ($8::text IS NULL OR fr.result_status = $8::text)
-  AND ($9::bigint IS NULL OR fr.id < $9::bigint)
+  AND ($9::text IS NULL OR fr.pu_outcome = $9::text)
+  AND ($10::bigint IS NULL OR fr.id < $10::bigint)
 ORDER BY fr.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListControlCenterFinalResultsParams struct {
@@ -315,6 +386,7 @@ type ListControlCenterFinalResultsParams struct {
 	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
 	MatchesInec   pgtype.Bool `json:"matches_inec"`
 	ResultStatus  pgtype.Text `json:"result_status"`
+	PuOutcome     pgtype.Text `json:"pu_outcome"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -338,6 +410,7 @@ type ListControlCenterFinalResultsRow struct {
 	MatchesInec         pgtype.Bool        `json:"matches_inec"`
 	PuOutcome           string             `json:"pu_outcome"`
 	DisruptionCode      pgtype.Text        `json:"disruption_code"`
+	DisruptionReason    string             `json:"disruption_reason"`
 	ResultStatus        string             `json:"result_status"`
 	DisputeCodes        []string           `json:"dispute_codes"`
 	DisputedReason      pgtype.Text        `json:"disputed_reason"`
@@ -363,6 +436,7 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 		arg.PollingUnitID,
 		arg.MatchesInec,
 		arg.ResultStatus,
+		arg.PuOutcome,
 		arg.Cursor,
 		arg.LimitVal,
 	)
@@ -392,6 +466,7 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.MatchesInec,
 			&i.PuOutcome,
 			&i.DisruptionCode,
+			&i.DisruptionReason,
 			&i.ResultStatus,
 			&i.DisputeCodes,
 			&i.DisputedReason,

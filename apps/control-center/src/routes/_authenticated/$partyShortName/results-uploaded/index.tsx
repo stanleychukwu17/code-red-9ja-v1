@@ -29,24 +29,6 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
   component: ResultsUploadedPage,
 });
 
-const DUMMY_SUMMARY_RESULTS = [
-  {
-    party: "APC",
-    partyColor: "bg-emerald-600 text-white",
-    barColor: "bg-emerald-500",
-    votes: 450,
-    candidate: "Atiku",
-    isLeader: true,
-  },
-  {
-    party: "NDC",
-    partyColor: "bg-indigo-700 text-white",
-    barColor: "bg-indigo-500",
-    votes: 120,
-    candidate: "Peter Obi",
-  },
-];
-
 function ResultsUploadedPage() {
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
@@ -148,14 +130,12 @@ function ResultsUploadedPage() {
 
         <div className="w-full lg:w-[25%] shrink-0 space-y-8">
           <UploadSummaryCard
-            title="From agent uploads in Bwari"
-            linkLabel="See agent figures"
-            results={DUMMY_SUMMARY_RESULTS}
+            source="agents"
+            title={`From agent uploads (${activeLocationLabel})`}
           />
           <UploadSummaryCard
-            title="From inec uploads in Bwari"
-            linkLabel="See inec figures"
-            results={DUMMY_SUMMARY_RESULTS}
+            source="inec"
+            title={`From INEC uploads (${activeLocationLabel})`}
           />
         </div>
       </div>

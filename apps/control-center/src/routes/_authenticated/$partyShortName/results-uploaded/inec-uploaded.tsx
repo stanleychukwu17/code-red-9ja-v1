@@ -29,7 +29,7 @@ function InecUploadedPage() {
   const { partyColorMap } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId } = useOperationalFilters();
+  const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, activeLocationLabel } = useOperationalFilters();
 
   const filters = {
     partyId: party?.id,
@@ -127,25 +127,8 @@ function InecUploadedPage() {
         {/* Right column: summary card */}
         <div className="w-full lg:w-[25%] shrink-0">
           <UploadSummaryCard
-            title="From inec uploads"
-            linkLabel="See inec figures"
-            results={[
-              {
-                party: "APC",
-                partyColor: "bg-emerald-600 text-white",
-                barColor: "bg-emerald-500",
-                votes: 450,
-                candidate: "Atiku",
-                isLeader: true,
-              },
-              {
-                party: "NDC",
-                partyColor: "bg-indigo-700 text-white",
-                barColor: "bg-indigo-500",
-                votes: 120,
-                candidate: "Peter Obi",
-              },
-            ]}
+            source="inec"
+            title={`From INEC uploads (${activeLocationLabel})`}
           />
         </div>
       </div>

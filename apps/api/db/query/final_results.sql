@@ -152,6 +152,7 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
+  COALESCE(r.disruption_reason, '')::text AS disruption_reason,
   fr.result_status,
   fr.dispute_codes,
   fr.disputed_reason,
@@ -176,6 +177,7 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR fr.polling_unit_id = sqlc.narg('polling_unit_id')::int)
   AND (sqlc.narg('matches_inec')::boolean IS NULL OR fr.matches_inec = sqlc.narg('matches_inec')::boolean)
   AND (sqlc.narg('result_status')::text IS NULL OR fr.result_status = sqlc.narg('result_status')::text)
+  AND (sqlc.narg('pu_outcome')::text IS NULL OR fr.pu_outcome = sqlc.narg('pu_outcome')::text)
   AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit_val');
@@ -346,3 +348,22 @@ WHERE wes.election_group_id = sqlc.arg('election_group_id')
   AND wes.party_id = sqlc.arg('party_id')
   AND wes.ward_id = pu.ward_id
 ORDER BY wes.id ASC;
+
+-- name: GetAgentPartyVoteTotals :many
+SELECT
+  UPPER(TRIM(s.party_short_name))::text AS party_short_name,
+  SUM(s.vote_count)::bigint AS total_votes
+FROM election_polling_unit_final_results fr
+JOIN polling_unit_result_scores s ON s.result_id = fr.polling_unit_result_id
+WHERE fr.election_id = sqlc.arg('election_id')
+  AND fr.party_id = sqlc.arg('party_id')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR fr.state_id = sqlc.narg('state_id')::smallint)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR fr.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR fr.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_constituency_id')::int IS NULL OR fr.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR fr.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR fr.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR fr.polling_unit_id = sqlc.narg('polling_unit_id')::int)
+GROUP BY UPPER(TRIM(s.party_short_name))
+ORDER BY total_votes DESC, party_short_name ASC
+LIMIT sqlc.arg('limit_val');

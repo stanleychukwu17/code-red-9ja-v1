@@ -272,3 +272,13 @@ WHERE e.election_group_id = sqlc.arg('election_group_id')::int
     OR e.state_id = sqlc.arg('state_id')::smallint
   )
 ORDER BY e.office_id ASC, e.id ASC;
+
+-- name: GetElectionCandidatesByPartyShortNames :many
+SELECT
+  UPPER(TRIM(p.short_name))::text AS party_short_name,
+  COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.first_name || ' ' || u.last_name), '')::text AS candidate_name
+FROM election_candidates ec
+JOIN users u ON ec.candidate_id = u.id
+JOIN parties p ON ec.party_id = p.id
+WHERE ec.election_id = sqlc.arg('election_id')
+  AND UPPER(TRIM(p.short_name)) = ANY(sqlc.arg('party_short_names')::text[]);

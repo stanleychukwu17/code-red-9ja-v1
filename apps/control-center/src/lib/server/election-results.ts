@@ -37,6 +37,7 @@ type InecUploadedResultsInput = OperationalQueryInput & {
   electionId?: number;
   matchesInec?: boolean;
   flagged?: boolean;
+  puOutcome?: "concluded" | "disrupted";
   cursor?: number;
   limit?: number;
 };
@@ -51,6 +52,7 @@ async function fetchInecResultsEndpoint(
       election_id: data.electionId,
       matches_inec: data.matchesInec,
       flagged: data.flagged,
+      pu_outcome: data.puOutcome,
       cursor: data.cursor,
       limit: data.limit,
     });
@@ -107,6 +109,32 @@ export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
         success: false,
         message: "Failed to fetch polling unit details: " + (error as Error).message,
       };
+    }
+  });
+
+type ResultsUploadedPartyTotalsInput = OperationalQueryInput & {
+  partyId: number;
+  electionId?: number;
+  source: "agents" | "inec";
+  limit?: number;
+};
+
+export const getResultsUploadedPartyTotals = createServerFn({ method: "GET" })
+  .inputValidator((data: ResultsUploadedPartyTotalsInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+        source: data.source,
+        limit: data.limit,
+      });
+
+      const response = await apiFetch(
+        API_URL.resultsUploadedPartyTotals(data.partyId, params),
+      );
+      return response.json();
+    } catch (error) {
+      return { success: false, message: "Failed to fetch party vote totals: " + (error as Error).message };
     }
   });
 

@@ -89,6 +89,7 @@ type ListFinalResultsParams struct {
 	Geo          ScopedGeoFilters
 	MatchesINEC  *bool
 	ResultStatus *string
+	PUOutcome    *string
 	Cursor       *int64
 	Limit        int32
 }
@@ -216,9 +217,28 @@ type IncidentsSummary struct {
 }
 
 type IncidentsPage struct {
-	Summary    *IncidentsSummary                         `json:"summary,omitempty"`
-	TopIssues  []queries.GetControlCenterTopIssuesRow    `json:"top_issues,omitempty"`
-	Incidents  []queries.ListControlCenterIncidentsRow   `json:"incidents"`
-	NextCursor *int64                                    `json:"next_cursor,omitempty"`
-	HasMore    bool                                      `json:"has_more"`
+	Summary    *IncidentsSummary                       `json:"summary,omitempty"`
+	TopIssues  []queries.GetControlCenterTopIssuesRow  `json:"top_issues,omitempty"`
+	Incidents  []queries.ListControlCenterIncidentsRow `json:"incidents"`
+	NextCursor *int64                                  `json:"next_cursor,omitempty"`
+	HasMore    bool                                    `json:"has_more"`
+}
+
+type PartyVoteTotalsParams struct {
+	ElectionID int32
+	PartyID    int16
+	Source     string
+	Geo        ScopedGeoFilters
+	Limit      int32
+}
+
+type PartyVoteTotalItem struct {
+	PartyShortName string `json:"party_short_name"`
+	TotalVotes     int64  `json:"total_votes"`
+	CandidateName  string `json:"candidate_name,omitempty"`
+}
+
+type PartyVoteTotalsResult struct {
+	Source string               `json:"source"`
+	Totals []PartyVoteTotalItem `json:"totals"`
 }

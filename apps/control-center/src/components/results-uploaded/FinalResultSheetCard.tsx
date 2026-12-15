@@ -75,8 +75,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
     item.status === "disputed" ||
     item.status === "nullified" ||
     item.pu_outcome === "disrupted" ||
-    Boolean(item.is_disrupted) ||
-    matchesInecVal === false;
+    Boolean(item.is_disrupted);
 
   const metadataRows = [
     { label: "State", value: item.state_name },
@@ -112,13 +111,13 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
         {matchedInec && (
           <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             <CheckCircle2 className="size-3" />
-            Matched INEC
+            Matches INEC
           </span>
         )}
         {mismatchedInec && (
           <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             <XCircle className="size-3" />
-            Does Not Match
+            Does Not Match INEC
           </span>
         )}
         <img

@@ -356,6 +356,7 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
 		MatchesInec:   utils.PgBoolFromPtr(params.MatchesINEC),
 		ResultStatus:  utils.PgTextFromPtr(params.ResultStatus),
+		PuOutcome:     utils.PgTextFromPtr(params.PUOutcome),
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -405,7 +406,9 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		}
 
 		// Pick the matching summary total for whichever filtered tab is being queried
-		if params.ResultStatus != nil && *params.ResultStatus == "disputed" {
+		if params.PUOutcome != nil && *params.PUOutcome == "disrupted" {
+			total = &counts.DisruptedCount
+		} else if params.ResultStatus != nil && *params.ResultStatus == "disputed" {
 			total = &counts.AgentsFlaggedCount
 		} else if params.MatchesINEC != nil && !*params.MatchesINEC {
 			total = &counts.InecMismatchCount
@@ -1042,5 +1045,107 @@ func (s *Service) ListIncidents(ctx context.Context, params ListIncidentsParams)
 		Incidents:  rows,
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
+	}, nil
+}
+
+// GetResultsUploadedPartyTotals aggregates party vote totals from either agent final results or INEC results for the active geo filters.
+func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params PartyVoteTotalsParams) (*PartyVoteTotalsResult, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 5
+	} else if limit > 20 {
+		limit = 20
+	}
+
+	// Prepare the list to hold the top party vote totals
+	items := make([]PartyVoteTotalItem, 0, limit)
+	// Get totals from INEC results if source is "inec"
+	if params.Source == "inec" {
+		rows, err := s.queries.GetINECPartyVoteTotals(ctx, queries.GetINECPartyVoteTotalsParams{
+			ElectionID:            params.ElectionID,
+			StateID:               utils.PgInt2FromPtrNullable(params.Geo.StateID),
+			SenatorialDistrictID:  utils.PgInt4FromPtr(params.Geo.SenatorialDistrictID),
+			FederalConstituencyID: utils.PgInt4FromPtr(params.Geo.FederalConstituencyID),
+			StateConstituencyID:   utils.PgInt4FromPtr(params.Geo.StateConstituencyID),
+			LgaIds:                params.Geo.LgaIDs,
+			WardID:                utils.PgInt4FromPtr(params.Geo.WardID),
+			PollingUnitID:         utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+			LimitVal:              limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Copy each INEC party row into the response list
+		for _, r := range rows {
+			items = append(items, PartyVoteTotalItem{
+				PartyShortName: r.PartyShortName,
+				TotalVotes:     r.TotalVotes,
+			})
+		}
+	} else {
+		// Otherwise get totals from our agents' uploaded final results
+		rows, err := s.queries.GetAgentPartyVoteTotals(ctx, queries.GetAgentPartyVoteTotalsParams{
+			ElectionID:            params.ElectionID,
+			PartyID:               utils.PgInt2FromInt16(params.PartyID),
+			StateID:               utils.PgInt2FromPtrNullable(params.Geo.StateID),
+			SenatorialDistrictID:  utils.PgInt4FromPtr(params.Geo.SenatorialDistrictID),
+			FederalConstituencyID: utils.PgInt4FromPtr(params.Geo.FederalConstituencyID),
+			StateConstituencyID:   utils.PgInt4FromPtr(params.Geo.StateConstituencyID),
+			LgaIds:                params.Geo.LgaIDs,
+			WardID:                utils.PgInt4FromPtr(params.Geo.WardID),
+			PollingUnitID:         utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+			LimitVal:              limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Copy each agent party row into the response list
+		for _, r := range rows {
+			items = append(items, PartyVoteTotalItem{
+				PartyShortName: r.PartyShortName,
+				TotalVotes:     r.TotalVotes,
+			})
+		}
+	}
+
+	// Attach candidate names in one batch query for only the returned parties
+	if len(items) > 0 {
+		// List to hold the party short names
+		shortNames := make([]string, 0, len(items))
+
+		// Collect each party short name
+		for _, item := range items {
+			shortNames = append(shortNames, item.PartyShortName)
+		}
+
+		// Fetch candidate names for these parties
+		if candRows, candErr := s.queries.GetElectionCandidatesByPartyShortNames(ctx, queries.GetElectionCandidatesByPartyShortNamesParams{
+			ElectionID:      params.ElectionID,
+			PartyShortNames: shortNames,
+		}); candErr == nil {
+
+			// Map each party to its candidate name
+			candidateByParty := make(map[string]string, len(candRows))
+
+			// Save each non-empty candidate name in the map
+			for _, candidateRow := range candRows {
+				if candidateRow.CandidateName != "" {
+					candidateByParty[candidateRow.PartyShortName] = candidateRow.CandidateName
+				}
+			}
+
+			// Fill in the candidate name for each party
+			for idx := range items {
+				items[idx].CandidateName = candidateByParty[items[idx].PartyShortName]
+			}
+		}
+	}
+
+	// Return the source and sorted party vote totals
+	return &PartyVoteTotalsResult{
+		Source: params.Source,
+		Totals: items,
 	}, nil
 }
