@@ -21,6 +21,7 @@ const AGENT_UPLOAD_STATS: UploadStatItem[] = [
   { label: "0 pu uploaded", value: 0, color: "#00B8C9" },
   { label: "0 not uploaded", value: 0, color: "#FF8A1E" },
   { label: "0 pu canceled/disrupted", value: 0, color: "#C828E8" },
+  { label: "0 flagged with issues", value: 0, color: "#EF4444", excludeFromPie: true },
   { label: "0 results mismatch inec result", value: 0, color: "#A67C52", excludeFromPie: true },
 ];
 
@@ -203,6 +204,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
         summary.uploaded_count ?? 0,
         summary.not_uploaded_count ?? 0,
         summary.disrupted_count ?? 0,
+        summary.agents_flagged_count ?? 0,
         summary.inec_mismatch_count ?? 0,
       ],
       [
@@ -210,6 +212,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
         "pu uploaded",
         "not uploaded",
         "pu canceled/disrupted",
+        "flagged with issues",
         "results mismatch inec result",
       ],
     );

@@ -17,10 +17,7 @@ import { getInecUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded/inec-uploaded")({
-  head: () =>
-    getPageHeader({
-      title: "INEC Uploaded | Results Uploaded",
-    }),
+  head: () => getPageHeader({ title: "INEC Uploaded | Results Uploaded" }),
   component: InecUploadedPage,
 });
 

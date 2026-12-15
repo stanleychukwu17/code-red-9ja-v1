@@ -158,7 +158,8 @@ const getPartyResultUploadSummaryCounts = `-- name: GetPartyResultUploadSummaryC
 SELECT
   COUNT(*)::bigint AS uploaded_count,
   COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
-  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
+  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count,
+  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count
 FROM election_polling_unit_final_results
 WHERE election_id = $1
   AND party_id = $2
@@ -178,9 +179,10 @@ type GetPartyResultUploadSummaryCountsParams struct {
 }
 
 type GetPartyResultUploadSummaryCountsRow struct {
-	UploadedCount     int64 `json:"uploaded_count"`
-	DisruptedCount    int64 `json:"disrupted_count"`
-	InecMismatchCount int64 `json:"inec_mismatch_count"`
+	UploadedCount      int64 `json:"uploaded_count"`
+	DisruptedCount     int64 `json:"disrupted_count"`
+	InecMismatchCount  int64 `json:"inec_mismatch_count"`
+	AgentsFlaggedCount int64 `json:"agents_flagged_count"`
 }
 
 func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg GetPartyResultUploadSummaryCountsParams) (GetPartyResultUploadSummaryCountsRow, error) {
@@ -193,7 +195,12 @@ func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg Get
 		arg.PollingUnitID,
 	)
 	var i GetPartyResultUploadSummaryCountsRow
-	err := row.Scan(&i.UploadedCount, &i.DisruptedCount, &i.InecMismatchCount)
+	err := row.Scan(
+		&i.UploadedCount,
+		&i.DisruptedCount,
+		&i.InecMismatchCount,
+		&i.AgentsFlaggedCount,
+	)
 	return i, err
 }
 
@@ -270,6 +277,9 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
+  fr.result_status,
+  fr.dispute_codes,
+  fr.disputed_reason,
   fr.created_at,
   fr.updated_at,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
@@ -290,9 +300,10 @@ WHERE fr.election_id = $1
   AND ($5::int IS NULL OR fr.ward_id = $5::int)
   AND ($6::int IS NULL OR fr.polling_unit_id = $6::int)
   AND ($7::boolean IS NULL OR fr.matches_inec = $7::boolean)
-  AND ($8::bigint IS NULL OR fr.id < $8::bigint)
+  AND ($8::text IS NULL OR fr.result_status = $8::text)
+  AND ($9::bigint IS NULL OR fr.id < $9::bigint)
 ORDER BY fr.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListControlCenterFinalResultsParams struct {
@@ -303,6 +314,7 @@ type ListControlCenterFinalResultsParams struct {
 	WardID        pgtype.Int4 `json:"ward_id"`
 	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
 	MatchesInec   pgtype.Bool `json:"matches_inec"`
+	ResultStatus  pgtype.Text `json:"result_status"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -326,6 +338,9 @@ type ListControlCenterFinalResultsRow struct {
 	MatchesInec         pgtype.Bool        `json:"matches_inec"`
 	PuOutcome           string             `json:"pu_outcome"`
 	DisruptionCode      pgtype.Text        `json:"disruption_code"`
+	ResultStatus        string             `json:"result_status"`
+	DisputeCodes        []string           `json:"dispute_codes"`
+	DisputedReason      pgtype.Text        `json:"disputed_reason"`
 	CreatedAt           pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
@@ -347,6 +362,7 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 		arg.WardID,
 		arg.PollingUnitID,
 		arg.MatchesInec,
+		arg.ResultStatus,
 		arg.Cursor,
 		arg.LimitVal,
 	)
@@ -376,6 +392,9 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.MatchesInec,
 			&i.PuOutcome,
 			&i.DisruptionCode,
+			&i.ResultStatus,
+			&i.DisputeCodes,
+			&i.DisputedReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ResultSheetImageUrl,

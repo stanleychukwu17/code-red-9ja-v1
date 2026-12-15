@@ -1,20 +1,128 @@
+import { useEffect, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Loader2 } from "lucide-react";
+import { useIntersectionObserver } from "usehooks-ts";
+import { AgentFlaggedResultCard } from "#/components/results-uploaded/AgentFlaggedResultCard";
+import { ResultSheetPreviewDialog, type ResultSheetPreviewData } from "#/components/results-uploaded/ResultSheetPreviewDialog";
+import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
+import { useActiveParties } from "#/hooks/useActiveParties";
+import { useElection } from "#/hooks/useElection";
+import { useElectionGroup } from "#/hooks/useElectionGroup";
+import { useOperationalFilters } from "#/hooks/useOperationalFilters";
+import { useUserParty } from "#/hooks/useUserParty";
+import { getFinalUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded/agents-flagged")({
-  head: () =>
-    getPageHeader({
-      title: "Agent Uploads Flagged | Results Uploaded",
-    }),
+  head: () => getPageHeader({ title: "Agent Uploads Flagged | Results Uploaded" }),
   component: AgentsFlaggedPage,
 });
 
 function AgentsFlaggedPage() {
+  const [previewSheet, setPreviewSheet] = useState<ResultSheetPreviewData | null>(null);
+  const { party } = useUserParty();
+  const { partyColorMap, partyLogoMap } = useActiveParties();
+  const { selectedGroup } = useElectionGroup();
+  const { selectedElection } = useElection();
+  const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, activeLocationLabel } = useOperationalFilters();
+
+  const filters = {
+    partyId: party?.id,
+    electionGroupId: selectedGroup?.id,
+    electionId: selectedElection?.id,
+    stateId,
+    senatorialDistrictId,
+    federalConstituencyId,
+    stateConstituencyId,
+    lgaId,
+    wardId,
+    pollingUnitId,
+    flagged: true,
+  };
+  const fetchFinalResults = useServerFn(getFinalUploadedResults);
+
+  // Load flagged agent result sheets page by page when party, group, and election are ready
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: ["final-uploaded-results", filters],
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchFinalResults({
+        data: {
+          ...filters,
+          partyId: party?.id as number,
+          cursor: pageParam,
+          limit: 15,
+        },
+      }),
+    getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
+    enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Watch the bottom of the list to trigger infinite pagination
+  const { ref: sentinelRef, isIntersecting } = useIntersectionObserver({
+    threshold: 0.1,
+  });
+
+  useEffect(() => {
+    if (isIntersecting && hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [isIntersecting, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
+  const totalCount = (data?.pages?.[0] as any)?.data?.total;
+
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-        Agent uploads flagged view.
+    <div className="space-y-6">
+      <ResultsPageHeader
+        title={`Agent Uploads Flagged (${activeLocationLabel})`}
+        description="Polling unit agent result sheets flagged as disputed"
+        shownCount={results.length}
+        totalCount={totalCount}
+      />
+
+      {!selectedElection?.id ? (
+        <div className="py-12 text-center text-sm text-red-600">
+          Please select an election from the filter bar above to view flagged agent results.
+        </div>
+      ) : isLoading ? (
+        <div className="py-12 flex justify-center">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : results.length === 0 ? (
+        <div className="py-12 text-center text-sm text-muted-foreground">
+          No flagged agent results found for the selected filters.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {results.map((item: any) => (
+            <AgentFlaggedResultCard
+              key={item.id}
+              item={item}
+              partyColorMap={partyColorMap}
+              partyLogoMap={partyLogoMap}
+              onPreview={setPreviewSheet}
+            />
+          ))}
+        </div>
+      )}
+
+      <div ref={sentinelRef} className="py-4 flex justify-center">
+        {isFetchingNextPage && (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        )}
       </div>
+
+      {/* Large EC8A Sheet Preview Modal */}
+      {previewSheet && (
+        <ResultSheetPreviewDialog
+          data={previewSheet}
+          onOpenChange={(open) => !open && setPreviewSheet(null)}
+        />
+      )}
     </div>
   );
 }

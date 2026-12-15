@@ -122,7 +122,8 @@ LIMIT sqlc.arg('limit')::int;
 SELECT
   COUNT(*)::bigint AS uploaded_count,
   COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
-  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
+  COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count,
+  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count
 FROM election_polling_unit_final_results
 WHERE election_id = sqlc.arg('election_id')
   AND party_id = sqlc.arg('party_id')
@@ -151,6 +152,9 @@ SELECT
   fr.matches_inec,
   fr.pu_outcome,
   fr.disruption_code,
+  fr.result_status,
+  fr.dispute_codes,
+  fr.disputed_reason,
   fr.created_at,
   fr.updated_at,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
@@ -171,6 +175,7 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('ward_id')::int IS NULL OR fr.ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR fr.polling_unit_id = sqlc.narg('polling_unit_id')::int)
   AND (sqlc.narg('matches_inec')::boolean IS NULL OR fr.matches_inec = sqlc.narg('matches_inec')::boolean)
+  AND (sqlc.narg('result_status')::text IS NULL OR fr.result_status = sqlc.narg('result_status')::text)
   AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit_val');

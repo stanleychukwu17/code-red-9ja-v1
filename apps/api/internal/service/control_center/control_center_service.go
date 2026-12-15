@@ -355,6 +355,7 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
 		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
 		MatchesInec:   utils.PgBoolFromPtr(params.MatchesINEC),
+		ResultStatus:  utils.PgTextFromPtr(params.ResultStatus),
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -402,7 +403,11 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		if err != nil {
 			return nil, err
 		}
-		if params.MatchesINEC != nil && !*params.MatchesINEC {
+
+		// Pick the matching summary total for whichever filtered tab is being queried
+		if params.ResultStatus != nil && *params.ResultStatus == "disputed" {
+			total = &counts.AgentsFlaggedCount
+		} else if params.MatchesINEC != nil && !*params.MatchesINEC {
 			total = &counts.InecMismatchCount
 		} else {
 			total = &counts.UploadedCount

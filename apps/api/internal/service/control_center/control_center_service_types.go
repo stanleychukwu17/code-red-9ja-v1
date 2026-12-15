@@ -84,12 +84,13 @@ type FinalResultsPage struct {
 }
 
 type ListFinalResultsParams struct {
-	ElectionID  int32
-	PartyID     int16
-	Geo         ScopedGeoFilters
-	MatchesINEC *bool
-	Cursor      *int64
-	Limit       int32
+	ElectionID   int32
+	PartyID      int16
+	Geo          ScopedGeoFilters
+	MatchesINEC  *bool
+	ResultStatus *string
+	Cursor       *int64
+	Limit        int32
 }
 
 type InecUploadedResultsPage struct {
