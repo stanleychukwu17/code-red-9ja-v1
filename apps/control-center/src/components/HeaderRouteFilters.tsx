@@ -18,7 +18,7 @@ export function HeaderRouteFilters() {
     return <IncidentsFilters />;
   }
 
-  if (pathname.includes("/results-uploaded")) {
+  if (pathname.includes("/results-uploaded") || pathname.includes("/result-analysis")) {
     return <ResultsUploadedFilters />;
   }
 

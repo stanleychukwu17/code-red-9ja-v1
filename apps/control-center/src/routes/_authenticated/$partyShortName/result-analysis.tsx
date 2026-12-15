@@ -4,9 +4,9 @@ import { useElection } from "#/hooks/useElection";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { getPageHeader } from "#/lib/shared/meta";
 
-export const Route = createFileRoute("/_authenticated/$partyShortName/results-uploaded/result-analysis")({
+export const Route = createFileRoute("/_authenticated/$partyShortName/result-analysis")({
   head: () => getPageHeader({
-    title: "Result Analysis | Results Uploaded",
+    title: "Result Analysis | Free9ja Control Center",
   }),
   component: ResultAnalysisPage,
 });

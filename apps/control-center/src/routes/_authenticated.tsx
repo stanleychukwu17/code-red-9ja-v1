@@ -14,7 +14,7 @@ import UserIcon from "@repo/ui/icons/navbar/user-icon";
 import UserSolidIcon from "@repo/ui/icons/navbar/user-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Layers, AlertTriangle, Activity, Tv, FileCheck, Radio, BarChart3, HeartPulse } from "lucide-react";
+import { Layers, AlertTriangle, Activity, Tv, FileCheck, Radio, BarChart3, HeartPulse, PieChart } from "lucide-react";
 import { OperationalFilterBar } from "#/components/OperationalFilterBar";
 import { HeaderRouteFilters } from "#/components/HeaderRouteFilters";
 import { ActivePartyPill } from "#/components/ActivePartyPill";
@@ -129,6 +129,13 @@ function ControlCenterShell() {
       icon: <FileCheck className="size-5" />,
       selectedIcon: <FileCheck className="size-5 text-primary" />,
       href: APP_URL.controlCenter.resultsUploaded(partyShortName),
+    },
+    {
+      id: "result-analysis",
+      label: "Result Analysis",
+      icon: <PieChart className="size-5" />,
+      selectedIcon: <PieChart className="size-5 text-primary" />,
+      href: APP_URL.controlCenter.resultAnalysis(partyShortName),
     },
     {
       id: "result-figures",

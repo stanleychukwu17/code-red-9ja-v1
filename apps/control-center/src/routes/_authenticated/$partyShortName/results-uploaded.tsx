@@ -26,7 +26,6 @@ const RESULT_SUB_LINKS = [
   { label: "Inec uploaded", slug: "inec-uploaded" },
   { label: "inec not uploaded", slug: "inec-not-uploaded" },
   { label: "Inec uploads Flagged", slug: "inec-flagged" },
-  { label: "Result analysis", slug: "result-analysis" },
 ];
 
 function ResultsUploadedLayout() {

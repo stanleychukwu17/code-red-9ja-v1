@@ -22,6 +22,7 @@ export const APP_URL = {
     incidents: (party: string) => `/${party}/incidents`,
     warRoom: (party: string) => `/${party}/war-room`,
     resultsUploaded: (party: string) => `/${party}/results-uploaded`,
+    resultAnalysis: (party: string) => `/${party}/result-analysis`,
     liveFieldUpdates: (party: string) => `/${party}/live-field-updates`,
     liveFieldUpdatesFeed: (party: string) => `/${party}/live-field-updates/feed`,
     resultFigures: (party: string) => `/${party}/result-figures`,

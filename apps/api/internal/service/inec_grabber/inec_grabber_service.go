@@ -1204,6 +1204,10 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 	if docURL == "" {
 		return puProcessOutcome{}
 	}
+	// Skip bare root URLs (e.g. "https://inc-s3-cache.incportals.com/") that have no document path
+	if parsedURL, err := url.Parse(docURL); err != nil || parsedURL.Host == "" || strings.Trim(parsedURL.Path, "/") == "" {
+		return puProcessOutcome{}
+	}
 
 	// Skip if INEC didn't include a polling unit code
 	rawPUCode := inecPU.PUCode
@@ -1529,12 +1533,15 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 		return nil, "", "", nil, err
 	}
 
-	// Return PDFs as-is without trying to decode/re-encode them as JPEG
+	// Return real PDFs as-is without trying to decode/re-encode them as JPEG
 	detectedType := http.DetectContentType(imgData)
-	respContentType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
-	if detectedType == "application/pdf" || respContentType == "application/pdf" || strings.HasSuffix(strings.ToLower(imageURL), ".pdf") {
+	if bytes.HasPrefix(bytes.TrimSpace(imgData), []byte("%PDF-")) || detectedType == "application/pdf" {
 		docMeta := utils.ExtractDocumentMetadata(imgData, "application/pdf")
 		return imgData, "application/pdf", "pdf", docMeta, nil
+	}
+	// Reject HTML error/domain-parking pages or other non-image payloads even if the URL ends in .pdf/.jpg
+	if !strings.HasPrefix(detectedType, "image/") {
+		return nil, "", "", nil, fmt.Errorf("unexpected non-image/non-PDF response (%s, %d bytes)", detectedType, len(imgData))
 	}
 
 	// Preserve the real image type as fallback if decoding or compression is skipped

@@ -134,11 +134,14 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	// INEC Result Grabber sync cron job (runs every 15 minutes when INEC_CRON_ENABLED is true)
 	if config.Load().INECCronEnabled {
 		_, _ = redisTaskProcessor.cron.AddFunc("*/15 * * * *", redisTaskProcessor.ProcessINECResultGrabberSync)
+		slog.Info("INEC grabber cron job registered", "schedule", "*/15 * * * *")
+	} else {
+		slog.Info("INEC grabber cron job disabled", "INEC_CRON_ENABLED", false)
 	}
 
 	// Start the cron scheduler in its own background Goroutine to evaluate scheduled triggers
 	redisTaskProcessor.cron.Start()
-	slog.Info("cron rollup scheduler started")
+	slog.Info("cron scheduler started")
 
 	// Immediate startup catch-up:
 	// If an ECS rollout or task restart occurred around midnight and missed the 00:05 cron tick,
@@ -171,6 +174,8 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 		slog.Error("cron INEC grabber: failed to acquire distributed lock", "error", err)
 		return
 	}
+
+	slog.Info("cron INEC grabber: triggered")
 
 	// Keep extending the Redis lock every 5 minutes while a long sync is still in progress
 	lockDone := make(chan struct{})
