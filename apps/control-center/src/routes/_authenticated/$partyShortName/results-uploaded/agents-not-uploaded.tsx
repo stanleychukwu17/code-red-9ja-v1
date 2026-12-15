@@ -10,6 +10,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getAgentsNotUploadedPollingUnits } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -43,7 +44,7 @@ function AgentsNotUploadedPage() {
   // Load polling units page by page when party, group, and election are ready
   const fetchAgentsNotUploaded = useServerFn(getAgentsNotUploadedPollingUnits);
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ["agents-not-uploaded-polling-units", filters],
+    queryKey: [...QUERY_KEYS.resultsUploaded.agentsNotUploaded, filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) => fetchAgentsNotUploaded({
       data: {

@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import * as d3 from "d3";
+import { RefreshCw } from "lucide-react";
+import { Button } from "@repo/ui/components/button";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getResultsUploadedSummary } from "#/lib/server/election-results";
 
 type UploadStatItem = {
@@ -172,7 +175,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
 
   // Ask the server for the summary numbers when party and election group are ready.
   const { data: summaryResponse } = useQuery({
-    queryKey: ["results-uploaded-summary", summaryFilters],
+    queryKey: [...QUERY_KEYS.resultsUploaded.summary, summaryFilters],
     queryFn: () => fetchSummary({
       data: { ...summaryFilters, partyId: party?.id as number },
     }),
@@ -241,8 +244,40 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
     );
   }, [summary]);
 
+  // Query client and spinner state for the manual refresh button
+  const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Mark all results-uploaded queries stale and refetch only the currently mounted summary and active tab
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.all(
+        Object.values(QUERY_KEYS.resultsUploaded).map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey, refetchType: "active" }),
+        ),
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-13 gap-10 items-center">
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          className="gap-1.5 rounded-lg h-8 px-3 text-xs bg-foreground text-background hover:bg-foreground/90"
+        >
+          <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+          <span>Refresh</span>
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-13 gap-10 items-center">
       <UploadDonutCard
         title={`${displayParty} agents uploads`}
         stats={agentUploadStats}
@@ -268,6 +303,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
           Mismatch
         </span>
         <div className="mt-2 h-1.5 w-full max-w-44 rounded-full bg-linear-to-r from-foreground to-[#D80000]" />
+      </div>
       </div>
     </div>
   );

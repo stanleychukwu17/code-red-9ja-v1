@@ -12,6 +12,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getFinalUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -45,7 +46,7 @@ function AgentsFlaggedPage() {
 
   // Load flagged agent result sheets page by page when party, group, and election are ready
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ["final-uploaded-results", filters],
+    queryKey: [...QUERY_KEYS.resultsUploaded.finalResults, filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       fetchFinalResults({

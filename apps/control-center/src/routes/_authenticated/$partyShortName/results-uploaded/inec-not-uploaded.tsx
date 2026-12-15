@@ -10,6 +10,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getInecNotUploadedPollingUnits } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -43,7 +44,7 @@ function InecNotUploadedPage() {
   // Load polling units page by page when party, group, and election are ready
   const fetchInecNotUploaded = useServerFn(getInecNotUploadedPollingUnits);
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ["inec-not-uploaded-polling-units", filters],
+    queryKey: [...QUERY_KEYS.resultsUploaded.inecNotUploaded, filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) => fetchInecNotUploaded({
       data: {

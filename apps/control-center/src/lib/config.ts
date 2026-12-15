@@ -109,5 +109,12 @@ export const QUERY_KEYS = {
   auth: {
     session: ["authSession"],
   },
-};
+  resultsUploaded: {
+    summary: ["results-uploaded-summary"],
+    finalResults: ["final-uploaded-results"],
+    inecResults: ["inec-uploaded-results"],
+    agentsNotUploaded: ["agents-not-uploaded-polling-units"],
+    inecNotUploaded: ["inec-not-uploaded-polling-units"],
+  },
+} as const;
 

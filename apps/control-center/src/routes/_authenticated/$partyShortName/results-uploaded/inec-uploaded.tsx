@@ -13,6 +13,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getInecUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -46,7 +47,7 @@ function InecUploadedPage() {
 
   // Load INEC result sheets page by page when party and election group are ready.
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ["inec-uploaded-results", filters],
+    queryKey: [...QUERY_KEYS.resultsUploaded.inecResults, filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       fetchInecResults({
