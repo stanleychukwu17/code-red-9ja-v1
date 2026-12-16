@@ -508,16 +508,16 @@ SELECT
   COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_id,
   pu.state_name,
-  EXISTS (
-    SELECT 1
-    FROM election_polling_unit_final_results fr
-    WHERE fr.election_id = $1
-      AND fr.party_id = $2
-      AND fr.polling_unit_id = pu.id
-  ) AS agent_uploaded
+  (fr.id IS NOT NULL)::boolean AS agent_uploaded,
+  fr.pu_outcome AS agent_pu_outcome,
+  fr.result_status AS agent_result_status
 FROM polling_units pu
 LEFT JOIN lgas l ON pu.lga_id = l.id
 LEFT JOIN wards w ON pu.ward_id = w.id
+LEFT JOIN election_polling_unit_final_results fr
+  ON fr.election_id = $1
+ AND fr.party_id = $2
+ AND fr.polling_unit_id = pu.id
 WHERE pu.status = 'active'
   AND ($3::int IS NULL OR pu.state_id = $3::int)
   AND ($4::int IS NULL OR pu.senatorial_district_id = $4::int)
@@ -554,18 +554,20 @@ type ListPollingUnitsWithoutINECResultsParams struct {
 }
 
 type ListPollingUnitsWithoutINECResultsRow struct {
-	ID              int32       `json:"id"`
-	PollingUnitName string      `json:"polling_unit_name"`
-	PollingUnitCode pgtype.Text `json:"polling_unit_code"`
-	WardID          int32       `json:"ward_id"`
-	WardName        string      `json:"ward_name"`
-	InecWardID      string      `json:"inec_ward_id"`
-	LgaID           int32       `json:"lga_id"`
-	LgaName         string      `json:"lga_name"`
-	InecLgaID       string      `json:"inec_lga_id"`
-	StateID         int32       `json:"state_id"`
-	StateName       string      `json:"state_name"`
-	AgentUploaded   bool        `json:"agent_uploaded"`
+	ID                int32       `json:"id"`
+	PollingUnitName   string      `json:"polling_unit_name"`
+	PollingUnitCode   pgtype.Text `json:"polling_unit_code"`
+	WardID            int32       `json:"ward_id"`
+	WardName          string      `json:"ward_name"`
+	InecWardID        string      `json:"inec_ward_id"`
+	LgaID             int32       `json:"lga_id"`
+	LgaName           string      `json:"lga_name"`
+	InecLgaID         string      `json:"inec_lga_id"`
+	StateID           int32       `json:"state_id"`
+	StateName         string      `json:"state_name"`
+	AgentUploaded     bool        `json:"agent_uploaded"`
+	AgentPuOutcome    pgtype.Text `json:"agent_pu_outcome"`
+	AgentResultStatus pgtype.Text `json:"agent_result_status"`
 }
 
 func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg ListPollingUnitsWithoutINECResultsParams) ([]ListPollingUnitsWithoutINECResultsRow, error) {
@@ -603,6 +605,8 @@ func (q *Queries) ListPollingUnitsWithoutINECResults(ctx context.Context, arg Li
 			&i.StateID,
 			&i.StateName,
 			&i.AgentUploaded,
+			&i.AgentPuOutcome,
+			&i.AgentResultStatus,
 		); err != nil {
 			return nil, err
 		}

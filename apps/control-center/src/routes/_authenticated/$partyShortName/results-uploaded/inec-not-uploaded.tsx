@@ -47,18 +47,17 @@ function InecNotUploadedPage() {
   const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.inecNotUploaded, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: async ({ pageParam }) =>
-      ensureQuerySuccess(
-        await fetchInecNotUploaded({
-          data: {
-            ...filters,
-            partyId: party?.id as number,
-            cursor: pageParam,
-            limit: 15,
-          },
-        }),
-        "Failed to load polling units without INEC results",
-      ),
+    queryFn: async ({ pageParam }) => ensureQuerySuccess(
+      await fetchInecNotUploaded({
+        data: {
+          ...filters,
+          partyId: party?.id as number,
+          cursor: pageParam,
+          limit: 15,
+        },
+      }),
+      "Failed to load polling units without INEC results",
+    ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,

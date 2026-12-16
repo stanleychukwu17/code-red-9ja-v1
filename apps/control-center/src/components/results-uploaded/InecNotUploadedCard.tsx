@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, Clock, MoveRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, MoveRight } from "lucide-react";
 import { useUserParty } from "#/hooks/useUserParty";
 import { PUAgentsContactModal } from "./PUAgentsContactModal";
 
@@ -44,7 +44,11 @@ export function InecNotUploadedCard({ item, inecElectionIdForThatYear }: InecNot
       {/* Agent upload status */}
       <div
         className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold ${item.agent_uploaded
-          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          ? item.agent_pu_outcome === "disrupted"
+            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+            : item.agent_result_status === "disputed"
+              ? "bg-coral/10 text-coral"
+              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
           : "bg-sidebar-softer/50 text-red-600 dark:text-red-400"
           }`}
       >
@@ -59,10 +63,22 @@ export function InecNotUploadedCard({ item, inecElectionIdForThatYear }: InecNot
         )}
         <div className="flex items-center gap-1.5 min-w-0">
           {item.agent_uploaded ? (
-            <>
-              <CheckCircle2 className="size-3.5 shrink-0" />
-              <span>Agent uploaded</span>
-            </>
+            item.agent_pu_outcome === "disrupted" ? (
+              <>
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>Agent: Reported Disrupted</span>
+              </>
+            ) : item.agent_result_status === "disputed" ? (
+              <>
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>Agent: Uploaded (Flagged)</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span>Agent uploaded</span>
+              </>
+            )
           ) : (
             <>
               <Clock className="size-3.5 shrink-0" />

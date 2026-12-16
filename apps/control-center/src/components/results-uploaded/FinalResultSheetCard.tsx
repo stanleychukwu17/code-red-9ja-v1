@@ -25,7 +25,7 @@ function CandidateBreakdownList({ results }: { results: BreakdownScore[] }) {
               {/* Vote bar */}
               <div className="h-2 w-full rounded-full bg-sidebar-mobile overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${isLeader ? "bg-[#00B8C9]" : "bg-foreground/10"}`}
+                  className={`h-full rounded-full ${isLeader ? "bg-cyan" : "bg-foreground/10"}`}
                   style={{ width: `${widthPct}%` }}
                 />
               </div>
@@ -103,7 +103,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
         className="relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"
       >
         {isFlagged && (
-          <span className="absolute top-2 right-2 rounded-full bg-[#ff4757] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute top-2 right-2 rounded-full bg-coral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             Flagged
           </span>
         )}
@@ -114,7 +114,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
           </span>
         )}
         {mismatchedInec && (
-          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-[#ff4757] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-coral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             <XCircle className="size-3" />
             Does Not Match INEC
           </span>

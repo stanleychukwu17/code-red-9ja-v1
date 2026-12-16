@@ -104,7 +104,7 @@ export function AgentFlaggedResultCard({ item, partyColorMap, partyLogoMap, onPr
                 disputeCodes.map((code) => (
                   <span
                     key={code}
-                    className="inline-flex items-center rounded-md bg-[#ff4757]/10 px-2 py-0.5 text-xs font-semibold text-[#ff4757]"
+                    className="inline-flex items-center rounded-md bg-coral/10 px-2 py-0.5 text-xs font-semibold text-coral"
                   >
                     {code}
                   </span>
@@ -146,7 +146,7 @@ export function AgentFlaggedResultCard({ item, partyColorMap, partyLogoMap, onPr
         {/* Winner / Tie Summary */}
         {topScores.length > 0 && (
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00B8C9]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan">
               <Trophy className="size-3.5 shrink-0" />
               <span>{isTie ? "Tie:" : "Winner:"}</span>
             </span>

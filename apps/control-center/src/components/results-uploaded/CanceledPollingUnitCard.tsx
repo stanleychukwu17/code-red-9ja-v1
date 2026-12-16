@@ -2,6 +2,7 @@ import { AlertTriangle, Eye, Video } from "lucide-react";
 import { getCloudflareThumbnailUrl } from "#/lib/shared/media";
 import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
+// Friendly names for each disruption code
 const DISRUPTION_LABELS: Record<string, string> = {
   violence_thugs: "Violence / Thugs",
   materials_snatched: "Materials Snatched",
@@ -26,6 +27,7 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
   const hasMedia = Boolean(imageUrl || videoUrl);
   const thumbnailUrl = imageUrl ? getCloudflareThumbnailUrl(imageUrl) : "";
 
+  // Location details to display in the middle column
   const metadataRows = [
     { label: "State", value: item.state_name },
     { label: "LGA", value: item.lga_name },
@@ -34,22 +36,30 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
     { label: "PU Code", value: item.polling_unit_code, tabular: true },
   ];
 
+  // Turn the disruption code into a readable label and grab any reason text
   const disruptionCode: string = item.disruption_code || "";
   const disruptionLabel =
     DISRUPTION_LABELS[disruptionCode] ||
     (disruptionCode ? disruptionCode.replace(/_/g, " ") : "Disrupted");
   const disputedReason: string = item.disputed_reason || "";
 
-  let inecStatusLabel = "INEC: Pending";
-  let inecStatusClass = "bg-muted text-muted-foreground";
+  // Check if this report is older than 7 days
+  const createdAtMs = item.created_at ? new Date(item.created_at).getTime() : NaN;
+  const isOlderThan7Days = Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 7 * 24 * 60 * 60 * 1000;
+
+  // Pick badge text and color based on whether this matches INEC
+  const redBadgeClass = "bg-coral/10 text-coral";
+  let inecStatusLabel = isOlderThan7Days ? "INEC: Did Not Upload" : "INEC: Has Not Uploaded";
+  let inecStatusClass = isOlderThan7Days ? redBadgeClass : "bg-muted text-muted-foreground";
   if (item.matches_inec === true) {
     inecStatusLabel = "Matched INEC";
     inecStatusClass = "bg-emerald-500/10 text-emerald-700";
   } else if (item.matches_inec === false) {
     inecStatusLabel = "Does Not Match INEC";
-    inecStatusClass = "bg-[#ff4757]/10 text-[#ff4757]";
+    inecStatusClass = redBadgeClass;
   }
 
+  // Open the preview modal when there is photo or video evidence
   const handleOpenPreview = () => {
     if (!hasMedia) return;
     onPreview({
@@ -92,7 +102,7 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
           onClick={handleOpenPreview}
           className="w-full sm:w-36 md:w-40 shrink-0 rounded-xl bg-muted/70 aspect-4/5 border border-border flex flex-col items-center justify-center gap-2 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer transition"
         >
-          <Video className="size-7 text-[#00B8C9]" />
+          <Video className="size-7 text-cyan" />
           <span>Watch Video</span>
         </button>
       ) : (
@@ -124,7 +134,7 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">Disruption:</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#ff4757]/10 px-2 py-0.5 text-xs font-semibold text-[#ff4757]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-coral/10 px-2 py-0.5 text-xs font-semibold text-coral">
                 <AlertTriangle className="size-3" />
                 {disruptionLabel}
               </span>
@@ -151,16 +161,14 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
         {/* Footer: Reported Time + Preview Evidence */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
           <span>
-            {item.created_at
-              ? `Reported ${new Date(item.created_at).toLocaleString()}`
-              : ""}
+            {item.created_at ? `Reported ${new Date(item.created_at).toLocaleString()}` : ""}
           </span>
 
           {hasMedia && (
             <button
               type="button"
               onClick={handleOpenPreview}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#00B8C9] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 font-semibold text-cyan hover:underline cursor-pointer"
             >
               <Eye className="size-3.5" />
               <span>View Evidence</span>

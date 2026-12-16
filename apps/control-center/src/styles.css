@@ -85,6 +85,11 @@
   --font-inter: 'Fira Sans';
 }
 
+@theme {
+  --color-coral: #ff4757;
+  --color-cyan: #00B8C9;
+}
+
 @layer base {
   body {
     @apply m-0 bg-background text-foreground antialiased;

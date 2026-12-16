@@ -235,16 +235,16 @@ SELECT
   COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_id,
   pu.state_name,
-  EXISTS (
-    SELECT 1
-    FROM election_polling_unit_final_results fr
-    WHERE fr.election_id = sqlc.arg('election_id')
-      AND fr.party_id = sqlc.arg('party_id')
-      AND fr.polling_unit_id = pu.id
-  ) AS agent_uploaded
+  (fr.id IS NOT NULL)::boolean AS agent_uploaded,
+  fr.pu_outcome AS agent_pu_outcome,
+  fr.result_status AS agent_result_status
 FROM polling_units pu
 LEFT JOIN lgas l ON pu.lga_id = l.id
 LEFT JOIN wards w ON pu.ward_id = w.id
+LEFT JOIN election_polling_unit_final_results fr
+  ON fr.election_id = sqlc.arg('election_id')
+ AND fr.party_id = sqlc.arg('party_id')
+ AND fr.polling_unit_id = pu.id
 WHERE pu.status = 'active'
   AND (sqlc.narg('state_id')::int IS NULL OR pu.state_id = sqlc.narg('state_id')::int)
   AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)

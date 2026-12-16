@@ -107,7 +107,7 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     {isLeader && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#00B8C9] px-2 py-0.5 text-[11px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-cyan px-2 py-0.5 text-[11px] font-semibold text-white">
                         <Award className="size-3" />
                         Leader
                       </span>
@@ -115,7 +115,7 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
 
                     <div className="h-2 w-full rounded-full bg-sidebar-mobile overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${isLeader ? "bg-[#00B8C9]" : "bg-foreground/10"}`}
+                        className={`h-full rounded-full ${isLeader ? "bg-cyan" : "bg-foreground/10"}`}
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>
