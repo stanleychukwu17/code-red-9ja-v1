@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { getCloudflareThumbnailUrl } from "#/lib/shared/media";
 import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
@@ -57,6 +57,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
     : Array.isArray(item.candidate_results)
       ? item.candidate_results
       : [];
+
   const sortedScores = [...rawScores].sort((a: any, b: any) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
   const mappedScores: BreakdownScore[] = sortedScores
     .slice(0, 2)
@@ -70,11 +71,8 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
   const matchesInecVal = item.matches_inec ?? item.matches_inec_result;
   const matchedInec = matchesInecVal === true;
   const mismatchedInec = matchesInecVal === false;
-  const isFlagged =
-    item.status === "disputed" ||
-    item.status === "nullified" ||
-    item.pu_outcome === "disrupted" ||
-    Boolean(item.is_disrupted);
+  const isDisrupted = item.pu_outcome === "disrupted" || Boolean(item.is_disrupted);
+  const isFlagged = item.status === "disputed" || item.status === "nullified";
 
   const metadataRows = [
     { label: "State", value: item.state_name },
@@ -105,6 +103,12 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
         {isFlagged && (
           <span className="absolute top-2 right-2 rounded-full bg-coral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             Flagged
+          </span>
+        )}
+        {isDisrupted && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+            <AlertTriangle className="size-3" />
+            Disrupted
           </span>
         )}
         {matchedInec && (

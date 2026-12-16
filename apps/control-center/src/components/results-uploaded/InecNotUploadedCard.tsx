@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Clock, MoveRight } from "lucide-react";
 import { useUserParty } from "#/hooks/useUserParty";
+import { EXTERNAL_URLS } from "#/lib/config";
 import { PUAgentsContactModal } from "./PUAgentsContactModal";
 
 type InecNotUploadedCardProps = {
@@ -13,10 +14,11 @@ type InecNotUploadedCardProps = {
 export function InecNotUploadedCard({ item, inecElectionIdForThatYear }: InecNotUploadedCardProps) {
   const [isAgentsModalOpen, setIsAgentsModalOpen] = useState(false);
   const { party } = useUserParty();
-  const irevUrl =
-    inecElectionIdForThatYear && item.inec_lga_id && item.inec_ward_id
-      ? `https://www.inecelectionresults.ng/elections/${inecElectionIdForThatYear}/context/pus/lga/${item.inec_lga_id}/ward/${item.inec_ward_id}`
-      : null;
+  const irevUrl = EXTERNAL_URLS.irevWardPUs(
+    inecElectionIdForThatYear,
+    item.inec_lga_id,
+    item.inec_ward_id,
+  );
 
   const metadataRows = [
     { label: "State", value: item.state_name },

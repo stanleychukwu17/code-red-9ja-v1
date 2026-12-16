@@ -390,9 +390,14 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		})
 	}
 
-	// Only count total matching results on the first page (cursor == nil) so scrolling doesn't re-count.
+	// Only count total matching results and load INEC election ID on the first page (cursor == nil).
 	var total *int64
+	inecElectionIDForThatYear := ""
 	if params.Cursor == nil {
+		if election, elErr := s.electionsService.GetElectionByID(ctx, params.ElectionID); elErr == nil && election.InecElectionIDForThatYear.Valid {
+			inecElectionIDForThatYear = election.InecElectionIDForThatYear.String
+		}
+
 		counts, err := s.queries.GetPartyResultUploadSummaryCounts(ctx, queries.GetPartyResultUploadSummaryCountsParams{
 			ElectionID:    params.ElectionID,
 			PartyID:       utils.PgInt2FromInt16(params.PartyID),
@@ -418,10 +423,11 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 	}
 
 	return &FinalResultsPage{
-		Total:      total,
-		Results:    items,
-		NextCursor: nextCursor,
-		HasMore:    hasMore,
+		Total:                     total,
+		InecElectionIDForThatYear: inecElectionIDForThatYear,
+		Results:                   items,
+		NextCursor:                nextCursor,
+		HasMore:                   hasMore,
 	}, nil
 }
 

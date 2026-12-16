@@ -77,10 +77,11 @@ type FinalResultItem struct {
 }
 
 type FinalResultsPage struct {
-	Total      *int64            `json:"total,omitempty"`
-	Results    []FinalResultItem `json:"results"`
-	NextCursor *int64            `json:"next_cursor,omitempty"`
-	HasMore    bool              `json:"has_more"`
+	Total                     *int64            `json:"total,omitempty"`
+	InecElectionIDForThatYear string            `json:"inec_election_id_for_that_year,omitempty"`
+	Results                   []FinalResultItem `json:"results"`
+	NextCursor                *int64            `json:"next_cursor,omitempty"`
+	HasMore                   bool              `json:"has_more"`
 }
 
 type ListFinalResultsParams struct {

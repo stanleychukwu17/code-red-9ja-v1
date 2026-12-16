@@ -79,6 +79,7 @@ function PollingUnitCanceledPage() {
   // Combine all loaded pages into one list of results
   const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
   const totalCount = (data?.pages?.[0] as any)?.data?.total; // Total number of matching results from the first page
+  const inecElectionIdForThatYear = (data?.pages?.[0] as any)?.data?.inec_election_id_for_that_year ?? "";
 
   return (
     <div className="space-y-6">
@@ -111,6 +112,7 @@ function PollingUnitCanceledPage() {
             <CanceledPollingUnitCard
               key={item.id}
               item={item}
+              inecElectionIdForThatYear={inecElectionIdForThatYear}
               onPreview={setPreviewSheet}
             />
           ))}

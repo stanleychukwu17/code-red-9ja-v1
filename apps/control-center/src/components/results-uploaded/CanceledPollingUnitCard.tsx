@@ -1,4 +1,5 @@
-import { AlertTriangle, Eye, Video } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, Video } from "lucide-react";
+import { EXTERNAL_URLS } from "#/lib/config";
 import { getCloudflareThumbnailUrl } from "#/lib/shared/media";
 import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
@@ -14,6 +15,7 @@ const DISRUPTION_LABELS: Record<string, string> = {
 
 type CanceledPollingUnitCardProps = {
   item: any;
+  inecElectionIdForThatYear?: string;
   onPreview: (sheet: ResultSheetPreviewData) => void;
 };
 
@@ -21,11 +23,16 @@ type CanceledPollingUnitCardProps = {
  * Horizontal card for canceled/disrupted polling units:
  * Left: optional photo/video evidence preview, Middle: PU location details, Right: disruption code & reason.
  */
-export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnitCardProps) {
+export function CanceledPollingUnitCard({ item, inecElectionIdForThatYear, onPreview }: CanceledPollingUnitCardProps) {
   const imageUrl: string = item.result_sheet_image_url || "";
   const videoUrl: string = item.result_sheet_video_url || "";
   const hasMedia = Boolean(imageUrl || videoUrl);
   const thumbnailUrl = imageUrl ? getCloudflareThumbnailUrl(imageUrl) : "";
+  const irevUrl = EXTERNAL_URLS.irevWardPUs(
+    inecElectionIdForThatYear,
+    item.inec_lga_id,
+    item.inec_ward_id,
+  );
 
   // Location details to display in the middle column
   const metadataRows = [
@@ -47,15 +54,13 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
   const createdAtMs = item.created_at ? new Date(item.created_at).getTime() : NaN;
   const isOlderThan7Days = Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 7 * 24 * 60 * 60 * 1000;
 
-  // Pick badge text and color based on whether this matches INEC
+  // Pick badge text and color based on whether INEC uploaded a sheet for this disrupted PU
   const redBadgeClass = "bg-coral/10 text-coral";
+  const hasInecUpload = item.matches_inec !== null && item.matches_inec !== undefined;
   let inecStatusLabel = isOlderThan7Days ? "INEC: Did Not Upload" : "INEC: Has Not Uploaded";
   let inecStatusClass = isOlderThan7Days ? redBadgeClass : "bg-muted text-muted-foreground";
-  if (item.matches_inec === true) {
-    inecStatusLabel = "Matched INEC";
-    inecStatusClass = "bg-emerald-500/10 text-emerald-700";
-  } else if (item.matches_inec === false) {
-    inecStatusLabel = "Does Not Match INEC";
+  if (hasInecUpload) {
+    inecStatusLabel = "INEC: Uploaded";
     inecStatusClass = redBadgeClass;
   }
 
@@ -141,7 +146,7 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
             </div>
 
             <span
-              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${inecStatusClass}`}
+              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[12px] font-semibold ${inecStatusClass}`}
             >
               {inecStatusLabel}
             </span>
@@ -164,16 +169,29 @@ export function CanceledPollingUnitCard({ item, onPreview }: CanceledPollingUnit
             {item.created_at ? `Reported ${new Date(item.created_at).toLocaleString()}` : ""}
           </span>
 
-          {hasMedia && (
-            <button
-              type="button"
-              onClick={handleOpenPreview}
-              className="inline-flex items-center gap-1.5 font-semibold text-cyan hover:underline cursor-pointer"
-            >
-              <Eye className="size-3.5" />
-              <span>View Evidence</span>
-            </button>
-          )}
+          <div className="flex items-center gap-4">
+            {irevUrl && (
+              <a
+                href={irevUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:underline"
+              >
+                <span>View on IReV</span>
+                <ExternalLink className="size-3.5" />
+              </a>
+            )}
+            {hasMedia && (
+              <button
+                type="button"
+                onClick={handleOpenPreview}
+                className="inline-flex items-center gap-1.5 font-semibold text-cyan hover:underline cursor-pointer"
+              >
+                <Eye className="size-3.5" />
+                <span>View Evidence</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </article>

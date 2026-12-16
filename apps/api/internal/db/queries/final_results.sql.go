@@ -357,10 +357,14 @@ SELECT
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
+  COALESCE(w.mongo_id, '')::text AS inec_ward_id,
   pu.lga_name,
+  COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_name
 FROM election_polling_unit_final_results fr
 JOIN polling_units pu ON fr.polling_unit_id = pu.id
+LEFT JOIN lgas l ON fr.lga_id = l.id
+LEFT JOIN wards w ON fr.ward_id = w.id
 LEFT JOIN polling_unit_results r ON fr.polling_unit_result_id = r.id
 WHERE fr.election_id = $1
   AND fr.party_id = $2
@@ -420,7 +424,9 @@ type ListControlCenterFinalResultsRow struct {
 	PollingUnitName     string             `json:"polling_unit_name"`
 	PollingUnitCode     pgtype.Text        `json:"polling_unit_code"`
 	WardName            string             `json:"ward_name"`
+	InecWardID          string             `json:"inec_ward_id"`
 	LgaName             string             `json:"lga_name"`
+	InecLgaID           string             `json:"inec_lga_id"`
 	StateName           string             `json:"state_name"`
 }
 
@@ -475,7 +481,9 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.PollingUnitName,
 			&i.PollingUnitCode,
 			&i.WardName,
+			&i.InecWardID,
 			&i.LgaName,
+			&i.InecLgaID,
 			&i.StateName,
 		); err != nil {
 			return nil, err

@@ -120,3 +120,12 @@ export const QUERY_KEYS = {
   },
 } as const;
 
+// Links to external websites
+export const EXTERNAL_URLS = {
+  // Build the INEC iReV page link for polling units in a ward
+  irevWardPUs: (inecElectionId?: string, inecLgaId?: string, inecWardId?: string) =>
+    inecElectionId && inecLgaId && inecWardId
+      ? `https://www.inecelectionresults.ng/elections/${inecElectionId}/context/pus/lga/${inecLgaId}/ward/${inecWardId}`
+      : null,
+};
+
