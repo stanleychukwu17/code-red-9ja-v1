@@ -4,7 +4,6 @@ import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
 type BreakdownScore = {
   party: string;
-  barColor: string;
   votes: number;
 };
 
@@ -15,18 +14,19 @@ function CandidateBreakdownList({ results }: { results: BreakdownScore[] }) {
 
   return (
     <div className="space-y-4">
-      {results.map((row) => {
+      {results.map((row, idx) => {
         // Make the bar width at least 12% so small numbers still show
         const widthPct = Math.max(12, Math.round((row.votes / maxVotes) * 100));
+        const isLeader = idx === 0 && row.votes > 0;
 
         return (
           <div key={row.party} className="flex items-center gap-3">
             <div className="flex-1 min-w-0 space-y-1.5">
               {/* Vote bar */}
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-sidebar-mobile overflow-hidden">
                 <div
-                  className="h-full rounded-full"
-                  style={{ width: `${widthPct}%`, backgroundColor: row.barColor }}
+                  className={`h-full rounded-full ${isLeader ? "bg-[#00B8C9]" : "bg-foreground/10"}`}
+                  style={{ width: `${widthPct}%` }}
                 />
               </div>
 
@@ -62,7 +62,6 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
     .slice(0, 2)
     .map((sc: any) => ({
       party: sc.party_short_name,
-      barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
       votes: sc.vote_count ?? 0,
     }));
 
@@ -104,7 +103,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
         className="relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"
       >
         {isFlagged && (
-          <span className="absolute top-2 right-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute top-2 right-2 rounded-full bg-[#ff4757] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             Flagged
           </span>
         )}
@@ -115,7 +114,7 @@ export function FinalResultSheetCard({ item, partyColorMap, onPreview }: FinalRe
           </span>
         )}
         {mismatchedInec && (
-          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-[#ff4757] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             <XCircle className="size-3" />
             Does Not Match INEC
           </span>

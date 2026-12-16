@@ -24,7 +24,7 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const { partyColorMap, partyLogoMap } = useActiveParties();
+  const { partyLogoMap } = useActiveParties();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId } = useOperationalFilters();
 
   // Combine the selected election, party, and location filters for the API call
@@ -69,7 +69,7 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
   return (
     <section className="space-y-3">
       <h3 className="text-sm sm:text-base font-bold text-foreground px-1">{title}</h3>
-      <div className="rounded-2xl bg-muted/60 p-4">
+      <div className="rounded-2xl bg-sidebar-softer/50 p-4">
         {isLoading ? (
           <div className="py-6 flex justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -88,7 +88,6 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
               const partyKey = row.party_short_name?.toUpperCase() ?? "";
               const votes = Number(row.total_votes ?? 0);
               const widthPct = Math.max(12, Math.round((votes / maxVotes) * 100));
-              const barColor = partyColorMap.get(partyKey) || "#64748B";
               const logoUrl = partyLogoMap.get(partyKey);
               const isLeader = idx === 0 && votes > 0;
 
@@ -101,26 +100,23 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
                       className="size-10 rounded-full object-cover bg-background border border-border shrink-0"
                     />
                   ) : (
-                    <span
-                      className="size-10 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                      style={{ backgroundColor: barColor }}
-                    >
+                    <span className="size-10 rounded-full flex items-center justify-center text-[11px] font-bold text-white bg-slate-600 shrink-0">
                       {row.party_short_name}
                     </span>
                   )}
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     {isLeader && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[11px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#00B8C9] px-2 py-0.5 text-[11px] font-semibold text-white">
                         <Award className="size-3" />
                         Leader
                       </span>
                     )}
 
-                    <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-sidebar-mobile overflow-hidden">
                       <div
-                        className="h-full rounded-full"
-                        style={{ width: `${widthPct}%`, backgroundColor: barColor }}
+                        className={`h-full rounded-full ${isLeader ? "bg-[#00B8C9]" : "bg-foreground/10"}`}
+                        style={{ width: `${widthPct}%` }}
                       />
                     </div>
 
