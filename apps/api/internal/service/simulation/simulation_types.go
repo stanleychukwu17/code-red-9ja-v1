@@ -151,3 +151,69 @@ type DayScript struct {
 	Kind   string       `json:"kind"`
 	Steps  []ScriptStep `json:"steps"`
 }
+
+// ResultsSimulationStatsRequest queries assigned PUs, existing simulated results, and results media counts.
+type ResultsSimulationStatsRequest struct {
+	ElectionGroupID int32   `json:"election_group_id"`
+	ElectionID      int32   `json:"election_id"`
+	PartyID         int16   `json:"party_id"`
+	StateIDs        []int16 `json:"state_ids,omitempty"`
+}
+
+type ResultsSimulationStatsResponse struct {
+	AssignedAgents       int64 `json:"assigned_agents"`
+	ExistingAgentResults int64 `json:"existing_agent_results"`
+	ExistingFinalResults int64 `json:"existing_final_results"`
+	ExistingInecResults  int64 `json:"existing_inec_results"`
+	ResultsImagesCount   int   `json:"results_images_count"`
+	ResultsVideosCount   int   `json:"results_videos_count"`
+}
+
+// ResultsSimulationMixPercentages configures how simulated polling units are split across outcomes.
+type ResultsSimulationMixPercentages struct {
+	CleanMatchPct   int `json:"clean_match_pct"`   // Agent + Final + INEC all match
+	InecMismatchPct int `json:"inec_mismatch_pct"` // Agent differs from INEC
+	AgentFlaggedPct int `json:"agent_flagged_pct"` // Agent upload flagged/disputed
+	InecFlaggedPct  int `json:"inec_flagged_pct"`  // INEC upload flagged/disputed
+	OverVotingPct   int `json:"over_voting_pct"`   // INEC votes_cast > accredited or unsigned
+	CancelledPct    int `json:"cancelled_pct"`     // Disrupted / cancelled PU
+	InecMissingPct  int `json:"inec_missing_pct"`  // Agent uploaded, INEC missing
+	AgentMissingPct int `json:"agent_missing_pct"` // Agent missing (not uploaded)
+}
+
+type RunResultsSimulationRequest struct {
+	ElectionGroupID int32                           `json:"election_group_id"`
+	ElectionID      int32                           `json:"election_id"`
+	PartyID         int16                           `json:"party_id"`
+	StateIDs        []int16                         `json:"state_ids,omitempty"`
+	MaxPUsPerState  int                             `json:"max_pus_per_state,omitempty"`
+	Mix             ResultsSimulationMixPercentages `json:"mix"`
+}
+
+type RunResultsSimulationResponse struct {
+	TotalUnitsProcessed   int64  `json:"total_units_processed"`
+	CleanMatchCount       int    `json:"clean_match_count"`
+	InecMismatchCount     int    `json:"inec_mismatch_count"`
+	AgentFlaggedCount     int    `json:"agent_flagged_count"`
+	InecFlaggedCount      int    `json:"inec_flagged_count"`
+	OverVotingCount       int    `json:"over_voting_count"`
+	CancelledCount        int    `json:"cancelled_count"`
+	InecMissingCount      int    `json:"inec_missing_count"`
+	AgentMissingCount     int    `json:"agent_missing_count"`
+	StatesWith25Pct       int    `json:"states_with_25_pct"`
+	LGAsWith25Pct         int    `json:"lgas_with_25_pct"`
+	WinningPartyShortName string `json:"winning_party_short_name"`
+	DurationMs            int64  `json:"duration_ms"`
+}
+
+type ResetResultsSimulationRequest struct {
+	ElectionID int32   `json:"election_id"`
+	PartyID    int16   `json:"party_id"`
+	StateIDs   []int16 `json:"state_ids,omitempty"`
+}
+
+type ResetResultsSimulationResponse struct {
+	DeletedAgentResults int64 `json:"deleted_agent_results"`
+	DeletedFinalResults int64 `json:"deleted_final_results"`
+	DeletedInecResults  int64 `json:"deleted_inec_results"`
+}

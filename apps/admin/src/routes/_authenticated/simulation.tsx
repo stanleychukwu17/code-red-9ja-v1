@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { ResetUpdatesSection } from "#/components/simulation/ResetUpdatesSection";
 import { DemoRunnerSection } from "#/components/simulation/DemoRunnerSection";
+import { ResultsSimulationSection } from "#/components/simulation/ResultsSimulationSection";
 import { TargetScopeSection } from "#/components/simulation/TargetScopeSection";
 
 export const Route = createFileRoute("/_authenticated/simulation")({
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/simulation")({
 });
 
 function SimulationPage() {
-  // Scope state
+  const [activeTab, setActiveTab] = useState<"updates" | "results">("updates");
   const [electionGroupId, setElectionGroupId] = useState<number>(0);
   const [partyId, setPartyId] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
@@ -20,32 +21,47 @@ function SimulationPage() {
   return (
     <Layout>
       <PageHeader
-        title="Give-Updates Simulation"
-        activeTab=""
+        title="Election Simulation"
+        activeTab={activeTab}
+        tabs={[
+          { id: "updates", label: "Updates", onClick: () => setActiveTab("updates") },
+          { id: "results", label: "Results", onClick: () => setActiveTab("results") },
+        ]}
       />
 
       <div className="max-w-5xl space-y-6 py-6">
-        {/* SECTION 1: Target Scope */}
-        <TargetScopeSection
-          electionGroupId={electionGroupId}
-          setElectionGroupId={setElectionGroupId}
-          partyId={partyId}
-          setPartyId={setPartyId}
-        />
+        {activeTab === "updates" ? (
+          <>
+            {/* SECTION 1: Target Scope */}
+            <TargetScopeSection
+              electionGroupId={electionGroupId}
+              setElectionGroupId={setElectionGroupId}
+              partyId={partyId}
+              setPartyId={setPartyId}
+            />
 
-        {/* SECTION 2: Full-Day Scripted Demo Engine */}
-        <DemoRunnerSection
-          electionGroupId={electionGroupId}
-          partyId={partyId}
-          onRunningChange={setIsRunning}
-        />
+            {/* SECTION 2: Full-Day Scripted Demo Engine */}
+            <DemoRunnerSection
+              electionGroupId={electionGroupId}
+              partyId={partyId}
+              onRunningChange={setIsRunning}
+            />
 
-        {/* SECTION 3: Reset Demo Updates */}
-        <ResetUpdatesSection
-          electionGroupId={electionGroupId}
-          partyId={partyId}
-          isRunning={isRunning}
-        />
+            {/* SECTION 3: Reset Demo Updates */}
+            <ResetUpdatesSection
+              electionGroupId={electionGroupId}
+              partyId={partyId}
+              isRunning={isRunning}
+            />
+          </>
+        ) : (
+          <ResultsSimulationSection
+            electionGroupId={electionGroupId}
+            setElectionGroupId={setElectionGroupId}
+            partyId={partyId}
+            setPartyId={setPartyId}
+          />
+        )}
       </div>
     </Layout>
   );

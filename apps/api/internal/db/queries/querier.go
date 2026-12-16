@@ -295,6 +295,7 @@ type Querier interface {
 	GetReferrerNameByCode(ctx context.Context, referralCode pgtype.Text) (GetReferrerNameByCodeRow, error)
 	// Returns all user_referrals records for a referrer under a specific party.
 	GetReferrerUserReferralsForParty(ctx context.Context, arg GetReferrerUserReferralsForPartyParams) ([]UserReferral, error)
+	GetResultsSimulationStats(ctx context.Context, arg GetResultsSimulationStatsParams) (GetResultsSimulationStatsRow, error)
 	GetRoleByCode(ctx context.Context, code string) (Role, error)
 	GetSenatorialDistrictByID(ctx context.Context, id int32) (SenatorialDistrict, error)
 	GetSenatorialDistricts(ctx context.Context, stateID int32) ([]SenatorialDistrict, error)
@@ -448,6 +449,7 @@ type Querier interface {
 	ListSimulationAgentsByScope(ctx context.Context, arg ListSimulationAgentsByScopeParams) ([]ListSimulationAgentsByScopeRow, error)
 	ListSimulationAssetFoldersByPrefix(ctx context.Context, prefix string) ([]ListSimulationAssetFoldersByPrefixRow, error)
 	ListSimulationMediaAssetsByFolderIDs(ctx context.Context, folderIds []int32) ([]ListSimulationMediaAssetsByFolderIDsRow, error)
+	ListSimulationResultAgentsByElectionScope(ctx context.Context, arg ListSimulationResultAgentsByElectionScopeParams) ([]ListSimulationResultAgentsByElectionScopeRow, error)
 	ListSimulationSupervisorsByScope(ctx context.Context, arg ListSimulationSupervisorsByScopeParams) ([]ListSimulationSupervisorsByScopeRow, error)
 	ListStateSupervisorPerformanceStats(ctx context.Context, arg ListStateSupervisorPerformanceStatsParams) ([]ListStateSupervisorPerformanceStatsRow, error)
 	ListSubFolders(ctx context.Context, parentID pgtype.Int4) ([]AssetFolder, error)
@@ -494,6 +496,9 @@ type Querier interface {
 	RequestAgentEarningsPayout(ctx context.Context, arg RequestAgentEarningsPayoutParams) (AgentEarning, error)
 	RequestAgentEarningsPayoutByID(ctx context.Context, id int64) (AgentEarning, error)
 	ResetPartyLogo(ctx context.Context, id int16) error
+	ResetSimulatedFinalResults(ctx context.Context, arg ResetSimulatedFinalResultsParams) (int64, error)
+	ResetSimulatedInecResults(ctx context.Context, arg ResetSimulatedInecResultsParams) (int64, error)
+	ResetSimulatedPollingUnitResults(ctx context.Context, arg ResetSimulatedPollingUnitResultsParams) (int64, error)
 	ResolvePollingUnitIssues(ctx context.Context, arg ResolvePollingUnitIssuesParams) error
 	SearchAssetFolders(ctx context.Context, arg SearchAssetFoldersParams) ([]AssetFolder, error)
 	SearchMediaAssets(ctx context.Context, arg SearchMediaAssetsParams) ([]MediaAsset, error)

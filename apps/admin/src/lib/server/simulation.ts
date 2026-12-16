@@ -179,3 +179,101 @@ export const seedApprovedPartyAgents = createServerFn({ method: "POST" })
       };
     }
   });
+
+export type ResultsSimulationStatsResponse = {
+  assigned_agents: number;
+  existing_agent_results: number;
+  existing_final_results: number;
+  existing_inec_results: number;
+  results_images_count: number;
+  results_videos_count: number;
+};
+
+export type ResultsSimulationMixPercentages = {
+  clean_match_pct: number;
+  inec_mismatch_pct: number;
+  agent_flagged_pct: number;
+  inec_flagged_pct: number;
+  over_voting_pct: number;
+  cancelled_pct: number;
+  inec_missing_pct: number;
+  agent_missing_pct: number;
+};
+
+export type RunResultsSimulationResponse = {
+  total_units_processed: number;
+  clean_match_count: number;
+  inec_mismatch_count: number;
+  agent_flagged_count: number;
+  inec_flagged_count: number;
+  over_voting_count: number;
+  cancelled_count: number;
+  inec_missing_count: number;
+  agent_missing_count: number;
+  states_with_25_pct: number;
+  lgas_with_25_pct: number;
+  winning_party_short_name: string;
+  duration_ms: number;
+};
+
+export type ResetResultsSimulationResponse = {
+  deleted_agent_results: number;
+  deleted_final_results: number;
+  deleted_inec_results: number;
+};
+
+async function postSimulationJson<T>(url: string, body: unknown, fallbackError: string) {
+  try {
+    return await apiFetchJson<{ success: boolean; data?: T; message?: string }>(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.message || fallbackError,
+    };
+  }
+}
+
+export const getResultsSimulationStats = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: { election_group_id: number; election_id: number; party_id: number; state_ids?: number[] }) => data,
+  )
+  .handler(({ data }) =>
+    postSimulationJson<ResultsSimulationStatsResponse>(
+      API_URL.simulation.resultsStats,
+      data,
+      "Failed to load results simulation stats",
+    ),
+  );
+
+export const runResultsSimulation = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      election_group_id: number;
+      election_id: number;
+      party_id: number;
+      state_ids?: number[];
+      max_pus_per_state?: number;
+      mix: ResultsSimulationMixPercentages;
+    }) => data,
+  )
+  .handler(({ data }) =>
+    postSimulationJson<RunResultsSimulationResponse>(
+      API_URL.simulation.runResults,
+      data,
+      "Failed to run results simulation",
+    ),
+  );
+
+export const resetResultsSimulation = createServerFn({ method: "POST" })
+  .inputValidator((data: { election_id: number; party_id: number; state_ids?: number[] }) => data)
+  .handler(({ data }) =>
+    postSimulationJson<ResetResultsSimulationResponse>(
+      API_URL.simulation.resetResults,
+      data,
+      "Failed to reset simulated results",
+    ),
+  );

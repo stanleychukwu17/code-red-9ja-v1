@@ -342,3 +342,93 @@ func (folderIndex *FolderMediaIndex) pickFromFolderIDs(randomizer *rand.Rand, fo
 	chosen := assets[randomizer.Intn(len(assets))]
 	return &chosen, true
 }
+
+// ResultsMediaPool holds image and video URLs loaded from "results-images" and "results-videos" folders.
+type ResultsMediaPool struct {
+	ImageURLs []string
+	VideoURLs []string
+}
+
+// LoadResultsMediaPool loads media assets from any asset folder containing "results-images" or "results-videos".
+func LoadResultsMediaPool(ctx context.Context, q queries.Querier) (*ResultsMediaPool, error) {
+	resultsMediaPool := &ResultsMediaPool{
+		ImageURLs: []string{},
+		VideoURLs: []string{},
+	}
+
+	// Find all simulation asset folders matching "results-*" and exit early if none exist
+	folders, err := q.ListSimulationAssetFoldersByPrefix(ctx, "%results-%")
+	if err != nil {
+		return nil, fmt.Errorf("failed to query results asset folders: %w", err)
+	}
+	if len(folders) == 0 {
+		return resultsMediaPool, nil
+	}
+
+	// Track folder IDs for images and videos separately
+	var imageFolderIDs []int32
+	var videoFolderIDs []int32
+
+	// Map each folder ID to "image" or "video" and collect all matching folder IDs
+	folderKind := make(map[int32]string, len(folders))
+	allFolderIDs := make([]int32, 0, len(folders))
+
+	// Sort each folder into image or video based on its R2 prefix
+	for _, f := range folders {
+		lower := strings.ToLower(f.R2Prefix)
+		switch {
+		// Folder for result sheet images
+		case strings.Contains(lower, "results-images"):
+			imageFolderIDs = append(imageFolderIDs, f.ID)
+			folderKind[f.ID] = "image"
+			allFolderIDs = append(allFolderIDs, f.ID)
+		// Folder for result verification videos
+		case strings.Contains(lower, "results-videos"):
+			videoFolderIDs = append(videoFolderIDs, f.ID)
+			folderKind[f.ID] = "video"
+			allFolderIDs = append(allFolderIDs, f.ID)
+		}
+	}
+
+	// Stop early if no image or video folders matched
+	if len(allFolderIDs) == 0 {
+		return resultsMediaPool, nil
+	}
+
+	// Fetch all media assets inside the matched image and video folders
+	assets, err := q.ListSimulationMediaAssetsByFolderIDs(ctx, allFolderIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load results media assets: %w", err)
+	}
+
+	_ = imageFolderIDs
+	_ = videoFolderIDs
+	// Group non-empty asset URLs into image and video lists by their folder type
+	for _, a := range assets {
+		if a.PublicUrl == "" {
+			continue
+		}
+		// Add image or video to the pool based on its folder type
+		if folderKind[a.FolderID.Int32] == "image" {
+			resultsMediaPool.ImageURLs = append(resultsMediaPool.ImageURLs, a.PublicUrl)
+		} else if folderKind[a.FolderID.Int32] == "video" {
+			resultsMediaPool.VideoURLs = append(resultsMediaPool.VideoURLs, a.PublicUrl)
+		}
+	}
+
+	return resultsMediaPool, nil
+}
+
+func (p *ResultsMediaPool) PickRandomImage(rng *rand.Rand) string {
+	if p != nil && len(p.ImageURLs) > 0 {
+		return p.ImageURLs[rng.Intn(len(p.ImageURLs))]
+	}
+	return "/nigerian_result_sheet_mockup.png"
+}
+
+func (p *ResultsMediaPool) PickRandomVideo(rng *rand.Rand) string {
+	if p != nil && len(p.VideoURLs) > 0 {
+		return p.VideoURLs[rng.Intn(len(p.VideoURLs))]
+	}
+	return ""
+}

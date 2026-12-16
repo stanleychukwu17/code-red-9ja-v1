@@ -11,6 +11,87 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getResultsSimulationStats = `-- name: GetResultsSimulationStats :one
+SELECT
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_assignments pua
+    JOIN polling_units pu ON pu.id = pua.polling_unit_id
+    WHERE pua.election_group_id = $1
+      AND pua.party_id = $2
+      AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR pua.state_id = ANY($3::smallint[]))
+      AND ($4::smallint IS NULL OR pua.state_id = $4::smallint)
+      AND ($5::int IS NULL OR pu.senatorial_district_id = $5::int)
+      AND ($6::int IS NULL OR pu.federal_constituency_id = $6::int)
+      AND ($7::int IS NULL OR pu.state_constituency_id = $7::int)
+      AND ($8::int IS NULL OR pua.lga_id = $8::int)
+      AND ($9::int IS NULL OR pua.ward_id = $9::int)
+  ) AS assigned_agents,
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_results r
+    WHERE r.election_id = $10
+      AND r.party_id = $2
+      AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR r.state_id = ANY($3::smallint[]))
+  ) AS existing_agent_results,
+  (
+    SELECT COUNT(*)::bigint
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = $10
+      AND fr.party_id = $2
+      AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR fr.state_id = ANY($3::smallint[]))
+  ) AS existing_final_results,
+  (
+    SELECT COUNT(*)::bigint
+    FROM inec_polling_unit_results ir
+    WHERE ir.election_id = $10
+      AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR ir.state_id = ANY($3::smallint[]))
+  ) AS existing_inec_results
+`
+
+type GetResultsSimulationStatsParams struct {
+	ElectionGroupID       int32       `json:"election_group_id"`
+	PartyID               int16       `json:"party_id"`
+	StateIds              []int16     `json:"state_ids"`
+	ElectionStateID       pgtype.Int2 `json:"election_state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	ElectionID            int32       `json:"election_id"`
+}
+
+type GetResultsSimulationStatsRow struct {
+	AssignedAgents       int64 `json:"assigned_agents"`
+	ExistingAgentResults int64 `json:"existing_agent_results"`
+	ExistingFinalResults int64 `json:"existing_final_results"`
+	ExistingInecResults  int64 `json:"existing_inec_results"`
+}
+
+func (q *Queries) GetResultsSimulationStats(ctx context.Context, arg GetResultsSimulationStatsParams) (GetResultsSimulationStatsRow, error) {
+	row := q.db.QueryRow(ctx, getResultsSimulationStats,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateIds,
+		arg.ElectionStateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaID,
+		arg.WardID,
+		arg.ElectionID,
+	)
+	var i GetResultsSimulationStatsRow
+	err := row.Scan(
+		&i.AssignedAgents,
+		&i.ExistingAgentResults,
+		&i.ExistingFinalResults,
+		&i.ExistingInecResults,
+	)
+	return i, err
+}
+
 const getSimulationScopeStats = `-- name: GetSimulationScopeStats :one
 SELECT
   (
@@ -247,6 +328,119 @@ func (q *Queries) ListSimulationMediaAssetsByFolderIDs(ctx context.Context, fold
 	return items, nil
 }
 
+const listSimulationResultAgentsByElectionScope = `-- name: ListSimulationResultAgentsByElectionScope :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  pua.polling_unit_id,
+  pua.state_id,
+  pua.lga_id,
+  pua.ward_id,
+  pu.senatorial_district_id,
+  pu.federal_constituency_id,
+  pu.state_constituency_id,
+  COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.first_name || ' ' || u.last_name), 'Party Agent')::text AS agent_name,
+  pu.state_name,
+  pu.lga_name,
+  pu.ward_name,
+  pu.name AS pu_name
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pu.id = pua.polling_unit_id
+JOIN users u ON u.id = pua.user_id
+WHERE pua.election_group_id = $1
+  AND pua.party_id = $2
+  AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR pua.state_id = ANY($3::smallint[]))
+  AND ($4::smallint IS NULL OR pua.state_id = $4::smallint)
+  AND ($5::int IS NULL OR pu.senatorial_district_id = $5::int)
+  AND ($6::int IS NULL OR pu.federal_constituency_id = $6::int)
+  AND ($7::int IS NULL OR pu.state_constituency_id = $7::int)
+  AND ($8::int IS NULL OR pua.lga_id = $8::int)
+  AND ($9::int IS NULL OR pua.ward_id = $9::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM polling_unit_results r
+    WHERE r.election_id = $10
+      AND r.party_id = pua.party_id
+      AND r.polling_unit_id = pua.polling_unit_id
+  )
+ORDER BY pua.state_id, pua.lga_id, pua.id
+`
+
+type ListSimulationResultAgentsByElectionScopeParams struct {
+	ElectionGroupID       int32       `json:"election_group_id"`
+	PartyID               int16       `json:"party_id"`
+	StateIds              []int16     `json:"state_ids"`
+	ElectionStateID       pgtype.Int2 `json:"election_state_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	LgaID                 pgtype.Int4 `json:"lga_id"`
+	WardID                pgtype.Int4 `json:"ward_id"`
+	ElectionID            int32       `json:"election_id"`
+}
+
+type ListSimulationResultAgentsByElectionScopeRow struct {
+	AssignmentID          int64       `json:"assignment_id"`
+	UserID                int64       `json:"user_id"`
+	PollingUnitID         int32       `json:"polling_unit_id"`
+	StateID               int16       `json:"state_id"`
+	LgaID                 int32       `json:"lga_id"`
+	WardID                int32       `json:"ward_id"`
+	SenatorialDistrictID  pgtype.Int4 `json:"senatorial_district_id"`
+	FederalConstituencyID pgtype.Int4 `json:"federal_constituency_id"`
+	StateConstituencyID   pgtype.Int4 `json:"state_constituency_id"`
+	AgentName             string      `json:"agent_name"`
+	StateName             string      `json:"state_name"`
+	LgaName               string      `json:"lga_name"`
+	WardName              string      `json:"ward_name"`
+	PuName                string      `json:"pu_name"`
+}
+
+func (q *Queries) ListSimulationResultAgentsByElectionScope(ctx context.Context, arg ListSimulationResultAgentsByElectionScopeParams) ([]ListSimulationResultAgentsByElectionScopeRow, error) {
+	rows, err := q.db.Query(ctx, listSimulationResultAgentsByElectionScope,
+		arg.ElectionGroupID,
+		arg.PartyID,
+		arg.StateIds,
+		arg.ElectionStateID,
+		arg.SenatorialDistrictID,
+		arg.FederalConstituencyID,
+		arg.StateConstituencyID,
+		arg.LgaID,
+		arg.WardID,
+		arg.ElectionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSimulationResultAgentsByElectionScopeRow
+	for rows.Next() {
+		var i ListSimulationResultAgentsByElectionScopeRow
+		if err := rows.Scan(
+			&i.AssignmentID,
+			&i.UserID,
+			&i.PollingUnitID,
+			&i.StateID,
+			&i.LgaID,
+			&i.WardID,
+			&i.SenatorialDistrictID,
+			&i.FederalConstituencyID,
+			&i.StateConstituencyID,
+			&i.AgentName,
+			&i.StateName,
+			&i.LgaName,
+			&i.WardName,
+			&i.PuName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSimulationSupervisorsByScope = `-- name: ListSimulationSupervisorsByScope :many
 SELECT
   'ward_election_supervisor'::varchar AS role_type,
@@ -400,4 +594,65 @@ func (q *Queries) ListSimulationSupervisorsByScope(ctx context.Context, arg List
 		return nil, err
 	}
 	return items, nil
+}
+
+const resetSimulatedFinalResults = `-- name: ResetSimulatedFinalResults :execrows
+DELETE FROM election_polling_unit_final_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR state_id = ANY($3::smallint[]))
+`
+
+type ResetSimulatedFinalResultsParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    pgtype.Int2 `json:"party_id"`
+	StateIds   []int16     `json:"state_ids"`
+}
+
+func (q *Queries) ResetSimulatedFinalResults(ctx context.Context, arg ResetSimulatedFinalResultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetSimulatedFinalResults, arg.ElectionID, arg.PartyID, arg.StateIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetSimulatedInecResults = `-- name: ResetSimulatedInecResults :execrows
+DELETE FROM inec_polling_unit_results
+WHERE election_id = $1
+  AND (COALESCE(array_length($2::smallint[], 1), 0) = 0 OR state_id = ANY($2::smallint[]))
+`
+
+type ResetSimulatedInecResultsParams struct {
+	ElectionID int32   `json:"election_id"`
+	StateIds   []int16 `json:"state_ids"`
+}
+
+func (q *Queries) ResetSimulatedInecResults(ctx context.Context, arg ResetSimulatedInecResultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetSimulatedInecResults, arg.ElectionID, arg.StateIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetSimulatedPollingUnitResults = `-- name: ResetSimulatedPollingUnitResults :execrows
+DELETE FROM polling_unit_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR state_id = ANY($3::smallint[]))
+`
+
+type ResetSimulatedPollingUnitResultsParams struct {
+	ElectionID int32   `json:"election_id"`
+	PartyID    int16   `json:"party_id"`
+	StateIds   []int16 `json:"state_ids"`
+}
+
+func (q *Queries) ResetSimulatedPollingUnitResults(ctx context.Context, arg ResetSimulatedPollingUnitResultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetSimulatedPollingUnitResults, arg.ElectionID, arg.PartyID, arg.StateIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

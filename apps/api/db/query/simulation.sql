@@ -172,3 +172,93 @@ ORDER BY r2_prefix ASC;
 SELECT id, folder_id, public_url, file_type, duration_seconds, file_size_bytes
 FROM media_assets
 WHERE folder_id = ANY(sqlc.arg('folder_ids')::int[]);
+
+-- name: GetResultsSimulationStats :one
+SELECT
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_assignments pua
+    JOIN polling_units pu ON pu.id = pua.polling_unit_id
+    WHERE pua.election_group_id = sqlc.arg('election_group_id')
+      AND pua.party_id = sqlc.arg('party_id')
+      AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR pua.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+      AND (sqlc.narg('election_state_id')::smallint IS NULL OR pua.state_id = sqlc.narg('election_state_id')::smallint)
+      AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+      AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+      AND (sqlc.narg('state_constituency_id')::int IS NULL OR pu.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+      AND (sqlc.narg('lga_id')::int IS NULL OR pua.lga_id = sqlc.narg('lga_id')::int)
+      AND (sqlc.narg('ward_id')::int IS NULL OR pua.ward_id = sqlc.narg('ward_id')::int)
+  ) AS assigned_agents,
+  (
+    SELECT COUNT(*)::bigint
+    FROM polling_unit_results r
+    WHERE r.election_id = sqlc.arg('election_id')
+      AND r.party_id = sqlc.arg('party_id')
+      AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR r.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+  ) AS existing_agent_results,
+  (
+    SELECT COUNT(*)::bigint
+    FROM election_polling_unit_final_results fr
+    WHERE fr.election_id = sqlc.arg('election_id')
+      AND fr.party_id = sqlc.arg('party_id')
+      AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR fr.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+  ) AS existing_final_results,
+  (
+    SELECT COUNT(*)::bigint
+    FROM inec_polling_unit_results ir
+    WHERE ir.election_id = sqlc.arg('election_id')
+      AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR ir.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+  ) AS existing_inec_results;
+
+-- name: ListSimulationResultAgentsByElectionScope :many
+SELECT
+  pua.id AS assignment_id,
+  pua.user_id,
+  pua.polling_unit_id,
+  pua.state_id,
+  pua.lga_id,
+  pua.ward_id,
+  pu.senatorial_district_id,
+  pu.federal_constituency_id,
+  pu.state_constituency_id,
+  COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.first_name || ' ' || u.last_name), 'Party Agent')::text AS agent_name,
+  pu.state_name,
+  pu.lga_name,
+  pu.ward_name,
+  pu.name AS pu_name
+FROM polling_unit_assignments pua
+JOIN polling_units pu ON pu.id = pua.polling_unit_id
+JOIN users u ON u.id = pua.user_id
+WHERE pua.election_group_id = sqlc.arg('election_group_id')
+  AND pua.party_id = sqlc.arg('party_id')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR pua.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+  AND (sqlc.narg('election_state_id')::smallint IS NULL OR pua.state_id = sqlc.narg('election_state_id')::smallint)
+  AND (sqlc.narg('senatorial_district_id')::int IS NULL OR pu.senatorial_district_id = sqlc.narg('senatorial_district_id')::int)
+  AND (sqlc.narg('federal_constituency_id')::int IS NULL OR pu.federal_constituency_id = sqlc.narg('federal_constituency_id')::int)
+  AND (sqlc.narg('state_constituency_id')::int IS NULL OR pu.state_constituency_id = sqlc.narg('state_constituency_id')::int)
+  AND (sqlc.narg('lga_id')::int IS NULL OR pua.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR pua.ward_id = sqlc.narg('ward_id')::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM polling_unit_results r
+    WHERE r.election_id = sqlc.arg('election_id')
+      AND r.party_id = pua.party_id
+      AND r.polling_unit_id = pua.polling_unit_id
+  )
+ORDER BY pua.state_id, pua.lga_id, pua.id;
+
+-- name: ResetSimulatedPollingUnitResults :execrows
+DELETE FROM polling_unit_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));
+
+-- name: ResetSimulatedFinalResults :execrows
+DELETE FROM election_polling_unit_final_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));
+
+-- name: ResetSimulatedInecResults :execrows
+DELETE FROM inec_polling_unit_results
+WHERE election_id = sqlc.arg('election_id')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));

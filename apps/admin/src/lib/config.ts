@@ -438,6 +438,9 @@ export const API_URL = {
     jobStatus: (electionGroupId: number, partyId: number) =>
       `${api}/admin/simulation/updates/status?election_group_id=${electionGroupId}&party_id=${partyId}`,
     resetUpdates: `${api}/admin/simulation/updates/reset`,
+    resultsStats: `${api}/admin/simulation/results/stats`,
+    runResults: `${api}/admin/simulation/results/run`,
+    resetResults: `${api}/admin/simulation/results/reset`,
   },
   seed: {
     approvedPartyAgents: `${api}/admin/seed/approved-party-agents`,

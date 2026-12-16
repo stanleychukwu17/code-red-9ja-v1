@@ -146,3 +146,59 @@ func (h *Handler) ResetUpdates(w http.ResponseWriter, r *http.Request) {
 		"data":    res,
 	})
 }
+
+func (h *Handler) respondSimulationResult(w http.ResponseWriter, data interface{}, err error) {
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.utils.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"data":    data,
+	})
+}
+
+// GetResultsStats returns assigned PU counts, existing simulated results, and results media counts.
+func (h *Handler) GetResultsStats(w http.ResponseWriter, r *http.Request) {
+	var req simulationservice.ResultsSimulationStatsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+	if req.ElectionGroupID <= 0 || req.ElectionID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id, election_id, and party_id are required")
+		return
+	}
+	res, err := h.service.GetResultsSimulationStats(r.Context(), req)
+	h.respondSimulationResult(w, res, err)
+}
+
+// RunResultsSimulation simulates realistic polling unit and INEC results across the selected scope.
+func (h *Handler) RunResultsSimulation(w http.ResponseWriter, r *http.Request) {
+	var req simulationservice.RunResultsSimulationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+	if req.ElectionGroupID <= 0 || req.ElectionID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id, election_id, and party_id are required")
+		return
+	}
+	res, err := h.service.RunResultsSimulation(r.Context(), req)
+	h.respondSimulationResult(w, res, err)
+}
+
+// ResetResultsSimulation deletes simulated agent, final, and INEC results for the selected election and party.
+func (h *Handler) ResetResultsSimulation(w http.ResponseWriter, r *http.Request) {
+	var req simulationservice.ResetResultsSimulationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+	if req.ElectionID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id and party_id are required")
+		return
+	}
+	res, err := h.service.ResetResultsSimulation(r.Context(), req)
+	h.respondSimulationResult(w, res, err)
+}

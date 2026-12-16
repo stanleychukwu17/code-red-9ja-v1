@@ -1,0 +1,753 @@
+ package simulation
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/rand"
+	"strings"
+	"time"
+
+	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/utils"
+)
+
+type simParty struct {
+	PartyID   int16
+	ShortName string
+}
+
+type puScenario string
+
+const (
+	scenarioCleanMatch   puScenario = "clean_match"
+	scenarioInecMismatch puScenario = "inec_mismatch"
+	scenarioAgentFlagged puScenario = "agent_flagged"
+	scenarioInecFlagged  puScenario = "inec_flagged"
+	scenarioOverVoting   puScenario = "over_voting"
+	scenarioCancelled    puScenario = "cancelled"
+	scenarioInecMissing  puScenario = "inec_missing"
+	scenarioAgentMissing puScenario = "agent_missing"
+)
+
+// normalizeMix returns the scenario percentage mix, falling back to default weights when empty.
+func normalizeMix(mix ResultsSimulationMixPercentages) ResultsSimulationMixPercentages {
+	total := mix.CleanMatchPct + mix.InecMismatchPct + mix.AgentFlaggedPct +
+		mix.InecFlaggedPct + mix.OverVotingPct + mix.CancelledPct +
+		mix.InecMissingPct + mix.AgentMissingPct
+	if total <= 0 {
+		return ResultsSimulationMixPercentages{
+			CleanMatchPct:   52,
+			InecMismatchPct: 15,
+			AgentFlaggedPct: 5,
+			InecFlaggedPct:  5,
+			OverVotingPct:   8,
+			CancelledPct:    5,
+			InecMissingPct:  5,
+			AgentMissingPct: 5,
+		}
+	}
+	return mix
+}
+
+// GetResultsSimulationStats returns counts of assigned agents, existing results, and available simulation media for an election.
+func (s *Service) GetResultsSimulationStats(ctx context.Context, req ResultsSimulationStatsRequest) (*ResultsSimulationStatsResponse, error) {
+	election, err := s.queries.GetElectionInstanceByID(ctx, req.ElectionID)
+	if err != nil {
+		return nil, fmt.Errorf("election not found: %w", err)
+	}
+
+	stats, err := s.queries.GetResultsSimulationStats(ctx, queries.GetResultsSimulationStatsParams{
+		ElectionGroupID:       req.ElectionGroupID,
+		PartyID:               req.PartyID,
+		StateIds:              req.StateIDs,
+		ElectionStateID:       election.StateID,
+		SenatorialDistrictID:  election.SenatorialDistrictID,
+		FederalConstituencyID: election.FederalConstituencyID,
+		StateConstituencyID:   election.StateConstituencyID,
+		LgaID:                 election.LgaID,
+		WardID:                election.WardID,
+		ElectionID:            req.ElectionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	mediaPool, err := LoadResultsMediaPool(ctx, s.queries)
+	if err != nil {
+		return nil, err
+	}
+
+	return &ResultsSimulationStatsResponse{
+		AssignedAgents:       stats.AssignedAgents,
+		ExistingAgentResults: stats.ExistingAgentResults,
+		ExistingFinalResults: stats.ExistingFinalResults,
+		ExistingInecResults:  stats.ExistingInecResults,
+		ResultsImagesCount:   len(mediaPool.ImageURLs),
+		ResultsVideosCount:   len(mediaPool.VideoURLs),
+	}, nil
+}
+
+// ResetResultsSimulation deletes simulated final, agent, and INEC results for the requested election and optional states.
+func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSimulationRequest) (*ResetResultsSimulationResponse, error) {
+	delFinal, err := s.queries.ResetSimulatedFinalResults(ctx, queries.ResetSimulatedFinalResultsParams{
+		ElectionID: req.ElectionID,
+		PartyID:    utils.PgInt2FromInt16(req.PartyID),
+		StateIds:   req.StateIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting final results: %w", err)
+	}
+
+	delAgent, err := s.queries.ResetSimulatedPollingUnitResults(ctx, queries.ResetSimulatedPollingUnitResultsParams{
+		ElectionID: req.ElectionID,
+		PartyID:    req.PartyID,
+		StateIds:   req.StateIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting agent results: %w", err)
+	}
+
+	delInec, err := s.queries.ResetSimulatedInecResults(ctx, queries.ResetSimulatedInecResultsParams{
+		ElectionID: req.ElectionID,
+		StateIds:   req.StateIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting INEC results: %w", err)
+	}
+
+	return &ResetResultsSimulationResponse{
+		DeletedAgentResults: delAgent,
+		DeletedFinalResults: delFinal,
+		DeletedInecResults:  delInec,
+	}, nil
+}
+
+// RunResultsSimulation generates synthetic agent, final, and INEC polling unit results across configured scenarios.
+func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimulationRequest) (*RunResultsSimulationResponse, error) {
+	started := time.Now()
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	mix := normalizeMix(req.Mix)
+
+	election, err := s.queries.GetElectionInstanceByID(ctx, req.ElectionID)
+	if err != nil {
+		return nil, fmt.Errorf("election not found: %w", err)
+	}
+
+	contestingParties, err := s.resolveContestingParties(ctx, req.ElectionID, req.PartyID)
+	if err != nil {
+		return nil, err
+	}
+
+	mediaPool, err := LoadResultsMediaPool(ctx, s.queries)
+	if err != nil {
+		return nil, err
+	}
+
+	allAgents, err := s.queries.ListSimulationResultAgentsByElectionScope(ctx, queries.ListSimulationResultAgentsByElectionScopeParams{
+		ElectionGroupID:       req.ElectionGroupID,
+		PartyID:               req.PartyID,
+		StateIds:              req.StateIDs,
+		ElectionStateID:       election.StateID,
+		SenatorialDistrictID:  election.SenatorialDistrictID,
+		FederalConstituencyID: election.FederalConstituencyID,
+		StateConstituencyID:   election.StateConstituencyID,
+		LgaID:                 election.LgaID,
+		WardID:                election.WardID,
+		ElectionID:            req.ElectionID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed loading agents in scope: %w", err)
+	}
+
+	// Apply optional per-state PU cap so large multi-state simulations stay snappy in dev.
+	agents, statePUCounts := filterAgentsByPerStateCap(allAgents, req.MaxPUsPerState)
+	if len(agents) == 0 {
+		return &RunResultsSimulationResponse{
+			WinningPartyShortName: contestingParties[0].ShortName,
+			DurationMs:            time.Since(started).Milliseconds(),
+		}, nil
+	}
+
+	// Pick which states / LGAs get boosted >=25% share for constitutional spread compliance.
+	strongStates, strongLGAs := chooseConstitutionalStrongholds(election.Scope, agents, rng)
+
+	// Shuffle scenario assignments so outcomes are naturally spread across states and LGAs.
+	scenarios := buildScenarioDeck(len(agents), mix, rng)
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed starting transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	resp := &RunResultsSimulationResponse{
+		TotalUnitsProcessed:   int64(len(agents)),
+		WinningPartyShortName: contestingParties[0].ShortName,
+	}
+
+	stateVotes := make(map[int16]struct{ party, total int64 })
+	lgaVotes := make(map[int32]struct{ party, total int64 })
+
+	for idx, ag := range agents {
+		sc := scenarios[idx]
+		regVoters := EstimatePURegisteredVoters(ag.StateName, statePUCounts[ag.StateID], rng)
+		turnoutPct := 0.30 + rng.Float64()*0.18 // 30% - 48%
+		accVoters := max(int32(10), int32(float64(regVoters)*turnoutPct))
+		rejected := int32(float64(accVoters) * (0.01 + rng.Float64()*0.03))
+		validVotes := max(int32(5), accVoters-rejected)
+		votesCast := validVotes + rejected
+
+		isStrong := isStrongArea(election.Scope, ag.StateID, ag.LgaID, strongStates, strongLGAs)
+		forceLoss := sc == scenarioAgentFlagged || sc == scenarioInecFlagged || sc == scenarioOverVoting
+		// Keep a realistic majority of flagged/over-voting PUs as losses so analysis tabs are populated.
+		if forceLoss && rng.Float64() < 0.25 {
+			forceLoss = false
+		}
+
+		agentScores := allocatePartyVotes(validVotes, contestingParties, isStrong, forceLoss, rng)
+		inecScores := cloneScores(agentScores)
+		inecVotesCast := votesCast
+		inecValidVotes := validVotes
+		inecAccVoters := accVoters
+
+		if sc == scenarioInecMismatch {
+			inecScores = flipScoresAgainstTarget(agentScores, contestingParties, rng)
+		} else if sc == scenarioOverVoting {
+			// Force INEC votes_cast > accredited_voters (or boost opponent votes past accredited).
+			extra := int32(15 + rng.Intn(45))
+			inecValidVotes += extra
+			inecVotesCast = inecAccVoters + extra
+			inecScores = flipScoresAgainstTarget(allocatePartyVotes(inecValidVotes, contestingParties, false, true, rng), contestingParties, rng)
+		}
+
+		// Track state/LGA totals based on agent final result (unless cancelled).
+		if sc != scenarioCancelled && sc != scenarioAgentMissing {
+			st := stateVotes[ag.StateID]
+			st.party += int64(agentScores[0].votes)
+			st.total += int64(validVotes)
+			stateVotes[ag.StateID] = st
+
+			lg := lgaVotes[ag.LgaID]
+			lg.party += int64(agentScores[0].votes)
+			lg.total += int64(validVotes)
+			lgaVotes[ag.LgaID] = lg
+		}
+
+		imgURL := mediaPool.PickRandomImage(rng)
+		vidURL := mediaPool.PickRandomVideo(rng)
+
+		switch sc {
+		case scenarioCleanMatch:
+			resp.CleanMatchCount++
+		case scenarioInecMismatch:
+			resp.InecMismatchCount++
+		case scenarioAgentFlagged:
+			resp.AgentFlaggedCount++
+		case scenarioInecFlagged:
+			resp.InecFlaggedCount++
+		case scenarioOverVoting:
+			resp.OverVotingCount++
+		case scenarioCancelled:
+			resp.CancelledCount++
+		case scenarioInecMissing:
+			resp.InecMissingCount++
+		case scenarioAgentMissing:
+			resp.AgentMissingCount++
+		}
+
+		// 1. Insert Agent PU Result + Scores + Final Result (unless AgentMissing).
+		if sc != scenarioAgentMissing {
+			agentStatus := "ai_verified"
+			puOutcome := "concluded"
+			var disruptionCode *string
+			var disputeCodes []string
+			var disputedReason *string
+
+			if sc == scenarioAgentFlagged {
+				agentStatus = "disputed"
+				disputeCodes = []string{"ALTERED_FIGURES"}
+				reason := "Simulated discrepancy flagged on agent EC8A sheet"
+				disputedReason = &reason
+			} else if sc == scenarioCancelled {
+				puOutcome = "disrupted"
+				code := "VIOLENCE"
+				disruptionCode = &code
+			}
+
+			var resultID int64
+			err := tx.QueryRow(ctx, `
+				INSERT INTO polling_unit_results (
+					assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by,
+					state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id,
+					registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers,
+					spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast,
+					has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url,
+					status, pu_outcome, disruption_code, is_valid_result_sheet, dispute_codes, disputed_reason
+				) VALUES (
+					$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+					$13,$14,$15,$16,0,$17,$18,$19,$20,
+					true,$21,NULLIF($22,''),$23,$24,$25,true,$26,$27
+				)
+				ON CONFLICT (election_id, party_id, polling_unit_id, submitted_by) DO UPDATE SET
+					valid_votes = EXCLUDED.valid_votes,
+					votes_cast = EXCLUDED.votes_cast,
+					status = EXCLUDED.status,
+					pu_outcome = EXCLUDED.pu_outcome,
+					updated_at = NOW()
+				RETURNING id`,
+				ag.AssignmentID, req.ElectionGroupID, req.PartyID, req.ElectionID, ag.PollingUnitID, ag.UserID,
+				ag.StateID, ag.LgaID, ag.WardID, ag.SenatorialDistrictID, ag.FederalConstituencyID, ag.StateConstituencyID,
+				regVoters, accVoters, regVoters, max(int32(0), regVoters-votesCast),
+				rejected, validVotes, votesCast, votesCast,
+				imgURL, vidURL, agentStatus, puOutcome, disruptionCode, disputeCodes, disputedReason,
+			).Scan(&resultID)
+			if err != nil {
+				return nil, fmt.Errorf("insert polling_unit_results (pu=%d): %w", ag.PollingUnitID, err)
+			}
+
+			for _, ps := range agentScores {
+				_, err := tx.Exec(ctx, `
+					INSERT INTO polling_unit_result_scores (
+						result_id, election_group_id, election_id, party_short_name, party_id,
+						polling_unit_id, vote_count, outcome, agent_name, has_signature
+					) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true)
+					ON CONFLICT (result_id, party_short_name) DO UPDATE SET
+						vote_count = EXCLUDED.vote_count,
+						outcome = EXCLUDED.outcome`,
+					resultID, req.ElectionGroupID, req.ElectionID, ps.shortName, ps.partyID,
+					ag.PollingUnitID, ps.votes, ps.outcome, ag.AgentName,
+				)
+				if err != nil {
+					return nil, fmt.Errorf("insert polling_unit_result_scores: %w", err)
+				}
+			}
+
+			candJSON, _ := json.Marshal(buildCandidateJSON(agentScores, validVotes))
+			var matchesINEC *bool
+			var mismatchCodes []string
+			var mismatchReasons []string
+			if sc == scenarioCleanMatch {
+				t := true
+				matchesINEC = &t
+			} else if sc == scenarioInecMismatch {
+				f := false
+				matchesINEC = &f
+				mismatchCodes = []string{"VOTE_TALLY_MISMATCH"}
+				mismatchReasons = []string{"INEC IReV tally differs from party agent EC8A"}
+			} else if sc == scenarioInecFlagged || sc == scenarioOverVoting {
+				f := false
+				matchesINEC = &f
+				mismatchCodes = []string{"INEC_SHEET_FLAGGED"}
+				mismatchReasons = []string{"INEC result sheet flagged for irregularity"}
+			}
+
+			_, err = tx.Exec(ctx, `
+				INSERT INTO election_polling_unit_final_results (
+					election_group_id, election_id, party_id, polling_unit_id,
+					state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id,
+					polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued,
+					unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes,
+					used_ballot_papers, candidate_results, matches_inec, inec_mismatch_codes, inec_mismatch_reasons,
+					all_agents_matched, result_status, dispute_codes, disputed_reason, pu_outcome, disruption_code
+				) VALUES (
+					$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+					$11,$12,$13,$14,$15,0,$16,$17,$18,$19,
+					$20,$21,$22,$23,true,$24,$25,$26,$27,$28
+				)
+				ON CONFLICT (election_id, party_id, polling_unit_id) DO UPDATE SET
+					valid_votes = EXCLUDED.valid_votes,
+					candidate_results = EXCLUDED.candidate_results,
+					matches_inec = EXCLUDED.matches_inec,
+					result_status = EXCLUDED.result_status,
+					pu_outcome = EXCLUDED.pu_outcome,
+					updated_at = NOW()`,
+				req.ElectionGroupID, req.ElectionID, req.PartyID, ag.PollingUnitID,
+				ag.StateID, ag.LgaID, ag.WardID, ag.SenatorialDistrictID, ag.FederalConstituencyID, ag.StateConstituencyID,
+				resultID, regVoters, accVoters, regVoters, max(int32(0), regVoters-votesCast),
+				votesCast, validVotes, rejected, votesCast,
+				candJSON, matchesINEC, mismatchCodes, mismatchReasons,
+				agentStatus, disputeCodes, disputedReason, puOutcome, disruptionCode,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("insert election_polling_unit_final_results: %w", err)
+			}
+		}
+
+		// 2. Insert INEC PU Result + Scores (unless InecMissing, Cancelled, or half of AgentMissing).
+		shouldInsertInec := sc != scenarioInecMissing && sc != scenarioCancelled && (sc != scenarioAgentMissing || idx%2 == 0)
+		if shouldInsertInec {
+			inecStatus := "ai_verified"
+			hasPOSig := true
+			isValidSheet := true
+			var inecDisputeCodes []string
+			var inecDisputeReason *string
+
+			if sc == scenarioInecFlagged {
+				inecStatus = "disputed"
+				inecDisputeCodes = []string{"ALTERED_FIGURES", "BLURRY_EC8A"}
+				r := "Simulated INEC sheet dispute"
+				inecDisputeReason = &r
+			} else if sc == scenarioOverVoting {
+				inecStatus = "disputed"
+				hasPOSig = idx%2 == 0
+				isValidSheet = false
+				inecDisputeCodes = []string{"OVER_VOTING"}
+				r := "Votes cast exceed BVAS accredited voters"
+				inecDisputeReason = &r
+			}
+
+			var inecID int64
+			err := tx.QueryRow(ctx, `
+				INSERT INTO inec_polling_unit_results (
+					election_group_id, election_id, polling_unit_id,
+					state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id,
+					registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers,
+					spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast,
+					result_sheet_image_url, has_presiding_officer_signature, status, is_valid_result_sheet,
+					dispute_codes, disputed_reason
+				) VALUES (
+					$1,$2,$3,$4,$5,$6,$7,$8,$9,
+					$10,$11,$12,$13,0,$14,$15,$16,$17,
+					$18,$19,$20,$21,$22,$23
+				)
+				ON CONFLICT (election_id, polling_unit_id) DO UPDATE SET
+					valid_votes = EXCLUDED.valid_votes,
+					votes_cast = EXCLUDED.votes_cast,
+					status = EXCLUDED.status,
+					updated_at = NOW()
+				RETURNING id`,
+				req.ElectionGroupID, req.ElectionID, ag.PollingUnitID,
+				ag.StateID, ag.SenatorialDistrictID, ag.FederalConstituencyID, ag.StateConstituencyID, ag.LgaID, ag.WardID,
+				regVoters, inecAccVoters, regVoters, max(int32(0), regVoters-inecVotesCast),
+				rejected, inecValidVotes, inecVotesCast, inecVotesCast,
+				imgURL, hasPOSig, inecStatus, isValidSheet,
+				inecDisputeCodes, inecDisputeReason,
+			).Scan(&inecID)
+			if err != nil {
+				return nil, fmt.Errorf("insert inec_polling_unit_results: %w", err)
+			}
+
+			for _, ps := range inecScores {
+				_, err := tx.Exec(ctx, `
+					INSERT INTO inec_polling_unit_result_scores (
+						inec_result_id, election_group_id, election_id, party_short_name, party_id,
+						polling_unit_id, vote_count, outcome, agent_name, has_signature
+					) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'INEC',true)
+					ON CONFLICT (inec_result_id, party_short_name) DO UPDATE SET
+						vote_count = EXCLUDED.vote_count,
+						outcome = EXCLUDED.outcome`,
+					inecID, req.ElectionGroupID, req.ElectionID, ps.shortName, ps.partyID,
+					ag.PollingUnitID, ps.votes, ps.outcome,
+				)
+				if err != nil {
+					return nil, fmt.Errorf("insert inec_polling_unit_result_scores: %w", err)
+				}
+			}
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("failed committing results simulation: %w", err)
+	}
+
+	for _, st := range stateVotes {
+		if st.total > 0 && float64(st.party)/float64(st.total) >= 0.25 {
+			resp.StatesWith25Pct++
+		}
+	}
+	for _, lg := range lgaVotes {
+		if lg.total > 0 && float64(lg.party)/float64(lg.total) >= 0.25 {
+			resp.LGAsWith25Pct++
+		}
+	}
+	resp.DurationMs = time.Since(started).Milliseconds()
+	return resp, nil
+}
+
+// resolveContestingParties loads contesting parties for the election with the target party placed first.
+func (s *Service) resolveContestingParties(ctx context.Context, electionID int32, targetPartyID int16) ([]simParty, error) {
+	cands, err := s.queries.ListElectionCandidatesDetailedByElectionID(ctx, electionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed listing election candidates: %w", err)
+	}
+
+	seen := make(map[int16]bool)
+	var parties []simParty
+
+	// Put target party first so index 0 is always the simulated winner.
+	targetBasic, err := s.queries.GetPartyBasicInfo(ctx, targetPartyID)
+	if err != nil {
+		return nil, fmt.Errorf("target party not found: %w", err)
+	}
+	parties = append(parties, simParty{PartyID: targetBasic.ID, ShortName: strings.ToUpper(targetBasic.ShortName)})
+	seen[targetBasic.ID] = true
+
+	for _, c := range cands {
+		if !seen[c.PartyID] {
+			seen[c.PartyID] = true
+			parties = append(parties, simParty{PartyID: c.PartyID, ShortName: strings.ToUpper(c.PartyShortName)})
+		}
+	}
+
+	// Ensure at least 3 parties exist so score bars & breakdowns look realistic.
+	if len(parties) < 3 {
+		allParties, err := s.queries.ListParties(ctx)
+		if err == nil {
+			for _, p := range allParties {
+				if !seen[p.ID] {
+					seen[p.ID] = true
+					parties = append(parties, simParty{PartyID: p.ID, ShortName: strings.ToUpper(p.ShortName)})
+					if len(parties) >= 4 {
+						break
+					}
+				}
+			}
+		}
+	}
+	return parties, nil
+}
+
+// filterAgentsByPerStateCap caps the number of agents processed per state and returns total agents per state.
+func filterAgentsByPerStateCap(agents []queries.ListSimulationResultAgentsByElectionScopeRow, maxPerState int) ([]queries.ListSimulationResultAgentsByElectionScopeRow, map[int16]int) {
+	counts := make(map[int16]int)
+	for _, a := range agents {
+		counts[a.StateID]++
+	}
+	if maxPerState <= 0 {
+		return agents, counts
+	}
+	seen := make(map[int16]int)
+	out := make([]queries.ListSimulationResultAgentsByElectionScopeRow, 0, len(agents))
+	for _, a := range agents {
+		if seen[a.StateID] < maxPerState {
+			seen[a.StateID]++
+			out = append(out, a)
+		}
+	}
+	return out, counts
+}
+
+// chooseConstitutionalStrongholds picks states or LGAs where the target party receives strong vote shares (>=25%).
+func chooseConstitutionalStrongholds(scope string, agents []queries.ListSimulationResultAgentsByElectionScopeRow, rng *rand.Rand) (map[int16]bool, map[int32]bool) {
+	strongStates := make(map[int16]bool)
+	strongLGAs := make(map[int32]bool)
+
+	stateIDs := make([]int16, 0)
+	stateSeen := make(map[int16]bool)
+	lgaIDs := make([]int32, 0)
+	lgaSeen := make(map[int32]bool)
+
+	for _, a := range agents {
+		if !stateSeen[a.StateID] {
+			stateSeen[a.StateID] = true
+			stateIDs = append(stateIDs, a.StateID)
+		}
+		if !lgaSeen[a.LgaID] {
+			lgaSeen[a.LgaID] = true
+			lgaIDs = append(lgaIDs, a.LgaID)
+		}
+	}
+
+	if scope == "nationwide" {
+		rng.Shuffle(len(stateIDs), func(i, j int) { stateIDs[i], stateIDs[j] = stateIDs[j], stateIDs[i] })
+		needed := min(len(stateIDs), max(24, int(math.Ceil(float64(len(stateIDs))*0.70))))
+		for i := 0; i < needed; i++ {
+			strongStates[stateIDs[i]] = true
+		}
+		return strongStates, strongLGAs
+	}
+
+	// For state / governorship / local scopes, boost at least 2/3 of LGAs >= 25%.
+	for _, s := range stateIDs {
+		strongStates[s] = true
+	}
+	rng.Shuffle(len(lgaIDs), func(i, j int) { lgaIDs[i], lgaIDs[j] = lgaIDs[j], lgaIDs[i] })
+	neededLGAs := max(1, int(math.Ceil(float64(len(lgaIDs))*0.70)))
+	for i := 0; i < neededLGAs && i < len(lgaIDs); i++ {
+		strongLGAs[lgaIDs[i]] = true
+	}
+	return strongStates, strongLGAs
+}
+
+// isStrongArea checks whether a PU belongs to a selected stronghold state (nationwide) or LGA (local).
+func isStrongArea(scope string, stateID int16, lgaID int32, strongStates map[int16]bool, strongLGAs map[int32]bool) bool {
+	if scope == "nationwide" {
+		return strongStates[stateID]
+	}
+	return strongLGAs[lgaID]
+}
+
+// buildScenarioDeck builds and shuffles n PU scenarios weighted by the configured mix percentages.
+func buildScenarioDeck(n int, mix ResultsSimulationMixPercentages, rng *rand.Rand) []puScenario {
+	totalWeight := mix.CleanMatchPct + mix.InecMismatchPct + mix.AgentFlaggedPct +
+		mix.InecFlaggedPct + mix.OverVotingPct + mix.CancelledPct +
+		mix.InecMissingPct + mix.AgentMissingPct
+	if totalWeight <= 0 {
+		totalWeight = 100
+	}
+
+	buckets := []struct {
+		sc  puScenario
+		pct int
+	}{
+		{scenarioInecMismatch, mix.InecMismatchPct},
+		{scenarioAgentFlagged, mix.AgentFlaggedPct},
+		{scenarioInecFlagged, mix.InecFlaggedPct},
+		{scenarioOverVoting, mix.OverVotingPct},
+		{scenarioCancelled, mix.CancelledPct},
+		{scenarioInecMissing, mix.InecMissingPct},
+		{scenarioAgentMissing, mix.AgentMissingPct},
+	}
+
+	deck := make([]puScenario, 0, n)
+	for _, b := range buckets {
+		count := (n * b.pct) / totalWeight
+		for i := 0; i < count && len(deck) < n; i++ {
+			deck = append(deck, b.sc)
+		}
+	}
+	for len(deck) < n {
+		deck = append(deck, scenarioCleanMatch)
+	}
+	rng.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+	return deck
+}
+
+type simPartyScore struct {
+	partyID   int16
+	shortName string
+	votes     int32
+	outcome   string
+}
+
+// allocatePartyVotes distributes validVotes across contesting parties based on stronghold status or forced loss.
+func allocatePartyVotes(validVotes int32, parties []simParty, isStrong bool, forceLoss bool, rng *rand.Rand) []simPartyScore {
+	scores := make([]simPartyScore, len(parties))
+	if len(parties) == 0 {
+		return scores
+	}
+	if len(parties) == 1 {
+		scores[0] = simPartyScore{partyID: parties[0].PartyID, shortName: parties[0].ShortName, votes: validVotes, outcome: "won"}
+		return scores
+	}
+
+	var targetShare float64
+	switch {
+	case forceLoss:
+		targetShare = 0.18 + rng.Float64()*0.14 // 18-32%, opponent gets more
+	case isStrong:
+		targetShare = 0.38 + rng.Float64()*0.20 // 38-58% (>=25% guaranteed)
+	default:
+		targetShare = 0.16 + rng.Float64()*0.08 // 16-24% (below 25% + near-miss)
+	}
+
+	targetVotes := int32(math.Round(float64(validVotes) * targetShare))
+	if targetVotes > validVotes {
+		targetVotes = validVotes
+	}
+	remaining := validVotes - targetVotes
+
+	// Allocate remaining votes across opponents (giving opponent #1 the lion's share when forceLoss).
+	scores[0] = simPartyScore{partyID: parties[0].PartyID, shortName: parties[0].ShortName, votes: targetVotes}
+	for i := 1; i < len(parties); i++ {
+		var v int32
+		if i == len(parties)-1 {
+			v = remaining
+		} else if i == 1 && forceLoss {
+			v = int32(float64(remaining) * (0.65 + rng.Float64()*0.15))
+		} else {
+			v = int32(float64(remaining) * (0.45 + rng.Float64()*0.25))
+		}
+		if v > remaining {
+			v = remaining
+		}
+		remaining -= v
+		scores[i] = simPartyScore{partyID: parties[i].PartyID, shortName: parties[i].ShortName, votes: v}
+	}
+
+	// Ensure forceLoss actually loses to opponent #1.
+	if forceLoss && len(scores) > 1 && scores[0].votes >= scores[1].votes && validVotes >= 4 {
+		shift := (scores[0].votes - scores[1].votes)/2 + 1
+		if shift > scores[0].votes {
+			shift = scores[0].votes
+		}
+		scores[0].votes -= shift
+		scores[1].votes += shift
+	}
+
+	markOutcomes(scores)
+	return scores
+}
+
+// flipScoresAgainstTarget reduces the target party's votes and shifts them to the top opponent for INEC mismatch cases.
+func flipScoresAgainstTarget(agentScores []simPartyScore, parties []simParty, rng *rand.Rand) []simPartyScore {
+	out := cloneScores(agentScores)
+	if len(out) < 2 {
+		return out
+	}
+	// Reduce target party votes by 25-55% and transfer them to opponent #1 so INEC flips/reduces party score.
+	cut := int32(float64(out[0].votes) * (0.25 + rng.Float64()*0.30))
+	if cut < 1 && out[0].votes > 1 {
+		cut = 1
+	}
+	out[0].votes -= cut
+	out[1].votes += cut
+	_ = parties
+	markOutcomes(out)
+	return out
+}
+
+// cloneScores returns a shallow copy of a party score slice.
+func cloneScores(in []simPartyScore) []simPartyScore {
+	out := make([]simPartyScore, len(in))
+	copy(out, in)
+	return out
+}
+
+// markOutcomes sets each party's outcome ("won", "tie", or "lost") based on the highest vote count.
+func markOutcomes(scores []simPartyScore) {
+	var maxVotes int32 = -1
+	maxCount := 0
+	for _, s := range scores {
+		if s.votes > maxVotes {
+			maxVotes = s.votes
+			maxCount = 1
+		} else if s.votes == maxVotes {
+			maxCount++
+		}
+	}
+	for i := range scores {
+		if scores[i].votes == maxVotes {
+			if maxCount > 1 {
+				scores[i].outcome = "tie"
+			} else {
+				scores[i].outcome = "won"
+			}
+		} else {
+			scores[i].outcome = "lost"
+		}
+	}
+}
+
+type candidateJSONItem struct {
+	PartyShortName string  `json:"party_short_name"`
+	VoteCount      int32   `json:"vote_count"`
+	VoteShare      float64 `json:"vote_share"`
+}
+
+// buildCandidateJSON converts party scores into JSON-serializable items with vote share percentages.
+func buildCandidateJSON(scores []simPartyScore, validVotes int32) []candidateJSONItem {
+	out := make([]candidateJSONItem, 0, len(scores))
+	denom := float64(max(validVotes, int32(1)))
+	for _, s := range scores {
+		share := math.Round((float64(s.votes)/denom)*10000) / 100
+		out = append(out, candidateJSONItem{
+			PartyShortName: s.shortName,
+			VoteCount:      s.votes,
+			VoteShare:      share,
+		})
+	}
+	return out
+}
