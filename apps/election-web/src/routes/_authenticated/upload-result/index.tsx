@@ -426,7 +426,9 @@ function UploadResultFlow() {
               No video attached
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed pt-1">
-              Please attach a short 5s to 15s video of the signed result sheet if you can — it speeds up verification and reward approval. You won&apos;t be able to add a video after submitting.
+              {videoWarningElectionId !== null && disruptedByElection[videoWarningElectionId]
+                ? "If it is safe to do so, please attach a short video of the disruption or cancellation notice as evidence — it helps verify the incident faster. You won't be able to add a video after submitting."
+                : "Please attach a short 5s to 15s video of the signed result sheet if you can — it speeds up verification and reward approval. You won't be able to add a video after submitting."}
             </DialogDescription>
           </DialogHeader>
           <DialogPadding className="pt-0">

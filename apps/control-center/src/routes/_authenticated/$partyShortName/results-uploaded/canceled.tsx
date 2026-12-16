@@ -4,10 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2 } from "lucide-react";
 import { useIntersectionObserver } from "usehooks-ts";
-import { FinalResultSheetCard } from "#/components/results-uploaded/FinalResultSheetCard";
+import { CanceledPollingUnitCard } from "#/components/results-uploaded/CanceledPollingUnitCard";
 import { ResultSheetPreviewDialog, type ResultSheetPreviewData } from "#/components/results-uploaded/ResultSheetPreviewDialog";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
-import { useActiveParties } from "#/hooks/useActiveParties";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
@@ -27,7 +26,6 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/results-up
 function PollingUnitCanceledPage() {
   const [previewSheet, setPreviewSheet] = useState<ResultSheetPreviewData | null>(null);
   const { party } = useUserParty();
-  const { partyColorMap } = useActiveParties();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, pollingUnitId, activeLocationLabel } = useOperationalFilters();
@@ -51,18 +49,17 @@ function PollingUnitCanceledPage() {
   const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.finalResults, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: async ({ pageParam }) =>
-      ensureQuerySuccess(
-        await fetchFinalResults({
-          data: {
-            ...filters,
-            partyId: party?.id as number,
-            cursor: pageParam,
-            limit: 20,
-          },
-        }),
-        "Failed to load canceled polling units",
-      ),
+    queryFn: async ({ pageParam }) => ensureQuerySuccess(
+      await fetchFinalResults({
+        data: {
+          ...filters,
+          partyId: party?.id as number,
+          cursor: pageParam,
+          limit: 20,
+        },
+      }),
+      "Failed to load canceled polling units",
+    ),
     getNextPageParam: (lastPage) => (lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,
@@ -109,12 +106,11 @@ function PollingUnitCanceledPage() {
           No canceled or disrupted polling units found for the selected filters.
         </div>
       ) : (
-        <div className="flex flex-wrap gap-6">
+        <div className="space-y-4">
           {results.map((item: any) => (
-            <FinalResultSheetCard
+            <CanceledPollingUnitCard
               key={item.id}
               item={item}
-              partyColorMap={partyColorMap}
               onPreview={setPreviewSheet}
             />
           ))}
