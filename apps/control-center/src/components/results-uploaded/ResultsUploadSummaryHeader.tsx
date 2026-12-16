@@ -33,6 +33,7 @@ const INEC_UPLOAD_STATS: UploadStatItem[] = [
   { label: "0 results uploaded", value: 0, color: "#00B8C9" },
   { label: "0 not uploaded", value: 0, color: "#FF8A1E" },
   { label: "0 flagged with issues from inec", value: 0, color: "#A67C52", excludeFromPie: true },
+  { label: "0 disrupted but inec uploaded", value: 0, color: "#ff4757", excludeFromPie: true },
 ];
 
 function D3DonutChart({ stats }: { stats: UploadStatItem[] }) {
@@ -234,12 +235,14 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
         summary.inec_uploaded_count ?? 0,
         summary.inec_not_uploaded_count ?? 0,
         summary.inec_flagged_count ?? 0,
+        summary.disrupted_inec_uploaded_count ?? 0,
       ],
       [
         "polling units",
         "results uploaded",
         "not uploaded",
         "flagged with issues from inec",
+        "disrupted but inec uploaded",
       ],
     );
   }, [summary]);
@@ -290,20 +293,31 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
           highlighted
         />
 
-        {/* Mismatch Callout */}
-        <div className="col-span-3 flex flex-col justify-center cursor-pointer group px-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl sm:text-5xl font-bold tracking-tight text-[#FF3B30] tabular-nums">
-              3500
+        {/* Mismatch & INEC Flagged Callout */}
+        <div className="col-span-3 flex flex-col justify-center gap-4 px-1">
+          <div className="mt-10 flex flex-col justify-center cursor-pointer group">
+            <div className="flex items-baseline gap-2">
+              <span className="text-4xl sm:text-5xl font-bold tracking-tight text-[#FF3B30] tabular-nums">
+                {(summary?.inec_mismatch_count ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs font-semibold text-[#FF3B30]">
+                results
+              </span>
+            </div>
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground mt-0.5">
+              Mismatch
             </span>
-            <span className="text-xs font-semibold text-[#FF3B30]">
-              results
+            <div className="mt-2 h-1.5 w-full max-w-44 rounded-full bg-linear-to-r from-foreground to-[#D80000]" />
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-bold tracking-tight text-coral tabular-nums">
+              {(summary?.inec_flagged_count ?? 0).toLocaleString()}
+            </span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              INEC results flagged
             </span>
           </div>
-          <span className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground mt-0.5">
-            Mismatch
-          </span>
-          <div className="mt-2 h-1.5 w-full max-w-44 rounded-full bg-linear-to-r from-foreground to-[#D80000]" />
         </div>
       </div>
     </div>

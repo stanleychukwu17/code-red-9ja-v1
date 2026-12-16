@@ -228,7 +228,8 @@ SELECT
   COUNT(*)::bigint AS uploaded_count,
   COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
   COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count,
-  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count
+  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count,
+  COUNT(*) FILTER (WHERE pu_outcome = 'disrupted' AND matches_inec IS NOT NULL)::bigint AS disrupted_inec_uploaded_count
 FROM election_polling_unit_final_results
 WHERE election_id = $1
   AND party_id = $2
@@ -248,10 +249,11 @@ type GetPartyResultUploadSummaryCountsParams struct {
 }
 
 type GetPartyResultUploadSummaryCountsRow struct {
-	UploadedCount      int64 `json:"uploaded_count"`
-	DisruptedCount     int64 `json:"disrupted_count"`
-	InecMismatchCount  int64 `json:"inec_mismatch_count"`
-	AgentsFlaggedCount int64 `json:"agents_flagged_count"`
+	UploadedCount              int64 `json:"uploaded_count"`
+	DisruptedCount             int64 `json:"disrupted_count"`
+	InecMismatchCount          int64 `json:"inec_mismatch_count"`
+	AgentsFlaggedCount         int64 `json:"agents_flagged_count"`
+	DisruptedInecUploadedCount int64 `json:"disrupted_inec_uploaded_count"`
 }
 
 func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg GetPartyResultUploadSummaryCountsParams) (GetPartyResultUploadSummaryCountsRow, error) {
@@ -269,6 +271,7 @@ func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg Get
 		&i.DisruptedCount,
 		&i.InecMismatchCount,
 		&i.AgentsFlaggedCount,
+		&i.DisruptedInecUploadedCount,
 	)
 	return i, err
 }

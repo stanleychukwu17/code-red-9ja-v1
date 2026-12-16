@@ -177,16 +177,17 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 	inecNotUploadedCount := max(int64(0), totalPollingUnits-inecCounts.InecUploadedCount)
 
 	h.utils.RespondSuccess(w, http.StatusOK, "Results uploaded summary fetched", map[string]interface{}{
-		"total_party_agents":      totalPartyAgents,
-		"uploaded_count":          summaryCounts.UploadedCount,
-		"not_uploaded_count":      notUploadedCount,
-		"disrupted_count":         summaryCounts.DisruptedCount,
-		"inec_mismatch_count":     summaryCounts.InecMismatchCount,
-		"agents_flagged_count":    summaryCounts.AgentsFlaggedCount,
-		"total_polling_units":     totalPollingUnits,
-		"inec_uploaded_count":     inecCounts.InecUploadedCount,
-		"inec_not_uploaded_count": inecNotUploadedCount,
-		"inec_flagged_count":      inecCounts.InecFlaggedCount,
+		"total_party_agents":            totalPartyAgents,
+		"uploaded_count":                summaryCounts.UploadedCount,
+		"not_uploaded_count":            notUploadedCount,
+		"disrupted_count":               summaryCounts.DisruptedCount,
+		"inec_mismatch_count":           summaryCounts.InecMismatchCount,
+		"agents_flagged_count":          summaryCounts.AgentsFlaggedCount,
+		"disrupted_inec_uploaded_count": summaryCounts.DisruptedInecUploadedCount,
+		"total_polling_units":           totalPollingUnits,
+		"inec_uploaded_count":           inecCounts.InecUploadedCount,
+		"inec_not_uploaded_count":       inecNotUploadedCount,
+		"inec_flagged_count":            inecCounts.InecFlaggedCount,
 	})
 }
 

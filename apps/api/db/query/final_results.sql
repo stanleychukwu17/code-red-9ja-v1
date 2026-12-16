@@ -123,7 +123,8 @@ SELECT
   COUNT(*)::bigint AS uploaded_count,
   COUNT(*) FILTER (WHERE pu_outcome = 'disrupted')::bigint AS disrupted_count,
   COUNT(*) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count,
-  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count
+  COUNT(*) FILTER (WHERE result_status = 'disputed')::bigint AS agents_flagged_count,
+  COUNT(*) FILTER (WHERE pu_outcome = 'disrupted' AND matches_inec IS NOT NULL)::bigint AS disrupted_inec_uploaded_count
 FROM election_polling_unit_final_results
 WHERE election_id = sqlc.arg('election_id')
   AND party_id = sqlc.arg('party_id')
