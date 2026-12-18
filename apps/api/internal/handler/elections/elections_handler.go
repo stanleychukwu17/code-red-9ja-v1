@@ -12,7 +12,6 @@ import (
 	"free9ja/api/internal/utils"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
@@ -117,48 +116,6 @@ func parsePaginationParams(r *http.Request) (int, int64) {
 		}
 	}
 	return limit, cursor
-}
-
-func parseCommaSeparatedStrings(val string) []string {
-	if val == "" {
-		return nil
-	}
-	var res []string
-	for _, s := range strings.Split(val, ",") {
-		s = strings.TrimSpace(s)
-		if s != "" {
-			res = append(res, s)
-		}
-	}
-	return res
-}
-
-func parseCommaSeparatedInt32(val string) []int32 {
-	if val == "" {
-		return nil
-	}
-	var res []int32
-	for _, s := range strings.Split(val, ",") {
-		s = strings.TrimSpace(s)
-		if id, err := strconv.ParseInt(s, 10, 32); err == nil {
-			res = append(res, int32(id))
-		}
-	}
-	return res
-}
-
-func parseCommaSeparatedInt16(val string) []int16 {
-	if val == "" {
-		return nil
-	}
-	var res []int16
-	for _, s := range strings.Split(val, ",") {
-		s = strings.TrimSpace(s)
-		if id, err := strconv.ParseInt(s, 10, 16); err == nil {
-			res = append(res, int16(id))
-		}
-	}
-	return res
 }
 
 type UpdateElectionRequest struct {
@@ -540,10 +497,10 @@ func (h *Handler) ListElections(w http.ResponseWriter, r *http.Request) {
 	limit, cursor := parsePaginationParams(r)
 	query := r.URL.Query()
 
-	electionGroupIDs := parseCommaSeparatedInt32(query.Get("election_group_ids"))
+	electionGroupIDs := utils.ParseCommaSeparatedInts[int32](query.Get("election_group_ids"), 32)
 	if len(electionGroupIDs) == 0 {
 		if gid := query.Get("election_group_id"); gid != "" {
-			electionGroupIDs = parseCommaSeparatedInt32(gid)
+			electionGroupIDs = utils.ParseCommaSeparatedInts[int32](gid, 32)
 		}
 	}
 
@@ -582,10 +539,10 @@ func (h *Handler) ListElections(w http.ResponseWriter, r *http.Request) {
 		Search:           query.Get("search"),
 		CandidatePartyID: candidatePartyID,
 		ElectionGroupIDs: electionGroupIDs,
-		Scopes:           parseCommaSeparatedStrings(query.Get("scopes")),
-		Statuses:         parseCommaSeparatedStrings(query.Get("statuses")),
-		StateIDs:         parseCommaSeparatedInt16(query.Get("state_ids")),
-		OfficeIDs:        parseCommaSeparatedInt16(query.Get("office_ids")),
+		Scopes:           utils.ParseCommaSeparatedStrings(query.Get("scopes")),
+		Statuses:         utils.ParseCommaSeparatedStrings(query.Get("statuses")),
+		StateIDs:         utils.ParseCommaSeparatedInts[int16](query.Get("state_ids"), 16),
+		OfficeIDs:        utils.ParseCommaSeparatedInts[int16](query.Get("office_ids"), 16),
 		DateFrom:         query.Get("date_from"),
 		DateTo:           query.Get("date_to"),
 	}

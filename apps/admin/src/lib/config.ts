@@ -304,10 +304,27 @@ export const API_URL = {
     update: (key: string) => `${api}/admin/settings/${key}`,
   },
   userPreferences: `${api}/user_preferences`,
-  inecResultGrabbers: (args?: { limit?: number; cursor?: string | number }) => {
+  inecResultGrabbers: (args?: {
+    limit?: number;
+    cursor?: string | number;
+    election_group_ids?: number[];
+    scopes?: string[];
+    statuses?: string[];
+    state_ids?: number[];
+    office_ids?: number[];
+    date_from?: string;
+    date_to?: string;
+  }) => {
     const params = new URLSearchParams();
     if (args?.limit) params.append("limit", String(args.limit));
     if (args?.cursor) params.append("cursor", String(args.cursor));
+    if (args?.election_group_ids?.length) params.append("election_group_ids", args.election_group_ids.join(","));
+    if (args?.scopes?.length) params.append("scopes", args.scopes.join(","));
+    if (args?.statuses?.length) params.append("statuses", args.statuses.join(","));
+    if (args?.state_ids?.length) params.append("state_ids", args.state_ids.join(","));
+    if (args?.office_ids?.length) params.append("office_ids", args.office_ids.join(","));
+    if (args?.date_from) params.append("date_from", args.date_from);
+    if (args?.date_to) params.append("date_to", args.date_to);
     const qs = params.toString();
     return `${api}/admin/inec-result-grabbers${qs ? `?${qs}` : ""}`;
   },

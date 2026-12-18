@@ -43,6 +43,18 @@ FROM inec_result_grabber g
 JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
 WHERE (sqlc.narg('cursor')::bigint IS NULL OR g.id < sqlc.narg('cursor')::bigint)
+  AND (sqlc.narg('election_group_ids')::int[] IS NULL OR g.election_group_id = ANY(sqlc.narg('election_group_ids')::int[]))
+  AND (sqlc.narg('scopes')::text[] IS NULL OR e.scope = ANY(sqlc.narg('scopes')::text[]))
+  AND (
+    sqlc.narg('statuses')::text[] IS NULL
+    OR ('upcoming' = ANY(sqlc.narg('statuses')::text[]) AND e.election_date > sqlc.arg('today')::date + 1)
+    OR ('ongoing' = ANY(sqlc.narg('statuses')::text[]) AND e.election_date BETWEEN sqlc.arg('today')::date AND sqlc.arg('today')::date + 1)
+    OR ('ended' = ANY(sqlc.narg('statuses')::text[]) AND e.election_date < sqlc.arg('today')::date)
+  )
+  AND (sqlc.narg('state_ids')::smallint[] IS NULL OR e.state_id = ANY(sqlc.narg('state_ids')::smallint[]))
+  AND (sqlc.narg('office_ids')::smallint[] IS NULL OR e.office_id = ANY(sqlc.narg('office_ids')::smallint[]))
+  AND (sqlc.narg('date_from')::date IS NULL OR e.election_date >= sqlc.narg('date_from')::date)
+  AND (sqlc.narg('date_to')::date IS NULL OR e.election_date <= sqlc.narg('date_to')::date)
 ORDER BY g.id DESC
 LIMIT sqlc.arg('limit');
 

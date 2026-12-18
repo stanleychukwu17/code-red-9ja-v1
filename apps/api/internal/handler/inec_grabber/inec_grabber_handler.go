@@ -358,18 +358,29 @@ func (h *INECGrabberHandler) ResolveUnmatchedResult(w http.ResponseWriter, r *ht
 // @Failure      500 {object} map[string]interface{} "Internal server error"
 // @Router       /admin/inec-result-grabbers [get]
 func (h *INECGrabberHandler) ListGrabbers(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 {
 		limit = 20
 	}
 	var cursor *int64
-	if cStr := r.URL.Query().Get("cursor"); cStr != "" {
+	if cStr := q.Get("cursor"); cStr != "" {
 		if c, err := strconv.ParseInt(cStr, 10, 64); err == nil {
 			cursor = &c
 		}
 	}
 
-	grabbers, err := h.svc.ListGrabbersPaginated(r.Context(), cursor, int32(limit))
+	grabbers, err := h.svc.ListGrabbersPaginated(r.Context(), inecservice.ListGrabbersFilter{
+		Cursor:           cursor,
+		Limit:            int32(limit),
+		ElectionGroupIDs: utils.ParseCommaSeparatedInts[int32](q.Get("election_group_ids"), 32),
+		Scopes:           utils.ParseCommaSeparatedStrings(q.Get("scopes")),
+		Statuses:         utils.ParseCommaSeparatedStrings(q.Get("statuses")),
+		StateIDs:         utils.ParseCommaSeparatedInts[int16](q.Get("state_ids"), 16),
+		OfficeIDs:        utils.ParseCommaSeparatedInts[int16](q.Get("office_ids"), 16),
+		DateFrom:         q.Get("date_from"),
+		DateTo:           q.Get("date_to"),
+	})
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return

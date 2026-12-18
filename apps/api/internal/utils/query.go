@@ -36,3 +36,32 @@ func ParseQueryInt[T Integer](q url.Values, key string, defaultVal ...T) T {
 	return T(v)
 }
 
+// ParseCommaSeparatedStrings splits a comma-separated string into trimmed, non-empty values.
+func ParseCommaSeparatedStrings(val string) []string {
+	if val == "" {
+		return nil
+	}
+	var res []string
+	for _, s := range strings.Split(val, ",") {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			res = append(res, s)
+		}
+	}
+	return res
+}
+
+// ParseCommaSeparatedInts splits a comma-separated string into a slice of integers, skipping invalid entries.
+func ParseCommaSeparatedInts[T Integer](val string, bitSize int) []T {
+	if val == "" {
+		return nil
+	}
+	var res []T
+	for _, s := range strings.Split(val, ",") {
+		if id, err := strconv.ParseInt(strings.TrimSpace(s), 10, bitSize); err == nil {
+			res = append(res, T(id))
+		}
+	}
+	return res
+}
+

@@ -392,13 +392,33 @@ FROM inec_result_grabber g
 JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
 WHERE ($1::bigint IS NULL OR g.id < $1::bigint)
+  AND ($2::int[] IS NULL OR g.election_group_id = ANY($2::int[]))
+  AND ($3::text[] IS NULL OR e.scope = ANY($3::text[]))
+  AND (
+    $4::text[] IS NULL
+    OR ('upcoming' = ANY($4::text[]) AND e.election_date > $5::date + 1)
+    OR ('ongoing' = ANY($4::text[]) AND e.election_date BETWEEN $5::date AND $5::date + 1)
+    OR ('ended' = ANY($4::text[]) AND e.election_date < $5::date)
+  )
+  AND ($6::smallint[] IS NULL OR e.state_id = ANY($6::smallint[]))
+  AND ($7::smallint[] IS NULL OR e.office_id = ANY($7::smallint[]))
+  AND ($8::date IS NULL OR e.election_date >= $8::date)
+  AND ($9::date IS NULL OR e.election_date <= $9::date)
 ORDER BY g.id DESC
-LIMIT $2
+LIMIT $10
 `
 
 type ListINECResultGrabbersPaginatedParams struct {
-	Cursor pgtype.Int8 `json:"cursor"`
-	Limit  int32       `json:"limit"`
+	Cursor           pgtype.Int8 `json:"cursor"`
+	ElectionGroupIds []int32     `json:"election_group_ids"`
+	Scopes           []string    `json:"scopes"`
+	Statuses         []string    `json:"statuses"`
+	Today            pgtype.Date `json:"today"`
+	StateIds         []int16     `json:"state_ids"`
+	OfficeIds        []int16     `json:"office_ids"`
+	DateFrom         pgtype.Date `json:"date_from"`
+	DateTo           pgtype.Date `json:"date_to"`
+	Limit            int32       `json:"limit"`
 }
 
 type ListINECResultGrabbersPaginatedRow struct {
@@ -423,7 +443,18 @@ type ListINECResultGrabbersPaginatedRow struct {
 }
 
 func (q *Queries) ListINECResultGrabbersPaginated(ctx context.Context, arg ListINECResultGrabbersPaginatedParams) ([]ListINECResultGrabbersPaginatedRow, error) {
-	rows, err := q.db.Query(ctx, listINECResultGrabbersPaginated, arg.Cursor, arg.Limit)
+	rows, err := q.db.Query(ctx, listINECResultGrabbersPaginated,
+		arg.Cursor,
+		arg.ElectionGroupIds,
+		arg.Scopes,
+		arg.Statuses,
+		arg.Today,
+		arg.StateIds,
+		arg.OfficeIds,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}

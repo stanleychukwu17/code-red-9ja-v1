@@ -224,7 +224,11 @@ export type ResetResultsSimulationResponse = {
   deleted_inec_results: number;
 };
 
-async function postSimulationJson<T>(url: string, body: unknown, fallbackError: string) {
+async function postSimulationJson<T>(
+  url: string,
+  body: unknown,
+  fallbackError: string,
+): Promise<{ success: boolean; data?: T; message?: string }> {
   try {
     return await apiFetchJson<{ success: boolean; data?: T; message?: string }>(url, {
       method: "POST",

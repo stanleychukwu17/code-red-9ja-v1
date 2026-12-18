@@ -9,6 +9,13 @@ export const getINECResultGrabbers = createServerFn({ method: "GET" })
         | {
             limit?: number;
             cursor?: string | number;
+            election_group_ids?: number[];
+            scopes?: string[];
+            statuses?: string[];
+            state_ids?: number[];
+            office_ids?: number[];
+            date_from?: string;
+            date_to?: string;
           }
         | undefined,
     ) => data,
@@ -16,7 +23,17 @@ export const getINECResultGrabbers = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     try {
       return await apiFetchJson(
-        API_URL.inecResultGrabbers({ limit: data?.limit, cursor: data?.cursor }),
+        API_URL.inecResultGrabbers({
+          limit: data?.limit,
+          cursor: data?.cursor,
+          election_group_ids: data?.election_group_ids,
+          scopes: data?.scopes,
+          statuses: data?.statuses,
+          state_ids: data?.state_ids,
+          office_ids: data?.office_ids,
+          date_from: data?.date_from,
+          date_to: data?.date_to,
+        }),
       );
     } catch (error: any) {
       return {

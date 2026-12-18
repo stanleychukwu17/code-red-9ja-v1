@@ -1736,15 +1736,37 @@ func (s *INECGrabberService) ResolveUnmatchedResult(
 	})
 }
 
+// ListGrabbersFilter defines filtering and pagination options for listing INEC result grabbers.
+type ListGrabbersFilter struct {
+	Cursor           *int64
+	Limit            int32
+	ElectionGroupIDs []int32
+	Scopes           []string
+	Statuses         []string
+	StateIDs         []int16
+	OfficeIDs        []int16
+	DateFrom         string
+	DateTo           string
+}
+
 // ListGrabbersPaginated returns cursor-paginated INEC result grabbers for the admin table.
-func (s *INECGrabberService) ListGrabbersPaginated(ctx context.Context, cursor *int64, limit int32) ([]queries.ListINECResultGrabbersPaginatedRow, error) {
+func (s *INECGrabberService) ListGrabbersPaginated(ctx context.Context, filter ListGrabbersFilter) ([]queries.ListINECResultGrabbersPaginatedRow, error) {
+	limit := filter.Limit
 	if limit <= 0 {
 		limit = 20
 	}
-	cur := utils.PgInt8FromPtr(cursor)
+	cur := utils.PgInt8FromPtr(filter.Cursor)
 	rows, err := s.queries.ListINECResultGrabbersPaginated(ctx, queries.ListINECResultGrabbersPaginatedParams{
-		Cursor: cur,
-		Limit:  limit,
+		Cursor:           cur,
+		Limit:            limit,
+		ElectionGroupIds: filter.ElectionGroupIDs,
+		Scopes:           filter.Scopes,
+		Statuses:         filter.Statuses,
+		Today:            pgtype.Date{Time: utils.LagosDate(time.Now()), Valid: true},
+		StateIds:         filter.StateIDs,
+		OfficeIds:        filter.OfficeIDs,
+		DateFrom:         utils.PgDateFromString(filter.DateFrom),
+		DateTo:           utils.PgDateFromString(filter.DateTo),
 	})
 	if err != nil {
 		return nil, err

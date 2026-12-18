@@ -54,22 +54,26 @@ export function ResultsSimulationSection({
   const [mix, setMix] = useState<ResultsSimulationMixPercentages>(DEFAULT_MIX);
   const [lastRun, setLastRun] = useState<RunResultsSimulationResponse | null>(null);
 
+  // Load reference lists for election groups, political parties, and Nigerian states
   const { data: electionGroups = [] } = useElectionGroups();
   const { data: parties = [] } = useParties();
   const { data: states = [] } = useNigeriaStates();
 
+  // Default to the first election group once loaded
   useEffect(() => {
     if (electionGroupId === 0 && electionGroups.length > 0) {
       setElectionGroupId(electionGroups[0]!.id);
     }
   }, [electionGroupId, electionGroups, setElectionGroupId]);
 
+  // Default to the first party once loaded
   useEffect(() => {
     if (partyId === 0 && parties.length > 0) {
       setPartyId(parties[0]!.id);
     }
   }, [partyId, parties, setPartyId]);
 
+  // Fetch elections belonging to the selected election group
   const { data: elections = [] } = useQuery({
     queryKey: ["simulation-elections", electionGroupId],
     queryFn: async () => {
@@ -77,32 +81,36 @@ export function ResultsSimulationSection({
       return res?.data?.elections ?? [];
     },
     enabled: electionGroupId > 0,
-    staleTime: 60 * 1000,
+    staleTime: Infinity,
   });
 
+  // Auto-select the first election when the group changes or the current election is no longer in the list
   useEffect(() => {
     if (elections.length > 0 && !elections.some((e: any) => e.id === electionId)) {
       setElectionId(elections[0].id);
     }
   }, [elections, electionId]);
 
+  // Lock state selection to the election's fixed state_id when the election is state-scoped
   const selectedElection = elections.find((e: any) => e.id === electionId);
   const electionFixedStateId = selectedElection?.state_id ? Number(selectedElection.state_id) : undefined;
   const effectiveStateIds = electionFixedStateId ? [electionFixedStateId] : selectedStateIds;
 
+  // Fetch simulation readiness stats (agent/PU counts, media pool, existing results); kept fresh via manual invalidation on run/reset
   const { data: statsRes } = useQuery({
     queryKey: ["resultsSimulationStats", electionGroupId, electionId, partyId, effectiveStateIds],
-    queryFn: () =>
-      getResultsSimulationStats({
-        data: {
-          election_group_id: electionGroupId,
-          election_id: electionId,
-          party_id: partyId,
-          state_ids: effectiveStateIds.length > 0 ? effectiveStateIds : undefined,
-        },
-      }),
+    queryFn: () => getResultsSimulationStats({
+      data: {
+        election_group_id: electionGroupId,
+        election_id: electionId,
+        party_id: partyId,
+        state_ids: effectiveStateIds.length > 0 ? effectiveStateIds : undefined,
+      },
+    }),
     enabled: electionGroupId > 0 && electionId > 0 && partyId > 0,
+    staleTime: Infinity,
   });
+
 
   const stats = statsRes?.data;
   const totalPct = Object.values(mix).reduce((acc, v) => acc + (Number(v) || 0), 0);
@@ -261,11 +269,10 @@ export function ResultsSimulationSection({
                     key={st.id}
                     type="button"
                     onClick={() => toggleState(st.id)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
-                    }`}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${active
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
+                      }`}
                   >
                     {st.name}
                   </button>
@@ -302,9 +309,8 @@ export function ResultsSimulationSection({
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-foreground">2. Result Outcome Mix</h2>
           <span
-            className={`text-xs font-bold tabular-nums ${
-              totalPct === 100 ? "text-emerald-600" : "text-amber-600"
-            }`}
+            className={`text-xs font-bold tabular-nums ${totalPct === 100 ? "text-emerald-600" : "text-amber-600"
+              }`}
           >
             Total: {totalPct}%
           </span>

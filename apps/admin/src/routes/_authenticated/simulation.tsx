@@ -7,13 +7,25 @@ import { DemoRunnerSection } from "#/components/simulation/DemoRunnerSection";
 import { ResultsSimulationSection } from "#/components/simulation/ResultsSimulationSection";
 import { TargetScopeSection } from "#/components/simulation/TargetScopeSection";
 
+type SimulationTab = "updates" | "results";
+
+type SimulationSearch = {
+  tab: SimulationTab;
+};
+
 export const Route = createFileRoute("/_authenticated/simulation")({
+  validateSearch: (search: Record<string, unknown>): SimulationSearch => ({
+    tab: search.tab === "results" ? "results" : "updates",
+  }),
   head: () => getPageHeader({ title: "Election Simulation" }),
   component: SimulationPage,
 });
 
 function SimulationPage() {
-  const [activeTab, setActiveTab] = useState<"updates" | "results">("updates");
+  const { tab: activeTab } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setActiveTab = (tab: SimulationTab) =>
+    navigate({ search: (prev) => ({ ...prev, tab }), replace: true });
   const [electionGroupId, setElectionGroupId] = useState<number>(0);
   const [partyId, setPartyId] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);

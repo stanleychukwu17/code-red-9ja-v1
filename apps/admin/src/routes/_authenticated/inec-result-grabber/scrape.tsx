@@ -3,14 +3,8 @@ import { getPageHeader } from "#/lib/shared/meta";
 import { useState } from "react";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { INEC_RESULT_GRABBER_TABS } from "./-data";
-import {
-  DiscoverElectionsCard,
-  type DiscoverFilter,
-} from "./-components/DiscoverElectionsCard";
-import {
-  PinINECElectionCard,
-  type INECElectionPreview,
-} from "./-components/PinINECElectionCard";
+import { DiscoverElectionsCard, type DiscoverFilter } from "./-components/DiscoverElectionsCard";
+import { PinINECElectionCard, type INECElectionPreview } from "./-components/PinINECElectionCard";
 import { SyncMongoIDsCard } from "./-components/SyncMongoIDsCard";
 import { discoverINECElections } from "#/lib/server/inec_grabber";
 import { useQuery } from "@tanstack/react-query";
@@ -21,16 +15,8 @@ export const Route = createFileRoute("/_authenticated/inec-result-grabber/scrape
 });
 
 function RouteComponent() {
-  const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>({
-    officeId: "",
-    stateId: "",
-    year: "2023",
-  });
-  const [discoverParams, setDiscoverParams] = useState<{
-    officeId: string;
-    stateId?: string;
-    year?: number;
-  } | null>(null);
+  const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>({ officeId: "", stateId: "", year: "2023" });
+  const [discoverParams, setDiscoverParams] = useState<{ officeId: string; stateId?: string; year?: number } | null>(null);
   const [selectedInecElectionId, setSelectedInecElectionId] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
 
