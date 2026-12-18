@@ -21,9 +21,7 @@ import { Route as AuthenticatedPartyShortNamePartyMembersRouteImport } from './r
 import { Route as AuthenticatedPartyShortNamePartiesRouteImport } from './routes/_authenticated/$partyShortName/parties'
 import { Route as AuthenticatedPartyShortNameMarketingRouteImport } from './routes/_authenticated/$partyShortName/marketing'
 import { Route as AuthenticatedPartyShortNameElectionsRouteImport } from './routes/_authenticated/$partyShortName/elections'
-import { Route as AuthenticatedPartyShortNameElectionRaceRouteImport } from './routes/_authenticated/$partyShortName/election-race'
 import { Route as AuthenticatedPartyShortNameCoverageRouteImport } from './routes/_authenticated/$partyShortName/coverage'
-import { Route as AuthenticatedPartyShortNameCandidateResultsRouteImport } from './routes/_authenticated/$partyShortName/candidate-results'
 import { Route as AuthenticatedPartyShortNameBodiesRouteImport } from './routes/_authenticated/$partyShortName/bodies'
 import { Route as AuthenticatedPartyShortNameApplicationsRouteImport } from './routes/_authenticated/$partyShortName/applications'
 import { Route as AuthenticatedPartyShortNameAgentsRouteImport } from './routes/_authenticated/$partyShortName/agents'
@@ -31,7 +29,6 @@ import { Route as AuthenticatedPartyShortNameWalletIndexRouteImport } from './ro
 import { Route as AuthenticatedPartyShortNameMarketingIndexRouteImport } from './routes/_authenticated/$partyShortName/marketing/index'
 import { Route as AuthenticatedPartyShortNameHomeIndexRouteImport } from './routes/_authenticated/$partyShortName/home/index'
 import { Route as AuthenticatedPartyShortNameElectionsIndexRouteImport } from './routes/_authenticated/$partyShortName/elections/index'
-import { Route as AuthenticatedPartyShortNameElectionRaceIndexRouteImport } from './routes/_authenticated/$partyShortName/election-race/index'
 import { Route as AuthenticatedPartyShortNameCoverageIndexRouteImport } from './routes/_authenticated/$partyShortName/coverage/index'
 import { Route as AuthenticatedPartyShortNameApplicationsIndexRouteImport } from './routes/_authenticated/$partyShortName/applications/index'
 import { Route as AuthenticatedPartyShortNameAgentsIndexRouteImport } from './routes/_authenticated/$partyShortName/agents/index'
@@ -44,9 +41,6 @@ import { Route as AuthenticatedPartyShortNamePartyMembersBlockedRouteImport } fr
 import { Route as AuthenticatedPartyShortNameHomeElectionDayRouteImport } from './routes/_authenticated/$partyShortName/home/election-day'
 import { Route as AuthenticatedPartyShortNameElectionsInstancesRouteImport } from './routes/_authenticated/$partyShortName/elections/instances'
 import { Route as AuthenticatedPartyShortNameElectionsElectionIdRouteImport } from './routes/_authenticated/$partyShortName/elections/$electionId'
-import { Route as AuthenticatedPartyShortNameElectionRaceOperationsRouteImport } from './routes/_authenticated/$partyShortName/election-race/operations'
-import { Route as AuthenticatedPartyShortNameElectionRaceElectoralUnitsRouteImport } from './routes/_authenticated/$partyShortName/election-race/electoral-units'
-import { Route as AuthenticatedPartyShortNameElectionRaceCandidatesRouteImport } from './routes/_authenticated/$partyShortName/election-race/candidates'
 import { Route as AuthenticatedPartyShortNameApplicationsRejectedRouteImport } from './routes/_authenticated/$partyShortName/applications/rejected'
 import { Route as AuthenticatedPartyShortNameApplicationsAcceptedRouteImport } from './routes/_authenticated/$partyShortName/applications/accepted'
 import { Route as AuthenticatedPartyShortNameAgentsWardSupervisorRouteImport } from './routes/_authenticated/$partyShortName/agents/ward-supervisor'
@@ -126,22 +120,10 @@ const AuthenticatedPartyShortNameElectionsRoute =
     path: '/elections',
     getParentRoute: () => AuthenticatedPartyShortNameRoute,
   } as any)
-const AuthenticatedPartyShortNameElectionRaceRoute =
-  AuthenticatedPartyShortNameElectionRaceRouteImport.update({
-    id: '/election-race',
-    path: '/election-race',
-    getParentRoute: () => AuthenticatedPartyShortNameRoute,
-  } as any)
 const AuthenticatedPartyShortNameCoverageRoute =
   AuthenticatedPartyShortNameCoverageRouteImport.update({
     id: '/coverage',
     path: '/coverage',
-    getParentRoute: () => AuthenticatedPartyShortNameRoute,
-  } as any)
-const AuthenticatedPartyShortNameCandidateResultsRoute =
-  AuthenticatedPartyShortNameCandidateResultsRouteImport.update({
-    id: '/candidate-results',
-    path: '/candidate-results',
     getParentRoute: () => AuthenticatedPartyShortNameRoute,
   } as any)
 const AuthenticatedPartyShortNameBodiesRoute =
@@ -185,12 +167,6 @@ const AuthenticatedPartyShortNameElectionsIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => AuthenticatedPartyShortNameElectionsRoute,
-  } as any)
-const AuthenticatedPartyShortNameElectionRaceIndexRoute =
-  AuthenticatedPartyShortNameElectionRaceIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedPartyShortNameElectionRaceRoute,
   } as any)
 const AuthenticatedPartyShortNameCoverageIndexRoute =
   AuthenticatedPartyShortNameCoverageIndexRouteImport.update({
@@ -263,24 +239,6 @@ const AuthenticatedPartyShortNameElectionsElectionIdRoute =
     id: '/$electionId',
     path: '/$electionId',
     getParentRoute: () => AuthenticatedPartyShortNameElectionsRoute,
-  } as any)
-const AuthenticatedPartyShortNameElectionRaceOperationsRoute =
-  AuthenticatedPartyShortNameElectionRaceOperationsRouteImport.update({
-    id: '/operations',
-    path: '/operations',
-    getParentRoute: () => AuthenticatedPartyShortNameElectionRaceRoute,
-  } as any)
-const AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute =
-  AuthenticatedPartyShortNameElectionRaceElectoralUnitsRouteImport.update({
-    id: '/electoral-units',
-    path: '/electoral-units',
-    getParentRoute: () => AuthenticatedPartyShortNameElectionRaceRoute,
-  } as any)
-const AuthenticatedPartyShortNameElectionRaceCandidatesRoute =
-  AuthenticatedPartyShortNameElectionRaceCandidatesRouteImport.update({
-    id: '/candidates',
-    path: '/candidates',
-    getParentRoute: () => AuthenticatedPartyShortNameElectionRaceRoute,
   } as any)
 const AuthenticatedPartyShortNameApplicationsRejectedRoute =
   AuthenticatedPartyShortNameApplicationsRejectedRouteImport.update({
@@ -364,9 +322,7 @@ export interface FileRoutesByFullPath {
   '/$partyShortName/agents': typeof AuthenticatedPartyShortNameAgentsRouteWithChildren
   '/$partyShortName/applications': typeof AuthenticatedPartyShortNameApplicationsRouteWithChildren
   '/$partyShortName/bodies': typeof AuthenticatedPartyShortNameBodiesRoute
-  '/$partyShortName/candidate-results': typeof AuthenticatedPartyShortNameCandidateResultsRoute
   '/$partyShortName/coverage': typeof AuthenticatedPartyShortNameCoverageRouteWithChildren
-  '/$partyShortName/election-race': typeof AuthenticatedPartyShortNameElectionRaceRouteWithChildren
   '/$partyShortName/elections': typeof AuthenticatedPartyShortNameElectionsRouteWithChildren
   '/$partyShortName/marketing': typeof AuthenticatedPartyShortNameMarketingRouteWithChildren
   '/$partyShortName/parties': typeof AuthenticatedPartyShortNamePartiesRoute
@@ -381,9 +337,6 @@ export interface FileRoutesByFullPath {
   '/$partyShortName/agents/ward-supervisor': typeof AuthenticatedPartyShortNameAgentsWardSupervisorRoute
   '/$partyShortName/applications/accepted': typeof AuthenticatedPartyShortNameApplicationsAcceptedRoute
   '/$partyShortName/applications/rejected': typeof AuthenticatedPartyShortNameApplicationsRejectedRoute
-  '/$partyShortName/election-race/candidates': typeof AuthenticatedPartyShortNameElectionRaceCandidatesRoute
-  '/$partyShortName/election-race/electoral-units': typeof AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute
-  '/$partyShortName/election-race/operations': typeof AuthenticatedPartyShortNameElectionRaceOperationsRoute
   '/$partyShortName/elections/$electionId': typeof AuthenticatedPartyShortNameElectionsElectionIdRoute
   '/$partyShortName/elections/instances': typeof AuthenticatedPartyShortNameElectionsInstancesRoute
   '/$partyShortName/home/election-day': typeof AuthenticatedPartyShortNameHomeElectionDayRoute
@@ -396,7 +349,6 @@ export interface FileRoutesByFullPath {
   '/$partyShortName/agents/': typeof AuthenticatedPartyShortNameAgentsIndexRoute
   '/$partyShortName/applications/': typeof AuthenticatedPartyShortNameApplicationsIndexRoute
   '/$partyShortName/coverage/': typeof AuthenticatedPartyShortNameCoverageIndexRoute
-  '/$partyShortName/election-race/': typeof AuthenticatedPartyShortNameElectionRaceIndexRoute
   '/$partyShortName/elections/': typeof AuthenticatedPartyShortNameElectionsIndexRoute
   '/$partyShortName/home/': typeof AuthenticatedPartyShortNameHomeIndexRoute
   '/$partyShortName/marketing/': typeof AuthenticatedPartyShortNameMarketingIndexRoute
@@ -413,7 +365,6 @@ export interface FileRoutesByTo {
   '/parties': typeof AuthenticatedPartiesRoute
   '/auth/login': typeof AuthLoginRoute
   '/$partyShortName/bodies': typeof AuthenticatedPartyShortNameBodiesRoute
-  '/$partyShortName/candidate-results': typeof AuthenticatedPartyShortNameCandidateResultsRoute
   '/$partyShortName/parties': typeof AuthenticatedPartyShortNamePartiesRoute
   '/$partyShortName/party-members': typeof AuthenticatedPartyShortNamePartyMembersRouteWithChildren
   '/$partyShortName/users': typeof AuthenticatedPartyShortNameUsersRoute
@@ -423,9 +374,6 @@ export interface FileRoutesByTo {
   '/$partyShortName/agents/ward-supervisor': typeof AuthenticatedPartyShortNameAgentsWardSupervisorRoute
   '/$partyShortName/applications/accepted': typeof AuthenticatedPartyShortNameApplicationsAcceptedRoute
   '/$partyShortName/applications/rejected': typeof AuthenticatedPartyShortNameApplicationsRejectedRoute
-  '/$partyShortName/election-race/candidates': typeof AuthenticatedPartyShortNameElectionRaceCandidatesRoute
-  '/$partyShortName/election-race/electoral-units': typeof AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute
-  '/$partyShortName/election-race/operations': typeof AuthenticatedPartyShortNameElectionRaceOperationsRoute
   '/$partyShortName/elections/$electionId': typeof AuthenticatedPartyShortNameElectionsElectionIdRoute
   '/$partyShortName/elections/instances': typeof AuthenticatedPartyShortNameElectionsInstancesRoute
   '/$partyShortName/home/election-day': typeof AuthenticatedPartyShortNameHomeElectionDayRoute
@@ -438,7 +386,6 @@ export interface FileRoutesByTo {
   '/$partyShortName/agents': typeof AuthenticatedPartyShortNameAgentsIndexRoute
   '/$partyShortName/applications': typeof AuthenticatedPartyShortNameApplicationsIndexRoute
   '/$partyShortName/coverage': typeof AuthenticatedPartyShortNameCoverageIndexRoute
-  '/$partyShortName/election-race': typeof AuthenticatedPartyShortNameElectionRaceIndexRoute
   '/$partyShortName/elections': typeof AuthenticatedPartyShortNameElectionsIndexRoute
   '/$partyShortName/home': typeof AuthenticatedPartyShortNameHomeIndexRoute
   '/$partyShortName/marketing': typeof AuthenticatedPartyShortNameMarketingIndexRoute
@@ -459,9 +406,7 @@ export interface FileRoutesById {
   '/_authenticated/$partyShortName/agents': typeof AuthenticatedPartyShortNameAgentsRouteWithChildren
   '/_authenticated/$partyShortName/applications': typeof AuthenticatedPartyShortNameApplicationsRouteWithChildren
   '/_authenticated/$partyShortName/bodies': typeof AuthenticatedPartyShortNameBodiesRoute
-  '/_authenticated/$partyShortName/candidate-results': typeof AuthenticatedPartyShortNameCandidateResultsRoute
   '/_authenticated/$partyShortName/coverage': typeof AuthenticatedPartyShortNameCoverageRouteWithChildren
-  '/_authenticated/$partyShortName/election-race': typeof AuthenticatedPartyShortNameElectionRaceRouteWithChildren
   '/_authenticated/$partyShortName/elections': typeof AuthenticatedPartyShortNameElectionsRouteWithChildren
   '/_authenticated/$partyShortName/marketing': typeof AuthenticatedPartyShortNameMarketingRouteWithChildren
   '/_authenticated/$partyShortName/parties': typeof AuthenticatedPartyShortNamePartiesRoute
@@ -476,9 +421,6 @@ export interface FileRoutesById {
   '/_authenticated/$partyShortName/agents/ward-supervisor': typeof AuthenticatedPartyShortNameAgentsWardSupervisorRoute
   '/_authenticated/$partyShortName/applications/accepted': typeof AuthenticatedPartyShortNameApplicationsAcceptedRoute
   '/_authenticated/$partyShortName/applications/rejected': typeof AuthenticatedPartyShortNameApplicationsRejectedRoute
-  '/_authenticated/$partyShortName/election-race/candidates': typeof AuthenticatedPartyShortNameElectionRaceCandidatesRoute
-  '/_authenticated/$partyShortName/election-race/electoral-units': typeof AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute
-  '/_authenticated/$partyShortName/election-race/operations': typeof AuthenticatedPartyShortNameElectionRaceOperationsRoute
   '/_authenticated/$partyShortName/elections/$electionId': typeof AuthenticatedPartyShortNameElectionsElectionIdRoute
   '/_authenticated/$partyShortName/elections/instances': typeof AuthenticatedPartyShortNameElectionsInstancesRoute
   '/_authenticated/$partyShortName/home/election-day': typeof AuthenticatedPartyShortNameHomeElectionDayRoute
@@ -491,7 +433,6 @@ export interface FileRoutesById {
   '/_authenticated/$partyShortName/agents/': typeof AuthenticatedPartyShortNameAgentsIndexRoute
   '/_authenticated/$partyShortName/applications/': typeof AuthenticatedPartyShortNameApplicationsIndexRoute
   '/_authenticated/$partyShortName/coverage/': typeof AuthenticatedPartyShortNameCoverageIndexRoute
-  '/_authenticated/$partyShortName/election-race/': typeof AuthenticatedPartyShortNameElectionRaceIndexRoute
   '/_authenticated/$partyShortName/elections/': typeof AuthenticatedPartyShortNameElectionsIndexRoute
   '/_authenticated/$partyShortName/home/': typeof AuthenticatedPartyShortNameHomeIndexRoute
   '/_authenticated/$partyShortName/marketing/': typeof AuthenticatedPartyShortNameMarketingIndexRoute
@@ -512,9 +453,7 @@ export interface FileRouteTypes {
     | '/$partyShortName/agents'
     | '/$partyShortName/applications'
     | '/$partyShortName/bodies'
-    | '/$partyShortName/candidate-results'
     | '/$partyShortName/coverage'
-    | '/$partyShortName/election-race'
     | '/$partyShortName/elections'
     | '/$partyShortName/marketing'
     | '/$partyShortName/parties'
@@ -529,9 +468,6 @@ export interface FileRouteTypes {
     | '/$partyShortName/agents/ward-supervisor'
     | '/$partyShortName/applications/accepted'
     | '/$partyShortName/applications/rejected'
-    | '/$partyShortName/election-race/candidates'
-    | '/$partyShortName/election-race/electoral-units'
-    | '/$partyShortName/election-race/operations'
     | '/$partyShortName/elections/$electionId'
     | '/$partyShortName/elections/instances'
     | '/$partyShortName/home/election-day'
@@ -544,7 +480,6 @@ export interface FileRouteTypes {
     | '/$partyShortName/agents/'
     | '/$partyShortName/applications/'
     | '/$partyShortName/coverage/'
-    | '/$partyShortName/election-race/'
     | '/$partyShortName/elections/'
     | '/$partyShortName/home/'
     | '/$partyShortName/marketing/'
@@ -561,7 +496,6 @@ export interface FileRouteTypes {
     | '/parties'
     | '/auth/login'
     | '/$partyShortName/bodies'
-    | '/$partyShortName/candidate-results'
     | '/$partyShortName/parties'
     | '/$partyShortName/party-members'
     | '/$partyShortName/users'
@@ -571,9 +505,6 @@ export interface FileRouteTypes {
     | '/$partyShortName/agents/ward-supervisor'
     | '/$partyShortName/applications/accepted'
     | '/$partyShortName/applications/rejected'
-    | '/$partyShortName/election-race/candidates'
-    | '/$partyShortName/election-race/electoral-units'
-    | '/$partyShortName/election-race/operations'
     | '/$partyShortName/elections/$electionId'
     | '/$partyShortName/elections/instances'
     | '/$partyShortName/home/election-day'
@@ -586,7 +517,6 @@ export interface FileRouteTypes {
     | '/$partyShortName/agents'
     | '/$partyShortName/applications'
     | '/$partyShortName/coverage'
-    | '/$partyShortName/election-race'
     | '/$partyShortName/elections'
     | '/$partyShortName/home'
     | '/$partyShortName/marketing'
@@ -606,9 +536,7 @@ export interface FileRouteTypes {
     | '/_authenticated/$partyShortName/agents'
     | '/_authenticated/$partyShortName/applications'
     | '/_authenticated/$partyShortName/bodies'
-    | '/_authenticated/$partyShortName/candidate-results'
     | '/_authenticated/$partyShortName/coverage'
-    | '/_authenticated/$partyShortName/election-race'
     | '/_authenticated/$partyShortName/elections'
     | '/_authenticated/$partyShortName/marketing'
     | '/_authenticated/$partyShortName/parties'
@@ -623,9 +551,6 @@ export interface FileRouteTypes {
     | '/_authenticated/$partyShortName/agents/ward-supervisor'
     | '/_authenticated/$partyShortName/applications/accepted'
     | '/_authenticated/$partyShortName/applications/rejected'
-    | '/_authenticated/$partyShortName/election-race/candidates'
-    | '/_authenticated/$partyShortName/election-race/electoral-units'
-    | '/_authenticated/$partyShortName/election-race/operations'
     | '/_authenticated/$partyShortName/elections/$electionId'
     | '/_authenticated/$partyShortName/elections/instances'
     | '/_authenticated/$partyShortName/home/election-day'
@@ -638,7 +563,6 @@ export interface FileRouteTypes {
     | '/_authenticated/$partyShortName/agents/'
     | '/_authenticated/$partyShortName/applications/'
     | '/_authenticated/$partyShortName/coverage/'
-    | '/_authenticated/$partyShortName/election-race/'
     | '/_authenticated/$partyShortName/elections/'
     | '/_authenticated/$partyShortName/home/'
     | '/_authenticated/$partyShortName/marketing/'
@@ -741,25 +665,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartyShortNameElectionsRouteImport
       parentRoute: typeof AuthenticatedPartyShortNameRoute
     }
-    '/_authenticated/$partyShortName/election-race': {
-      id: '/_authenticated/$partyShortName/election-race'
-      path: '/election-race'
-      fullPath: '/$partyShortName/election-race'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameElectionRaceRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameRoute
-    }
     '/_authenticated/$partyShortName/coverage': {
       id: '/_authenticated/$partyShortName/coverage'
       path: '/coverage'
       fullPath: '/$partyShortName/coverage'
       preLoaderRoute: typeof AuthenticatedPartyShortNameCoverageRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameRoute
-    }
-    '/_authenticated/$partyShortName/candidate-results': {
-      id: '/_authenticated/$partyShortName/candidate-results'
-      path: '/candidate-results'
-      fullPath: '/$partyShortName/candidate-results'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameCandidateResultsRouteImport
       parentRoute: typeof AuthenticatedPartyShortNameRoute
     }
     '/_authenticated/$partyShortName/bodies': {
@@ -810,13 +720,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/$partyShortName/elections/'
       preLoaderRoute: typeof AuthenticatedPartyShortNameElectionsIndexRouteImport
       parentRoute: typeof AuthenticatedPartyShortNameElectionsRoute
-    }
-    '/_authenticated/$partyShortName/election-race/': {
-      id: '/_authenticated/$partyShortName/election-race/'
-      path: '/'
-      fullPath: '/$partyShortName/election-race/'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameElectionRaceIndexRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameElectionRaceRoute
     }
     '/_authenticated/$partyShortName/coverage/': {
       id: '/_authenticated/$partyShortName/coverage/'
@@ -901,27 +804,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/$partyShortName/elections/$electionId'
       preLoaderRoute: typeof AuthenticatedPartyShortNameElectionsElectionIdRouteImport
       parentRoute: typeof AuthenticatedPartyShortNameElectionsRoute
-    }
-    '/_authenticated/$partyShortName/election-race/operations': {
-      id: '/_authenticated/$partyShortName/election-race/operations'
-      path: '/operations'
-      fullPath: '/$partyShortName/election-race/operations'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameElectionRaceOperationsRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameElectionRaceRoute
-    }
-    '/_authenticated/$partyShortName/election-race/electoral-units': {
-      id: '/_authenticated/$partyShortName/election-race/electoral-units'
-      path: '/electoral-units'
-      fullPath: '/$partyShortName/election-race/electoral-units'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameElectionRaceElectoralUnitsRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameElectionRaceRoute
-    }
-    '/_authenticated/$partyShortName/election-race/candidates': {
-      id: '/_authenticated/$partyShortName/election-race/candidates'
-      path: '/candidates'
-      fullPath: '/$partyShortName/election-race/candidates'
-      preLoaderRoute: typeof AuthenticatedPartyShortNameElectionRaceCandidatesRouteImport
-      parentRoute: typeof AuthenticatedPartyShortNameElectionRaceRoute
     }
     '/_authenticated/$partyShortName/applications/rejected': {
       id: '/_authenticated/$partyShortName/applications/rejected'
@@ -1073,30 +955,6 @@ const AuthenticatedPartyShortNameCoverageRouteWithChildren =
     AuthenticatedPartyShortNameCoverageRouteChildren,
   )
 
-interface AuthenticatedPartyShortNameElectionRaceRouteChildren {
-  AuthenticatedPartyShortNameElectionRaceCandidatesRoute: typeof AuthenticatedPartyShortNameElectionRaceCandidatesRoute
-  AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute: typeof AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute
-  AuthenticatedPartyShortNameElectionRaceOperationsRoute: typeof AuthenticatedPartyShortNameElectionRaceOperationsRoute
-  AuthenticatedPartyShortNameElectionRaceIndexRoute: typeof AuthenticatedPartyShortNameElectionRaceIndexRoute
-}
-
-const AuthenticatedPartyShortNameElectionRaceRouteChildren: AuthenticatedPartyShortNameElectionRaceRouteChildren =
-  {
-    AuthenticatedPartyShortNameElectionRaceCandidatesRoute:
-      AuthenticatedPartyShortNameElectionRaceCandidatesRoute,
-    AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute:
-      AuthenticatedPartyShortNameElectionRaceElectoralUnitsRoute,
-    AuthenticatedPartyShortNameElectionRaceOperationsRoute:
-      AuthenticatedPartyShortNameElectionRaceOperationsRoute,
-    AuthenticatedPartyShortNameElectionRaceIndexRoute:
-      AuthenticatedPartyShortNameElectionRaceIndexRoute,
-  }
-
-const AuthenticatedPartyShortNameElectionRaceRouteWithChildren =
-  AuthenticatedPartyShortNameElectionRaceRoute._addFileChildren(
-    AuthenticatedPartyShortNameElectionRaceRouteChildren,
-  )
-
 interface AuthenticatedPartyShortNameElectionsRouteChildren {
   AuthenticatedPartyShortNameElectionsElectionIdRoute: typeof AuthenticatedPartyShortNameElectionsElectionIdRoute
   AuthenticatedPartyShortNameElectionsInstancesRoute: typeof AuthenticatedPartyShortNameElectionsInstancesRoute
@@ -1218,9 +1076,7 @@ interface AuthenticatedPartyShortNameRouteChildren {
   AuthenticatedPartyShortNameAgentsRoute: typeof AuthenticatedPartyShortNameAgentsRouteWithChildren
   AuthenticatedPartyShortNameApplicationsRoute: typeof AuthenticatedPartyShortNameApplicationsRouteWithChildren
   AuthenticatedPartyShortNameBodiesRoute: typeof AuthenticatedPartyShortNameBodiesRoute
-  AuthenticatedPartyShortNameCandidateResultsRoute: typeof AuthenticatedPartyShortNameCandidateResultsRoute
   AuthenticatedPartyShortNameCoverageRoute: typeof AuthenticatedPartyShortNameCoverageRouteWithChildren
-  AuthenticatedPartyShortNameElectionRaceRoute: typeof AuthenticatedPartyShortNameElectionRaceRouteWithChildren
   AuthenticatedPartyShortNameElectionsRoute: typeof AuthenticatedPartyShortNameElectionsRouteWithChildren
   AuthenticatedPartyShortNameMarketingRoute: typeof AuthenticatedPartyShortNameMarketingRouteWithChildren
   AuthenticatedPartyShortNamePartiesRoute: typeof AuthenticatedPartyShortNamePartiesRoute
@@ -1241,12 +1097,8 @@ const AuthenticatedPartyShortNameRouteChildren: AuthenticatedPartyShortNameRoute
       AuthenticatedPartyShortNameApplicationsRouteWithChildren,
     AuthenticatedPartyShortNameBodiesRoute:
       AuthenticatedPartyShortNameBodiesRoute,
-    AuthenticatedPartyShortNameCandidateResultsRoute:
-      AuthenticatedPartyShortNameCandidateResultsRoute,
     AuthenticatedPartyShortNameCoverageRoute:
       AuthenticatedPartyShortNameCoverageRouteWithChildren,
-    AuthenticatedPartyShortNameElectionRaceRoute:
-      AuthenticatedPartyShortNameElectionRaceRouteWithChildren,
     AuthenticatedPartyShortNameElectionsRoute:
       AuthenticatedPartyShortNameElectionsRouteWithChildren,
     AuthenticatedPartyShortNameMarketingRoute:

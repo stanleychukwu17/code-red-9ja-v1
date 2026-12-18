@@ -57,8 +57,6 @@ export const APP_URL = {
     marketing: (party: string) => `/${party}/marketing`,
     agents: (party: string) => `/${party}/agents`,
     coverage: (party: string) => `/${party}/coverage`,
-    candidateResults: (party: string) => `/${party}/candidate-results`,
-    electionRace: (party: string) => `/${party}/election-race`,
   },
 } as const;
 
@@ -245,10 +243,6 @@ export const API_URL = {
   electionResultsPollingUnits: (query?: string | URLSearchParams) =>
     withQuery(`${api}/elections/results/polling-units`, query),
   electionResultsScoped: (query?: string | URLSearchParams) => withQuery(`${api}/elections/results`, query),
-  electionResultsBreakdown: (query?: string | URLSearchParams) =>
-    withQuery(`${api}/elections/results/breakdown`, query),
-  electionOperationsBreakdown: (query?: string | URLSearchParams) =>
-    withQuery(`${api}/elections/operations/breakdown`, query),
   agentCoverageBreakdown: (query?: string | URLSearchParams) =>
     withQuery(`${api}/elections/agent-coverage/breakdown`, query),
   agentPerformance: (query?: string | URLSearchParams) => withQuery(`${api}/agent-performance`, query),

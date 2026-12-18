@@ -193,13 +193,6 @@ function AuthenticatedRoutes() {
       selectedIcon: <ShieldCheck className="text-c-90" />,
       href: APP_URL.partyRoutes.coverage(partyShortName),
     },
-    {
-      id: "election-race",
-      label: "Electoral Race",
-      icon: <FeedIcon />,
-      selectedIcon: <FeedSolidIcon />,
-      href: APP_URL.partyRoutes.electionRace(partyShortName),
-    },
     ...(isAdminOrSuperAdmin
       ? [
         {
