@@ -19,8 +19,6 @@ import { PollingAgentTableHeader, PollingAgentTableTile } from "./tiles/polling-
 import { StateSupervisorTableHeader, StateSupervisorTableTile } from "./tiles/state-supervisor-tile";
 import { UserTableHeader, UserTableTile, type UserType } from "./tiles/user-tile";
 import { WardSupervisorTableHeader, WardSupervisorTableTile } from "./tiles/ward-supervisor-tile";
-import { OperationsTableHeader, OperationsTableTile, PollingUnitOperationsTableHeader, PollingUnitOperationsTableTile } from "./tiles/operations-tile";
-import type { OperationsUnitItem } from "#/lib/server/election-operations";
 import { AgentCoverageTableHeader, AgentCoverageTableTile, PollingUnitAgentCoverageTableHeader, PollingUnitAgentCoverageTableTile } from "./tiles/agent-coverage-tile";
 import type { AgentCoverageUnitItem } from "#/lib/server/agent-coverage";
 import { ElectoralUnitCursorTooltip } from "./tooltips/electoral-unit-tooltip";
@@ -361,59 +359,6 @@ export function ElectoralUnitsTable({
         unitTitle={unitTitle}
         isLive={isLive}
       />
-    </div>
-  );
-}
-
-/**
- * OperationsTable Component
- * Renders operational telemetry table with automatic switching between higher-level units
- * and granular leaf Polling Units.
- */
-export function OperationsTable({
-  items,
-  unitTitle = "States",
-  unitType = "states",
-  supervisorTitle = "State Supervisors",
-  onSelectUnit,
-}: {
-  items: OperationsUnitItem[];
-  unitTitle?: string;
-  unitType?: string;
-  supervisorTitle?: string;
-  onSelectUnit?: (item: OperationsUnitItem) => void;
-}) {
-  const list = Array.isArray(items) ? items : [];
-  const isPU = unitType === "polling_units" || unitTitle === "Polling Units";
-  const isDrillAble = !isPU && !!onSelectUnit;
-
-  return (
-    <div className="w-full overflow-x-auto relative">
-      {isPU ? (
-        <PollingUnitOperationsTableHeader />
-      ) : (
-        <OperationsTableHeader
-          unitTitle={unitTitle}
-          supervisorTitle={supervisorTitle}
-          isDrillAble={isDrillAble}
-        />
-      )}
-      <div className="divide-y divide-neutral-100 dark:divide-neutral-800/60">
-        {list.map((data, index) =>
-          isPU ? (
-            <PollingUnitOperationsTableTile
-              key={`${data.name}-${data.id || index}`}
-              data={data}
-            />
-          ) : (
-            <OperationsTableTile
-              key={`${data.name}-${data.id || index}`}
-              data={data}
-              onClick={isDrillAble ? () => onSelectUnit(data) : undefined}
-            />
-          ),
-        )}
-      </div>
     </div>
   );
 }

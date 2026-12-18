@@ -66,44 +66,6 @@ export const getFederalConstituenciesWithResults = createServerFn({ method: "GET
     }
   });
 
-export const getStateConstituenciesWithResults = createServerFn({ method: "GET" })
-  .inputValidator(
-    (
-      data: {
-        electionId: number;
-        stateId?: number;
-        federalConstituencyId?: number;
-        senatorialDistrictId?: number;
-        lgaId?: number;
-      } & PaginationInput,
-    ) => data,
-  )
-  .handler(async ({ data }) => {
-    try {
-      const params = new URLSearchParams();
-      params.append("election_id", String(data.electionId));
-      if (data.stateId) params.append("state_id", String(data.stateId));
-      if (data.federalConstituencyId)
-        params.append("federal_constituency_id", String(data.federalConstituencyId));
-      if (data.senatorialDistrictId)
-        params.append("senatorial_district_id", String(data.senatorialDistrictId));
-      if (data.lgaId) params.append("lga_id", String(data.lgaId));
-      if (data.limit) params.append("limit", String(data.limit));
-      if (data.cursor) params.append("cursor", String(data.cursor));
-      const response = await apiFetch(
-        API_URL.electionResultsStateConstituencies(params),
-      );
-      return response.json();
-    } catch (error) {
-      return {
-        success: false,
-        message:
-          "Failed to fetch state constituencies with results: " +
-          (error as Error).message,
-      };
-    }
-  });
-
 export const getLGAsWithResults = createServerFn({ method: "GET" })
   .inputValidator(
     (data: { electionId: number; federalConstituencyId: number } & PaginationInput) => data,
