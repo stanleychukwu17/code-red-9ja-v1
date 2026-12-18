@@ -26,12 +26,9 @@ import {
   getCandidateDisplayInfo,
   CandidateLeaderboardTile,
 } from "#/components/tiles/candidate-result-tile";
-import { ElectionRaceHeaderRight } from "./-components";
 import { getElectionRaceTabs } from "./-data";
 
-export const Route = createFileRoute(
-  "/_authenticated/$partyShortName/election-race/",
-)({
+export const Route = createFileRoute("/_authenticated/$partyShortName/election-race/")({
   head: () => getPageHeader({ title: "Electoral Race In Nigeria" }),
   component: OverviewPage,
 });
@@ -51,6 +48,61 @@ interface TabDefinition {
   id: TabType;
   label: string;
 }
+
+const MOCK_OVERVIEW_CANDIDATES: CandidateResultItem[] = [
+  {
+    party_short_name: "ADC",
+    candidate_name: "Atiku Abubakar",
+    party_color_hex: "#0B6C3E",
+    vote_count: 8_942_310,
+    states_winning_count: 16,
+    senatorial_districts_winning_count: 46,
+    federal_constituencies_winning_count: 148,
+    lgas_winning_count: 312,
+    state_constituency_winning_count: 398,
+    wards_winning_count: 3_620,
+    polling_units_winning_count: 72_450,
+  },
+  {
+    party_short_name: "APC",
+    candidate_name: "Bola Tinubu",
+    party_color_hex: "#0099FF",
+    vote_count: 7_814_190,
+    states_winning_count: 12,
+    senatorial_districts_winning_count: 36,
+    federal_constituencies_winning_count: 118,
+    lgas_winning_count: 254,
+    state_constituency_winning_count: 310,
+    wards_winning_count: 2_890,
+    polling_units_winning_count: 58_120,
+  },
+  {
+    party_short_name: "LP",
+    candidate_name: "Peter Obi",
+    party_color_hex: "#00A859",
+    vote_count: 6_101_533,
+    states_winning_count: 7,
+    senatorial_districts_winning_count: 22,
+    federal_constituencies_winning_count: 74,
+    lgas_winning_count: 168,
+    state_constituency_winning_count: 224,
+    wards_winning_count: 1_940,
+    polling_units_winning_count: 36_840,
+  },
+  {
+    party_short_name: "NNPP",
+    candidate_name: "Rabiu Kwankwaso",
+    party_color_hex: "#122A5E",
+    vote_count: 1_496_687,
+    states_winning_count: 2,
+    senatorial_districts_winning_count: 5,
+    federal_constituencies_winning_count: 20,
+    lgas_winning_count: 40,
+    state_constituency_winning_count: 61,
+    wards_winning_count: 359,
+    polling_units_winning_count: 9_436,
+  },
+];
 
 /** Geopolitical hierarchy tabs available for sorting race standings */
 const SCOPE_TABS: TabDefinition[] = [
@@ -400,7 +452,7 @@ function CandidateLeaderboard({
  */
 function OverviewPage() {
   const { partyShortName } = Route.useParams();
-  const { selectedElection, isLive, setIsLive } = useElection();
+  const { selectedElection, isLive } = useElection();
   const [activeTab, setActiveTab] = useState<TabType>("general");
 
   const fetchScopedResult = useServerFn(getScopedElectionResult);
@@ -417,7 +469,7 @@ function OverviewPage() {
       });
     },
     enabled: !!selectedElection?.id,
-    refetchInterval: isLive ? 15000 : false,
+    staleTime: 5 * 60 * 1000,
   });
 
   const finalResult =
@@ -426,14 +478,16 @@ function OverviewPage() {
     (isLive && finalResult?.candidate_results_live?.length
       ? finalResult.candidate_results_live
       : finalResult?.candidate_results) ?? [];
+  const isUsingMock = rawList.length === 0;
+  const effectiveList = isUsingMock ? MOCK_OVERVIEW_CANDIDATES : rawList;
 
   const candidates: CandidateResultItem[] = useMemo(() => {
-    return [...rawList].sort(
+    return [...effectiveList].sort(
       (a, b) =>
         Number(b.vote_count ?? b.votes ?? 0) -
         Number(a.vote_count ?? a.votes ?? 0),
     );
-  }, [rawList]);
+  }, [effectiveList]);
 
   // Top 2 candidates for the comparison hero
   const cand1 = candidates[0];
@@ -466,12 +520,14 @@ function OverviewPage() {
         title="Electoral Race"
         activeTab="overview"
         tabs={getElectionRaceTabs(partyShortName)}
-        rightComponent={
-          <ElectionRaceHeaderRight isLive={isLive} setIsLive={setIsLive} />
-        }
       />
 
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col items-center">
+        {isUsingMock && !isLoading && (
+          <span className="mb-3 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-medium">
+            Previewing mock data (no results recorded for this election yet)
+          </span>
+        )}
         {isLoading ? (
           <div className="py-24 text-center text-c-50 text-[15px]">
             Loading election race data...

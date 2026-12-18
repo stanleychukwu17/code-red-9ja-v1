@@ -50,18 +50,17 @@ function InecUploadedPage() {
   const { data, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: [...QUERY_KEYS.resultsUploaded.inecResults, filters],
     initialPageParam: undefined as number | undefined,
-    queryFn: async ({ pageParam }) =>
-      ensureQuerySuccess(
-        await fetchInecResults({
-          data: {
-            ...filters,
-            partyId: party?.id as number,
-            cursor: pageParam,
-            limit: 15,
-          },
-        }),
-        "Failed to load INEC uploaded results",
-      ),
+    queryFn: async ({ pageParam }) => ensureQuerySuccess(
+      await fetchInecResults({
+        data: {
+          ...filters,
+          partyId: party?.id as number,
+          cursor: pageParam,
+          limit: 15,
+        },
+      }),
+      "Failed to load INEC uploaded results",
+    ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: 5 * 60 * 1000,

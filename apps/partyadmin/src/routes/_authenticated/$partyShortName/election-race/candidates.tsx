@@ -7,7 +7,6 @@ import type { CandidateResultItem } from "#/components/tiles/candidate-result-ti
 import { useElection } from "#/hooks/useElection";
 import { getScopedElectionResult } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
-import { ElectionRaceHeaderRight } from "./-components";
 import { getElectionRaceTabs } from "./-data";
 
 /**
@@ -41,7 +40,6 @@ function CandidatesPage() {
     selectedLGAId,
     selectedWardId,
     isLive,
-    setIsLive,
   } = useElection();
 
   const fetchScopedResult = useServerFn(getScopedElectionResult);
@@ -88,9 +86,6 @@ function CandidatesPage() {
         title="Electoral Race"
         activeTab="candidates"
         tabs={getElectionRaceTabs(partyShortName)}
-        rightComponent={
-          <ElectionRaceHeaderRight isLive={isLive} setIsLive={setIsLive} />
-        }
       />
 
       {isLoading ? (

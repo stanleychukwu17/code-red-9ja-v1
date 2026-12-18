@@ -9,7 +9,6 @@ import { getOperationsBreakdown } from "#/lib/server/election-operations";
 import { useUserParty } from "#/hooks/useUserParty";
 import { useElection } from "#/hooks/useElection";
 import { getPageHeader } from "#/lib/shared/meta";
-import { ElectionRaceHeaderRight } from "./-components";
 import { getElectionRaceTabs } from "./-data";
 
 /**
@@ -39,7 +38,6 @@ function OperationsPage() {
     selectedElection,
     selectedElectionGroup,
     isLive,
-    setIsLive,
   } = useElection();
 
   const [drillDown, setDrillDown] = useState<{
@@ -137,9 +135,6 @@ function OperationsPage() {
         title="Electoral Race"
         activeTab="operations"
         tabs={getElectionRaceTabs(partyShortName)}
-        rightComponent={
-          <ElectionRaceHeaderRight isLive={isLive} setIsLive={setIsLive} />
-        }
       />
       {hasDrillDown && (
         <div className="flex items-center gap-2 py-2">

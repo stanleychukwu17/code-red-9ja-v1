@@ -101,7 +101,6 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
     setInecResultImageUrl(nextInecUrl || null);
   }, [inecData, fetchedInecResult]);
 
-
   // Add INEC and agent party vote counts so we can show if they match
   const scores = useMemo(() => {
     const baseScores = data?.scores ?? [];
