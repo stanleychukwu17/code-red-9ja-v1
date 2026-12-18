@@ -376,6 +376,7 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 			if u.PartyID != nil && *u.PartyID > 0 {
 				partyID = u.PartyID
 			}
+			username := clampUsername(strings.ToLower(u.Username), 30)
 
 			userBatch.Queue(`
 				INSERT INTO users (
@@ -390,7 +391,7 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 				strings.ToLower(u.Email),
 				u.Avatar,
 				u.Phone,
-				strings.ToLower(u.Username),
+				username,
 				defaultPasswordHash,
 				u.LastName,
 				u.FirstName,
@@ -442,10 +443,10 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 		for _, iu := range inserted {
 			// Insert users_phone_numbers
 			secBatch.Queue(`
-				INSERT INTO users_phone_numbers (user_id, phone, on_whatsapp)
-				VALUES ($1, $2, 'no')
+				INSERT INTO users_phone_numbers (user_id, phone, raw_input, phonecode, on_whatsapp, is_default)
+				VALUES ($1, $2, $3, '+234', false, true)
 				ON CONFLICT (phone) DO NOTHING
-			`, iu.ID, iu.User.Phone)
+			`, iu.ID, iu.User.Phone, iu.User.Phone)
 
 			// Insert users_nin
 			ninStr := fmt.Sprintf("%011d", 10000000000+iu.ID)
@@ -568,6 +569,20 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 	elapsed := time.Since(startTime)
 	log.Printf("Successfully loaded %s (%d records) in %v!", filepath.Base(filePath), totalLoaded, elapsed)
 	return nil
+}
+
+// clampUsername truncates the name prefix before the last '_' so the username fits maxLen while preserving the unique numeric suffix.
+func clampUsername(username string, maxLen int) string {
+	if len(username) <= maxLen {
+		return username
+	}
+	if idx := strings.LastIndex(username, "_"); idx > 0 {
+		suffix := username[idx:]
+		if len(suffix) < maxLen {
+			return username[:maxLen-len(suffix)] + suffix
+		}
+	}
+	return username[:maxLen]
 }
 
 func main() {

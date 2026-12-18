@@ -8,10 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  AppSidebarShell,
-  type AppSidebarItem,
-} from "@repo/ui/components/custom/AppSidebar";
+import { AppSidebarShell, type AppSidebarItem } from "@repo/ui/components/custom/AppSidebar";
 import CalendarIcon from "@repo/ui/icons/navbar/calendar-icon";
 import CalendarSolidIcon from "@repo/ui/icons/navbar/calendar-solid-icon";
 import HomeIcon from "@repo/ui/icons/navbar/home-icon";
@@ -24,22 +21,11 @@ import WalletIcon from "@repo/ui/icons/navbar/wallet-icon";
 import WalletSolidIcon from "@repo/ui/icons/navbar/wallet-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import FeedIcon from "@repo/ui/icons/navbar/feed-icon";
-import FeedSolidIcon from "@repo/ui/icons/navbar/feed-solid-icon";
 import { ShieldCheck } from "lucide-react";
-import {
-  createFileRoute,
-  Outlet,
-  redirect,
-  useParams,
-} from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useParams } from "@tanstack/react-router";
 
 import { APP_URL } from "#/lib/config";
-import {
-  logoutUser,
-  checkIfRefreshTokenInCookie,
-  getUserDetailsCookie,
-} from "#/lib/server/auth/auth";
+import { logoutUser, checkIfRefreshTokenInCookie, getUserDetailsCookie } from "#/lib/server/auth/auth";
 import { useUserParty } from "#/hooks/useUserParty";
 import { useUser } from "#/hooks/useUser";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
