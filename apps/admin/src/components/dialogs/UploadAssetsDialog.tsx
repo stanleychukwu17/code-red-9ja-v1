@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { Button } from "@repo/ui/components/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogPadding } from "@repo/ui/components/dialog";
+import { convertToWebP } from "@repo/ui/lib/image";
 import { useQueryClient } from "@tanstack/react-query";
 import { UploadCloud, File as FileIcon, CheckCircle2, AlertCircle, Loader2, X, FileCode2, FileBox, FileImage, FileVideo, FileText } from "lucide-react";
 import { getAssetUploadPresignedURL, confirmAssetUpload } from "#/lib/server/assets";
@@ -107,10 +108,28 @@ export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Roo
   // Runs the 3-step presign -> R2 PUT -> confirm flow for a single queued file
   const uploadSingleFile = async (item: QueuedFile): Promise<boolean> => {
     try {
+      // Convert raster images (JPEG/PNG/etc., excluding SVG/GIF/WebP) to compressed WebP before upload
+      let uploadFile = item.file;
+      const isConvertibleImage =
+        item.file.type.startsWith("image/") &&
+        !["image/svg+xml", "image/gif", "image/webp"].includes(item.file.type);
+      if (isConvertibleImage) {
+        try {
+          uploadFile = await convertToWebP(item.file, 0.85, 1600);
+        } catch {
+          // Fall back to original file if WebP conversion fails
+        }
+      }
+
+      const uploadName = uploadFile.name;
+      const uploadSize = uploadFile.size;
+
       // Mark item as uploading with initial progress before requesting presigned URL
       setQueue((prev) =>
         prev.map((f) =>
-          f.id === item.id ? { ...f, status: "uploading", progress: 5 } : f,
+          f.id === item.id
+            ? { ...f, file: uploadFile, name: uploadName, size: uploadSize, status: "uploading", progress: 5 }
+            : f,
         ),
       );
 
@@ -118,8 +137,8 @@ export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Roo
       const presignRes = await getAssetUploadPresignedURL({
         data: {
           folder_id: parentId,
-          file_name: item.name,
-          content_type: item.file.type || undefined,
+          file_name: uploadName,
+          content_type: uploadFile.type || undefined,
         },
       });
 
@@ -160,7 +179,7 @@ export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Roo
         xhr.onerror = () => reject(new Error("Network connection error during R2 upload"));
 
         // uploads the file
-        xhr.send(item.file);
+        xhr.send(uploadFile);
       });
 
       // 3. Confirm upload with API backend
@@ -171,19 +190,19 @@ export function UploadAssetsDialog({ open, onClose, parentId, currentPath = "Roo
       );
 
       // Extract leading-dot extension from filename (or empty string if none)
-      const ext = item.name.includes(".") ? `.${item.name.split(".").pop()}` : "";
+      const ext = uploadName.includes(".") ? `.${uploadName.split(".").pop()}` : "";
 
       // Persist uploaded asset metadata in the database
       const confirmRes = await confirmAssetUpload({
         data: {
           folder_id: parentId,
-          name: item.name,
+          name: uploadName,
           r2_key,
           public_url,
           file_type,
           extension: ext,
           mime_type,
-          file_size_bytes: item.size,
+          file_size_bytes: uploadSize,
         },
       });
 

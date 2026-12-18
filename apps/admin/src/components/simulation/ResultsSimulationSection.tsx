@@ -125,10 +125,15 @@ export function ResultsSimulationSection({
       return res.data;
     },
     onSuccess: (data) => {
+      if (data.queued) {
+        queryClient.invalidateQueries({ queryKey: ["resultsSimulationStats"] });
+        toast.success(data.message || "Results simulation queued in background. Refresh stats shortly.");
+        return;
+      }
       setLastRun(data);
       queryClient.invalidateQueries({ queryKey: ["resultsSimulationStats"] });
       toast.success(
-        `Simulated ${data.total_units_processed.toLocaleString()} PUs for ${data.winning_party_short_name} in ${data.duration_ms}ms`,
+        `Simulated ${(data.total_units_processed ?? 0).toLocaleString()} PUs for ${data.winning_party_short_name ?? "party"} in ${data.duration_ms ?? 0}ms`,
       );
     },
     onError: (err: any) => toast.error(err?.message || "Simulation failed"),
@@ -360,7 +365,7 @@ export function ResultsSimulationSection({
         {lastRun && (
           <div className="rounded-xl bg-muted/50 p-4 text-xs space-y-1">
             <p className="font-bold text-foreground">
-              Last Run Summary — {lastRun.total_units_processed.toLocaleString()} PUs ({lastRun.duration_ms}ms)
+              Last Run Summary — {(lastRun.total_units_processed ?? 0).toLocaleString()} PUs ({lastRun.duration_ms ?? 0}ms)
             </p>
             <p className="text-muted-foreground">
               Clean: {lastRun.clean_match_count} · Mismatch: {lastRun.inec_mismatch_count} · Agent Flagged:{" "}

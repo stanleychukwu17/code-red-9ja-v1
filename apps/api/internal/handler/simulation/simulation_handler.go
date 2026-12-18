@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -173,19 +174,36 @@ func (h *Handler) GetResultsStats(w http.ResponseWriter, r *http.Request) {
 	h.respondSimulationResult(w, res, err)
 }
 
-// RunResultsSimulation simulates realistic polling unit and INEC results across the selected scope.
+// RunResultsSimulation enqueues a background Asynq job to simulate polling unit and INEC results across the selected scope.
 func (h *Handler) RunResultsSimulation(w http.ResponseWriter, r *http.Request) {
 	var req simulationservice.RunResultsSimulationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
+
+	// Make sure election group, election, and party IDs are given
 	if req.ElectionGroupID <= 0 || req.ElectionID <= 0 || req.PartyID <= 0 {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id, election_id, and party_id are required")
 		return
 	}
-	res, err := h.service.RunResultsSimulation(r.Context(), req)
-	h.respondSimulationResult(w, res, err)
+
+	// Send the simulation job to run in the background
+	if err := h.distributor.DistributeTaskRunResultsSimulation(r.Context(), &worker.RunResultsSimulationPayload{
+		Request: req,
+	}); err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to queue results simulation: %v", err))
+		return
+	}
+
+	// Tell the caller the job is queued
+	h.utils.RespondJSON(w, http.StatusAccepted, map[string]interface{}{
+		"success": true,
+		"data": map[string]interface{}{
+			"queued":  true,
+			"message": "Results simulation queued in background",
+		},
+	})
 }
 
 // ResetResultsSimulation deletes simulated agent, final, and INEC results for the selected election and party.

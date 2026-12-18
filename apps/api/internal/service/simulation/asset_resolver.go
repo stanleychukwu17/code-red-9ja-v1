@@ -356,8 +356,8 @@ func LoadResultsMediaPool(ctx context.Context, q queries.Querier) (*ResultsMedia
 		VideoURLs: []string{},
 	}
 
-	// Find all simulation asset folders matching "results-*" and exit early if none exist
-	folders, err := q.ListSimulationAssetFoldersByPrefix(ctx, "%results-%")
+	// Find all simulation asset folders matching "demo-results-*" and exit early if none exist
+	folders, err := q.ListSimulationAssetFoldersByPrefix(ctx, "%demo-results-%")
 	if err != nil {
 		return nil, fmt.Errorf("failed to query results asset folders: %w", err)
 	}
@@ -378,12 +378,12 @@ func LoadResultsMediaPool(ctx context.Context, q queries.Querier) (*ResultsMedia
 		lower := strings.ToLower(f.R2Prefix)
 		switch {
 		// Folder for result sheet images
-		case strings.Contains(lower, "results-images"):
+		case strings.Contains(lower, "demo-results-images"):
 			imageFolderIDs = append(imageFolderIDs, f.ID)
 			folderKind[f.ID] = "image"
 			allFolderIDs = append(allFolderIDs, f.ID)
 		// Folder for result verification videos
-		case strings.Contains(lower, "results-videos"):
+		case strings.Contains(lower, "demo-results-videos"):
 			videoFolderIDs = append(videoFolderIDs, f.ID)
 			folderKind[f.ID] = "video"
 			allFolderIDs = append(allFolderIDs, f.ID)

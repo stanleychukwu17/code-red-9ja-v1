@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { getPageHeader } from "#/lib/shared/meta";
 import { Layout, PageHeader, PageSearchLayer, AddButton } from "@repo/ui/components/custom/AdminLayouts";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAssetFolders, getMediaAssets, syncR2Assets, deleteMediaAsset, deleteAssetFolder, type AssetFolder } from "#/lib/server/assets";
 import { QUERY_KEYS } from "#/lib/config";
 import { RefreshCw, Loader2, Upload } from "lucide-react";
@@ -50,14 +50,17 @@ function RouteComponent() {
     staleTime: Infinity,
   });
 
-  // 2. Fetch media assets for current folder
-  const { data: assetsData, isLoading: isLoadingAssets, isRefetching: isRefetchingAssets } = useQuery({
+  // 2. Fetch paginated media assets for current folder
+  const { data: assetsData, isLoading: isLoadingAssets, isRefetching: isRefetchingAssets, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: QUERY_KEYS.assets.list({ folderId: activeParentId, search: searchQuery || undefined }),
-    queryFn: async () => {
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       const res = await getMediaAssets({
         data: {
           folderId: activeParentId,
           search: searchQuery || undefined,
+          page: pageParam,
+          limit: 30,
         },
       });
       if (res && res.success) {
@@ -65,6 +68,8 @@ function RouteComponent() {
       }
       throw new Error(res?.message || "Failed to load assets");
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
     staleTime: Infinity,
   });
 
@@ -164,8 +169,9 @@ function RouteComponent() {
     setBreadcrumbs((prev) => prev.slice(0, index + 1));
   };
 
-  const folders = foldersData || [];
-  const assets = assetsData?.items || [];
+  const folders = foldersData ?? [];
+  const assets = assetsData?.pages?.flatMap((p) => p.items ?? []) ?? [];
+  const totalAssetsCount = assetsData?.pages?.[0]?.totalCount ?? assets.length;
   const isLoading = isLoadingFolders || isLoadingAssets;
   const isRefreshing = isRefetchingFolders || isRefetchingAssets;
 
@@ -211,48 +217,69 @@ function RouteComponent() {
       {/* ==================================================================== */}
       {/* BREADCRUMB NAVIGATION BAR                                             */}
       {/* ==================================================================== */}
-      <AssetBreadcrumbs
+      < AssetBreadcrumbs
         breadcrumbs={breadcrumbs}
         onBreadcrumbClick={handleBreadcrumbClick}
         isRefreshing={isRefreshing}
         folderCount={folders.length}
-        assetCount={assets.length}
+        assetCount={totalAssetsCount}
       />
 
       {/* ==================================================================== */}
       {/* CONTENT LISTING: FOLDERS & ASSETS                                    */}
       {/* ==================================================================== */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center min-h-75 rounded-xl bg-sidebar-softer/30 p-8 text-center">
-          <Loader2 className="size-8 animate-spin text-primary mb-2" />
-          <p className="text-sm text-muted-foreground">Loading folders and assets...</p>
-        </div>
-      ) : folders.length === 0 && assets.length === 0 ? (
-        // Empty directory state with quick actions to upload files, create folders, or sync R2
-        <EmptyAssetFolder
-          onUpload={() => setUploadDialogOpen(true)}
-          onCreateFolder={() => setCreateFolderOpen(true)}
-          onSync={() => syncMutation.mutate()}
-          isSyncing={syncMutation.isPending}
-        />
-      ) : (
-        <div className="flex flex-col gap-6">
-          {/* Subfolders: child directories within the current active folder */}
-          <AssetFolderSection
-            folders={folders}
-            onOpenFolder={handleOpenFolder}
-            onDeleteFolder={(folder) => deleteFolderMutation.mutate(folder.id)}
+      {
+        isLoading ? (
+          <div className="flex flex-col items-center justify-center min-h-75 rounded-xl bg-sidebar-softer/30 p-8 text-center" >
+            <Loader2 className="size-8 animate-spin text-primary mb-2" />
+            <p className="text-sm text-muted-foreground">Loading folders and assets...</p>
+          </div >
+        ) : folders.length === 0 && assets.length === 0 ? (
+          // Empty directory state with quick actions to upload files, create folders, or sync R2
+          <EmptyAssetFolder
+            onUpload={() => setUploadDialogOpen(true)}
+            onCreateFolder={() => setCreateFolderOpen(true)}
+            onSync={() => syncMutation.mutate()}
+            isSyncing={syncMutation.isPending}
           />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {/* Subfolders: child directories within the current active folder */}
+            <AssetFolderSection
+              folders={folders}
+              onOpenFolder={handleOpenFolder}
+              onDeleteFolder={(folder) => deleteFolderMutation.mutate(folder.id)}
+            />
 
-          {/* Media Assets Section */}
-          <MediaAssetSection
-            assets={assets}
-            onCopyUrl={handleCopyUrl}
-            onDownload={handleDownloadAsset}
-            onDeleteAsset={(asset) => deleteAssetMutation.mutate(asset.id)}
-          />
-        </div>
-      )}
+            {/* Media Assets Section */}
+            <MediaAssetSection
+              assets={assets}
+              onCopyUrl={handleCopyUrl}
+              onDownload={handleDownloadAsset}
+              onDeleteAsset={(asset) => deleteAssetMutation.mutate(asset.id)}
+            />
+
+            {/* Load More Assets */}
+            {hasNextPage && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+                >
+                  {isFetchingNextPage && <Loader2 className="size-3.5 animate-spin" />}
+                  <span>
+                    {isFetchingNextPage
+                      ? "Loading..."
+                      : `Load more (${assets.length} / ${totalAssetsCount})`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      }
 
       {/* Create Folder Modal */}
       <CreateAssetFolderDialog
@@ -269,6 +296,6 @@ function RouteComponent() {
         parentId={activeParentId}
         currentPath={currentPath}
       />
-    </Layout>
+    </Layout >
   );
 }

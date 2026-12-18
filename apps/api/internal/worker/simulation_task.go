@@ -13,12 +13,14 @@ import (
 )
 
 const (
-	TaskRunSimulationDemo = "simulation:run_full_day_demo"
+	TaskRunSimulationDemo    = "simulation:run_full_day_demo"
+	TaskRunResultsSimulation = "simulation:run_results"
 )
 
-// SimulationService defines the service contract needed by the worker to execute full-day demo jobs.
+// SimulationService defines the service contract needed by the worker to execute simulation jobs.
 type SimulationService interface {
 	RunFullDayDemo(ctx context.Context, req simulationservice.RunFullDayDemoRequest, jobID string) (*simulationservice.RunFullDayDemoResponse, error)
+	RunResultsSimulation(ctx context.Context, req simulationservice.RunResultsSimulationRequest) (*simulationservice.RunResultsSimulationResponse, error)
 }
 
 // RunSimulationDemoPayload wraps a queued full-day simulation run.
@@ -84,5 +86,58 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRunSimulationDemo(ctx c
 		"duration_ms", res.DurationMs,
 	)
 
+	return nil
+}
+
+// RunResultsSimulationPayload wraps a queued PU/INEC results simulation run.
+type RunResultsSimulationPayload struct {
+	Request simulationservice.RunResultsSimulationRequest `json:"request"`
+}
+
+// DistributeTaskRunResultsSimulation enqueues a results simulation job on Asynq.
+func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskRunResultsSimulation(
+	ctx context.Context,
+	payload *RunResultsSimulationPayload,
+	opts ...asynq.Option,
+) error {
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal results simulation payload: %w", err)
+	}
+
+	// Do not retry on fail, and give it up to 30 minutes to run
+	defaults := []asynq.Option{
+		asynq.MaxRetry(0),
+		asynq.Timeout(30 * time.Minute),
+		asynq.Queue("default"),
+	}
+	opts = append(defaults, opts...)
+
+	// Create the background task and put it in the queue
+	task := asynq.NewTask(TaskRunResultsSimulation, jsonPayload, opts...)
+	info, err := redisTaskDistributor.asynqClient.EnqueueContext(ctx, task)
+	if err != nil {
+		return fmt.Errorf("failed to enqueue results simulation task: %w", err)
+	}
+
+	// Log that the task was queued
+	slog.Info("enqueued results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "queue", info.Queue)
+	return nil
+}
+
+// ProcessTaskRunResultsSimulation runs a queued PU/INEC results simulation job in the background.
+func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRunResultsSimulation(ctx context.Context, task *asynq.Task) error {
+	var payload RunResultsSimulationPayload
+	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
+		return fmt.Errorf("failed to unmarshal results simulation payload: %w", err)
+	}
+
+	// Run the results simulation
+	res, err := redisTaskProcessor.simulationService.RunResultsSimulation(ctx, payload.Request)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("completed results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "total_units_processed", res.TotalUnitsProcessed, "duration_ms", res.DurationMs)
 	return nil
 }

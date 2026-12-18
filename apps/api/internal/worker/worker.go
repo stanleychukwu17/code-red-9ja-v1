@@ -39,6 +39,7 @@ type TaskProcessor interface {
 	ProcessTaskSendNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSendPartyNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRunSimulationDemo(ctx context.Context, task *asynq.Task) error
+	ProcessTaskRunResultsSimulation(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSyncINECGrabber(ctx context.Context, task *asynq.Task) error
 	SetCampaignGroupsService(campaignGroupsService CampaignGroupsService)
 	SetEarningsService(earningsService EarningsService)
@@ -125,6 +126,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskSendNotification, redisTaskProcessor.ProcessTaskSendNotification)
 	mux.HandleFunc(TaskSendPartyNotification, redisTaskProcessor.ProcessTaskSendPartyNotification)
 	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
+	mux.HandleFunc(TaskRunResultsSimulation, redisTaskProcessor.ProcessTaskRunResultsSimulation)
 	mux.HandleFunc(TaskSyncINECGrabber, redisTaskProcessor.ProcessTaskSyncINECGrabber)
 
 	// Daily Marketing Campaign Deductions & Auto-Completion Worker (runs every day at 00:05 AM)

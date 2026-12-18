@@ -201,19 +201,21 @@ export type ResultsSimulationMixPercentages = {
 };
 
 export type RunResultsSimulationResponse = {
-  total_units_processed: number;
-  clean_match_count: number;
-  inec_mismatch_count: number;
-  agent_flagged_count: number;
-  inec_flagged_count: number;
-  over_voting_count: number;
-  cancelled_count: number;
-  inec_missing_count: number;
-  agent_missing_count: number;
-  states_with_25_pct: number;
-  lgas_with_25_pct: number;
-  winning_party_short_name: string;
-  duration_ms: number;
+  queued?: boolean;
+  message?: string;
+  total_units_processed?: number;
+  clean_match_count?: number;
+  inec_mismatch_count?: number;
+  agent_flagged_count?: number;
+  inec_flagged_count?: number;
+  over_voting_count?: number;
+  cancelled_count?: number;
+  inec_missing_count?: number;
+  agent_missing_count?: number;
+  states_with_25_pct?: number;
+  lgas_with_25_pct?: number;
+  winning_party_short_name?: string;
+  duration_ms?: number;
 };
 
 export type ResetResultsSimulationResponse = {
