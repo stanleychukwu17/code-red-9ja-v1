@@ -148,6 +148,13 @@ func (h *Handler) ResetUpdates(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ResetAgentsAndSupervisors deletes all polling unit agents and supervisors and resets their ID sequences.
+func (h *Handler) ResetAgentsAndSupervisors(w http.ResponseWriter, r *http.Request) {
+	res, err := h.service.ResetAgentsAndSupervisors(r.Context())
+	h.respondSimulationResult(w, res, err)
+}
+
+// respondSimulationResult sends an error if err is not nil, or returns the data as JSON.
 func (h *Handler) respondSimulationResult(w http.ResponseWriter, data interface{}, err error) {
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, err.Error())

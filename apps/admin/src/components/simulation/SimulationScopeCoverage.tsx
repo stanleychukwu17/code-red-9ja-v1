@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { QUERY_KEYS } from "#/lib/config";
 import { getSimulationStats } from "#/lib/server/simulation";
 import { FolderOpen, RefreshCw } from "lucide-react";
 
@@ -22,7 +23,7 @@ export function SimulationScopeCoverage({
 
   // Fetch assigned unit counts, script pool sizes, and resolved media folder stats for the current scope
   const statsQuery = useQuery({
-    queryKey: ["simulationStats", electionGroupId, partyId],
+    queryKey: QUERY_KEYS.simulation.stats(electionGroupId, partyId),
     queryFn: async () => {
       const res = await getSimulationStats({
         data: {

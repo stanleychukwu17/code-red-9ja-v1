@@ -217,3 +217,11 @@ type ResetResultsSimulationResponse struct {
 	DeletedFinalResults int64 `json:"deleted_final_results"`
 	DeletedInecResults  int64 `json:"deleted_inec_results"`
 }
+
+type ResetAgentsResponse struct {
+	DeletedAssignments      int64 `json:"deleted_assignments"`
+	DeletedWardSupervisors  int64 `json:"deleted_ward_supervisors"`
+	DeletedLGASupervisors   int64 `json:"deleted_lga_supervisors"`
+	DeletedStateSupervisors int64 `json:"deleted_state_supervisors"`
+	DurationMs              int64 `json:"duration_ms"`
+}

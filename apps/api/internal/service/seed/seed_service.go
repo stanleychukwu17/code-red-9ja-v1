@@ -2862,6 +2862,7 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 	totalNeeded := 0
 	totalTarget := 0
 
+	slog.Info("seed agents: phase 1 fetching PU & supervisor targets", "party_id", req.PartyID, "election_group_id", req.ElectionGroupID, "states", len(req.StateIDs), "per_state_limit", perStateCount)
 	for _, stateID := range req.StateIDs {
 		puTargets, err := s.fetchStatePUTargets(ctx, req.PartyID, stateID, perStateCount, req.ElectionGroupID, req.OnlyUnassignedPUs)
 		if err != nil {
@@ -2888,6 +2889,7 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 		}{stateID: stateID, puTargets: puTargets, supBatch: supBatches})
 	}
 
+	slog.Info("seed agents: phase 1 complete", "states_with_targets", len(rawPlans), "total_pus", totalTarget, "total_users_needed", totalNeeded)
 	if totalNeeded == 0 {
 		return SeedApprovedPartyAgentsResponse{
 			PartyID:         req.PartyID,
@@ -2897,10 +2899,12 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 	}
 
 	// Phase 2: fetch all eligible unassigned users ONCE instead of scanning users 4x per state
+	slog.Info("seed agents: phase 2 fetching eligible user IDs", "needed", totalNeeded)
 	allUserIDs, err := s.fetchEligibleAgentUserIDs(ctx, req.PartyID, req.ElectionGroupID, totalNeeded)
 	if err != nil {
 		return SeedApprovedPartyAgentsResponse{}, err
 	}
+	slog.Info("seed agents: phase 2 complete", "available", len(allUserIDs), "needed", totalNeeded)
 	if len(allUserIDs) < totalNeeded {
 		slog.Warn("eligible users pool smaller than requested seed total", "available", len(allUserIDs), "needed", totalNeeded, "party_id", req.PartyID, "election_group_id", req.ElectionGroupID)
 	}
@@ -2947,9 +2951,11 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 	}
 
 	// Phase 4: fan out per-state inserts across a bounded worker pool
+	slog.Info("seed agents: phase 4 inserting per state", "states", len(plans), "workers", workerLimit)
 	var (
 		totalAgents      atomic.Int64
 		totalSupervisors atomic.Int64
+		doneStates       atomic.Int64
 	)
 	eg, gCtx := errgroup.WithContext(ctx)
 	eg.SetLimit(workerLimit)
@@ -2957,11 +2963,13 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 	for _, plan := range plans {
 		p := plan
 		eg.Go(func() error {
+			var stateAgents int
 			if len(p.puUserIDs) > 0 {
 				assigned, err := s.seedApprovedAssignments(gCtx, req.PartyID, req.ElectionGroupID, constants.RolePollingAgent, p.puTargets, p.puUserIDs)
 				if err != nil {
 					return err
 				}
+				stateAgents = assigned
 				totalAgents.Add(int64(assigned))
 			}
 
@@ -2972,6 +2980,8 @@ func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedAppro
 				}
 				totalSupervisors.Add(int64(supAssigned))
 			}
+			done := doneStates.Add(1)
+			slog.Info("seed agents: state complete", "state_id", p.stateID, "agents_assigned", stateAgents, "progress", fmt.Sprintf("%d/%d", done, len(plans)))
 			return nil
 		})
 	}

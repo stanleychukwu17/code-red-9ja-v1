@@ -226,6 +226,14 @@ export type ResetResultsSimulationResponse = {
   deleted_inec_results: number;
 };
 
+export type ResetAgentsResponse = {
+  deleted_assignments: number;
+  deleted_ward_supervisors: number;
+  deleted_lga_supervisors: number;
+  deleted_state_supervisors: number;
+  duration_ms: number;
+};
+
 async function postSimulationJson<T>(
   url: string,
   body: unknown,
@@ -285,3 +293,11 @@ export const resetResultsSimulation = createServerFn({ method: "POST" })
       "Failed to reset simulated results",
     ),
   );
+
+export const resetAgentsSimulation = createServerFn({ method: "POST" }).handler(() =>
+  postSimulationJson<ResetAgentsResponse>(
+    API_URL.simulation.resetAgents,
+    {},
+    "Failed to delete all agents and supervisors",
+  ),
+);

@@ -559,6 +559,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/admin/simulation/updates/run", simulationHandler.RunFullDayDemo)
 		r.Get("/api/v1/admin/simulation/updates/status", simulationHandler.GetJobStatus)
 		r.Post("/api/v1/admin/simulation/updates/reset", simulationHandler.ResetUpdates)
+		r.Post("/api/v1/admin/simulation/agents/reset", simulationHandler.ResetAgentsAndSupervisors)
 		r.Post("/api/v1/admin/simulation/results/stats", simulationHandler.GetResultsStats)
 		r.Post("/api/v1/admin/simulation/results/run", simulationHandler.RunResultsSimulation)
 		r.Post("/api/v1/admin/simulation/results/reset", simulationHandler.ResetResultsSimulation)

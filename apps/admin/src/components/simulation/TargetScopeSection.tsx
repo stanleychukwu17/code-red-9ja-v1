@@ -5,6 +5,7 @@ import {
   useNigeriaStates,
   useParties,
 } from "#/hooks";
+import { QUERY_KEYS } from "#/lib/config";
 import { seedApprovedPartyAgents } from "#/lib/server/simulation";
 import { UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -62,7 +63,7 @@ export function TargetScopeSection({
       return res.data;
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.statsAll });
       if (data.queued) {
         toast.success(data.message || "Approved party agents seeding queued in background");
         return;

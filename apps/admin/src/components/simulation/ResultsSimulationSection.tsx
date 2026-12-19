@@ -4,6 +4,7 @@ import { Loader2, Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveSelect } from "@repo/ui/components/combobox/responsive-select";
 import { useElectionGroups, useNigeriaStates, useParties } from "#/hooks";
+import { QUERY_KEYS } from "#/lib/config";
 import { getElectionsByGroup } from "#/lib/server/elections";
 import {
   getResultsSimulationStats,
@@ -89,12 +90,14 @@ export function ResultsSimulationSection({
   // Derive unique offices present in the group's elections and filter the election list accordingly
   const officeOptions = useMemo(() => {
     const map = new Map<number, string>();
+
     for (const el of elections as any[]) {
       const id = Number(el.office_id);
       if (id > 0 && !map.has(id)) {
         map.set(id, el.office_name || `Office ${id}`);
       }
     }
+
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [elections]);
 
@@ -106,11 +109,10 @@ export function ResultsSimulationSection({
   }, [officeOptions, selectedOfficeId]);
 
   // Narrow elections down to the chosen office (or keep all when 0)
-  const filteredElections = useMemo(
-    () =>
-      selectedOfficeId > 0
-        ? (elections as any[]).filter((el) => Number(el.office_id) === selectedOfficeId)
-        : (elections as any[]),
+  const filteredElections = useMemo(() =>
+    selectedOfficeId > 0
+      ? (elections as any[]).filter((el) => Number(el.office_id) === selectedOfficeId)
+      : (elections as any[]),
     [elections, selectedOfficeId],
   );
 
@@ -128,7 +130,7 @@ export function ResultsSimulationSection({
 
   // Fetch simulation readiness stats (agent/PU counts, media pool, existing results); kept fresh via manual invalidation on run/reset
   const { data: statsRes } = useQuery({
-    queryKey: ["resultsSimulationStats", electionGroupId, electionId, partyId, effectiveStateIds],
+    queryKey: QUERY_KEYS.simulation.resultsStats(electionGroupId, electionId, partyId, effectiveStateIds),
     queryFn: () => getResultsSimulationStats({
       data: {
         election_group_id: electionGroupId,
@@ -166,12 +168,12 @@ export function ResultsSimulationSection({
     },
     onSuccess: (data) => {
       if (data.queued) {
-        queryClient.invalidateQueries({ queryKey: ["resultsSimulationStats"] });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
         toast.success(data.message || "Results simulation queued in background. Refresh stats shortly.");
         return;
       }
       setLastRun(data);
-      queryClient.invalidateQueries({ queryKey: ["resultsSimulationStats"] });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
       toast.success(
         `Simulated ${(data.total_units_processed ?? 0).toLocaleString()} PUs for ${data.winning_party_short_name ?? "party"} in ${data.duration_ms ?? 0}ms`,
       );
@@ -196,7 +198,7 @@ export function ResultsSimulationSection({
     },
     onSuccess: (data) => {
       setLastRun(null);
-      queryClient.invalidateQueries({ queryKey: ["resultsSimulationStats"] });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
       toast.success(
         `Reset ${data.deleted_agent_results} agent, ${data.deleted_final_results} final, and ${data.deleted_inec_results} INEC results`,
       );

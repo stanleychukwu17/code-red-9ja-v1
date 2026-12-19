@@ -281,6 +281,69 @@ func (s *Service) resetUpdatesTx(ctx context.Context, req ResetUpdatesRequest) (
 	}, nil
 }
 
+// ResetAgentsAndSupervisors deletes all polling unit agents, supervisors, and dependent updates/issues,
+// and resets their primary key sequences to 1 (without wiping election_results).
+func (s *Service) ResetAgentsAndSupervisors(ctx context.Context) (*ResetAgentsResponse, error) {
+	started := time.Now()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin reset agents tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Clear dependent update/issue tables first (issues_main has ON DELETE RESTRICT on polling_unit_updates)
+	for _, tbl := range []string{"polling_unit_with_issues_main", "polling_unit_updates", "simulation_script_runs", "party_agent_applications"} {
+		if _, err := tx.Exec(ctx, "DELETE FROM "+tbl); err != nil {
+			return nil, fmt.Errorf("failed clearing %s: %w", tbl, err)
+		}
+	}
+
+	delPU, err := tx.Exec(ctx, "DELETE FROM polling_unit_assignments")
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting polling_unit_assignments: %w", err)
+	}
+	delWard, err := tx.Exec(ctx, "DELETE FROM ward_election_supervisors")
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting ward_election_supervisors: %w", err)
+	}
+	delLGA, err := tx.Exec(ctx, "DELETE FROM lga_election_supervisors")
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting lga_election_supervisors: %w", err)
+	}
+	delState, err := tx.Exec(ctx, "DELETE FROM state_election_supervisors")
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting state_election_supervisors: %w", err)
+	}
+
+	// Reset identity sequences back to 1 so IDs start fresh like TRUNCATE ... RESTART IDENTITY
+	for _, tbl := range []string{
+		"polling_unit_assignments",
+		"ward_election_supervisors",
+		"lga_election_supervisors",
+		"state_election_supervisors",
+		"polling_unit_updates",
+		"polling_unit_with_issues_main",
+		"simulation_script_runs",
+		"party_agent_applications",
+	} {
+		if _, err := tx.Exec(ctx, "SELECT setval(pg_get_serial_sequence($1, 'id'), 1, false)", tbl); err != nil {
+			return nil, fmt.Errorf("failed resetting sequence for %s: %w", tbl, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit reset agents tx: %w", err)
+	}
+
+	return &ResetAgentsResponse{
+		DeletedAssignments:      delPU.RowsAffected(),
+		DeletedWardSupervisors:  delWard.RowsAffected(),
+		DeletedLGASupervisors:   delLGA.RowsAffected(),
+		DeletedStateSupervisors: delState.RowsAffected(),
+		DurationMs:              time.Since(started).Milliseconds(),
+	}, nil
+}
+
 // GetStats returns assigned participant counts, existing simulated updates, and resolved media counts.
 func (s *Service) GetStats(ctx context.Context, req SimulationStatsRequest) (*SimulationStatsResponse, error) {
 	if req.ElectionGroupID <= 0 || req.PartyID <= 0 {

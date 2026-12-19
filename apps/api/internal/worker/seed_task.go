@@ -65,6 +65,7 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskSeedApprovedPartyAgents
 		return fmt.Errorf("seed service is not configured on task processor")
 	}
 
+	slog.Info("starting seed approved party agents task", "party_id", payload.PartyID, "election_group_id", payload.ElectionGroupID, "states", len(payload.StateIDs), "count_per_state", payload.Count)
 	if err := redisTaskProcessor.seedService.SeedApprovedPartyAgentsJob(ctx, payload); err != nil {
 		return err
 	}

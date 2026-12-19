@@ -5,6 +5,7 @@ import {
   runFullDayDemoSimulation,
   type SimulationJobStatus,
 } from "#/lib/server/simulation";
+import { QUERY_KEYS } from "#/lib/config";
 import { SimulationScopeCoverage } from "#/components/simulation/SimulationScopeCoverage";
 import {
   AlertTriangle,
@@ -54,7 +55,7 @@ export function DemoRunnerSection({
 
   // Poll Redis-backed job status while queued or running
   const statusQuery = useQuery({
-    queryKey: ["simulationJobStatus", electionGroupId, partyId],
+    queryKey: QUERY_KEYS.simulation.jobStatus(electionGroupId, partyId),
     enabled: scopeEnabled,
     queryFn: async () => {
       const res = await getSimulationJobStatus({
@@ -85,12 +86,12 @@ export function DemoRunnerSection({
     const prev = prevStatusRef.current;
     const curr = jobStatus?.status;
     if ((prev === "queued" || prev === "running") && jobStatus?.status === "completed") {
-      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.statsAll });
       toast.success(
         `Simulated ${(jobStatus.agents_simulated + jobStatus.supervisors_simulated).toLocaleString()} units (${jobStatus.updates_created.toLocaleString()} updates) in ${(jobStatus.duration_ms / 1000).toFixed(2)}s`,
       );
     } else if ((prev === "queued" || prev === "running") && jobStatus?.status === "failed") {
-      queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.statsAll });
       toast.error(jobStatus.error || "Simulation job failed");
     }
     prevStatusRef.current = curr;
@@ -116,7 +117,7 @@ export function DemoRunnerSection({
     },
     onSuccess: (queuedStatus) => {
       queryClient.setQueryData(
-        ["simulationJobStatus", electionGroupId, partyId],
+        QUERY_KEYS.simulation.jobStatus(electionGroupId, partyId),
         queuedStatus,
       );
       toast.info("Full-day simulation queued in background worker.");
