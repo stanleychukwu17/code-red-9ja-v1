@@ -147,12 +147,14 @@ export const resetUpdatesSimulation = createServerFn({ method: "POST" })
   });
 
 export type SeedApprovedPartyAgentsResponse = {
-  party_id: number;
-  election_group_id: number;
-  state_ids: number[];
-  agents_assigned: number;
-  supervisors_assigned: number;
-  target_count: number;
+  queued?: boolean;
+  message?: string;
+  party_id?: number;
+  election_group_id?: number;
+  state_ids?: number[];
+  agents_assigned?: number;
+  supervisors_assigned?: number;
+  target_count?: number;
 };
 
 export const seedApprovedPartyAgents = createServerFn({ method: "POST" })

@@ -263,6 +263,7 @@ export const API_URL = {
   pollingUnitById: (id: string | number) => `${api}/polling-units/${id}`,
   electionGroups: `${api}/election-groups`,
   electionGroupById: (id: string | number) => `${api}/election-groups/${id}`,
+  electionGroupElections: (id: string | number) => `${api}/election-groups/${id}/elections`,
   elections: `${api}/elections`,
   electionById: (id: string | number) => `${api}/elections/${id}`,
   electionCandidates: (id: string | number) =>

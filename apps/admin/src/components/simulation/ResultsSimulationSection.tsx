@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { ResponsiveSelect } from "@repo/ui/components/combobox/responsive-select";
 import { useElectionGroups, useNigeriaStates, useParties } from "#/hooks";
-import { getElections } from "#/lib/server/elections";
+import { getElectionsByGroup } from "#/lib/server/elections";
 import {
   getResultsSimulationStats,
   resetResultsSimulation,
@@ -13,14 +14,14 @@ import {
 } from "#/lib/server/simulation";
 
 const DEFAULT_MIX: ResultsSimulationMixPercentages = {
-  clean_match_pct: 52,
+  clean_match_pct: 58,
   inec_mismatch_pct: 15,
-  agent_flagged_pct: 5,
+  agent_flagged_pct: 2,
   inec_flagged_pct: 5,
   over_voting_pct: 8,
   cancelled_pct: 5,
   inec_missing_pct: 5,
-  agent_missing_pct: 5,
+  agent_missing_pct: 2,
 };
 
 const MIX_FIELDS: { key: keyof ResultsSimulationMixPercentages; label: string; hint: string }[] = [
@@ -48,6 +49,7 @@ export function ResultsSimulationSection({
   setPartyId,
 }: ResultsSimulationSectionProps) {
   const queryClient = useQueryClient();
+  const [selectedOfficeId, setSelectedOfficeId] = useState<number>(0);
   const [electionId, setElectionId] = useState<number>(0);
   const [selectedStateIds, setSelectedStateIds] = useState<number[]>([]);
   const [maxPUsPerState, setMaxPUsPerState] = useState<number>(50);
@@ -77,19 +79,47 @@ export function ResultsSimulationSection({
   const { data: elections = [] } = useQuery({
     queryKey: ["simulation-elections", electionGroupId],
     queryFn: async () => {
-      const res = await getElections({ data: { election_group_id: electionGroupId, limit: 100 } });
+      const res = await getElectionsByGroup({ data: { electionGroupId } });
       return res?.data?.elections ?? [];
     },
     enabled: electionGroupId > 0,
     staleTime: Infinity,
   });
 
-  // Auto-select the first election when the group changes or the current election is no longer in the list
-  useEffect(() => {
-    if (elections.length > 0 && !elections.some((e: any) => e.id === electionId)) {
-      setElectionId(elections[0].id);
+  // Derive unique offices present in the group's elections and filter the election list accordingly
+  const officeOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const el of elections as any[]) {
+      const id = Number(el.office_id);
+      if (id > 0 && !map.has(id)) {
+        map.set(id, el.office_name || `Office ${id}`);
+      }
     }
-  }, [elections, electionId]);
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [elections]);
+
+  // Reset office filter to "All Offices" if the selected office is absent in the new group
+  useEffect(() => {
+    if (selectedOfficeId !== 0 && !officeOptions.some((o) => o.id === selectedOfficeId)) {
+      setSelectedOfficeId(0);
+    }
+  }, [officeOptions, selectedOfficeId]);
+
+  // Narrow elections down to the chosen office (or keep all when 0)
+  const filteredElections = useMemo(
+    () =>
+      selectedOfficeId > 0
+        ? (elections as any[]).filter((el) => Number(el.office_id) === selectedOfficeId)
+        : (elections as any[]),
+    [elections, selectedOfficeId],
+  );
+
+  // Auto-select the first matching election when the group/office changes or the current election is filtered out
+  useEffect(() => {
+    if (filteredElections.length > 0 && !filteredElections.some((e: any) => e.id === electionId)) {
+      setElectionId(filteredElections[0].id);
+    }
+  }, [filteredElections, electionId]);
 
   // Lock state selection to the election's fixed state_id when the election is state-scoped
   const selectedElection = elections.find((e: any) => e.id === electionId);
@@ -112,9 +142,11 @@ export function ResultsSimulationSection({
   });
 
 
+  // Extract readiness stats payload and sum the outcome mix percentages (must equal 100 to run)
   const stats = statsRes?.data;
   const totalPct = Object.values(mix).reduce((acc, v) => acc + (Number(v) || 0), 0);
 
+  // Trigger results simulation (runs inline or queues a background job) and refresh stats on completion
   const runMutation = useMutation({
     mutationFn: async () => {
       const res = await runResultsSimulation({
@@ -147,6 +179,7 @@ export function ResultsSimulationSection({
     onError: (err: any) => toast.error(err?.message || "Simulation failed"),
   });
 
+  // Delete simulated agent, final, and INEC results for the current election/party/state scope
   const resetMutation = useMutation({
     mutationFn: async () => {
       const res = await resetResultsSimulation({
@@ -171,6 +204,7 @@ export function ResultsSimulationSection({
     onError: (err: any) => toast.error(err?.message || "Reset failed"),
   });
 
+  // Toggle a state ID in the multi-state filter selection
   const toggleState = (id: number) => {
     setSelectedStateIds((prev) =>
       prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id],
@@ -182,7 +216,7 @@ export function ResultsSimulationSection({
       {/* Scope & Election Selection */}
       <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <h2 className="text-sm font-bold text-foreground">1. Target Election & Winning Party</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-6 gap-4">
           <label className="space-y-1.5 text-xs">
             <span className="font-semibold text-muted-foreground">Election Group</span>
             <select
@@ -199,19 +233,39 @@ export function ResultsSimulationSection({
           </label>
 
           <label className="space-y-1.5 text-xs">
-            <span className="font-semibold text-muted-foreground">Election Instance</span>
+            <span className="font-semibold text-muted-foreground">Office</span>
             <select
-              value={electionId}
-              onChange={(e) => setElectionId(Number(e.target.value))}
+              value={selectedOfficeId}
+              onChange={(e) => setSelectedOfficeId(Number(e.target.value))}
               className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
             >
-              {elections.map((el: any) => (
-                <option key={el.id} value={el.id}>
-                  {el.name} ({el.scope})
+              <option value={0}>All Offices ({elections.length})</option>
+              {officeOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
                 </option>
               ))}
             </select>
           </label>
+
+          <div className="space-y-1.5 text-xs col-span-2">
+            <span className="block font-semibold text-muted-foreground">Election Instance</span>
+            <ResponsiveSelect
+              options={
+                filteredElections.map((el: any) => ({
+                  value: String(el.id),
+                  label: `${el.name} (${el.scope})`,
+                }))
+              }
+              value={electionId > 0 ? String(electionId) : undefined
+              }
+              onChange={(val) => setElectionId(Number(val))}
+              placeholder="Select election instance..."
+              searchPlaceholder="Search elections..."
+              emptyMessage="No elections found."
+              triggerClassName="h-9 rounded-lg text-xs"
+            />
+          </div>
 
           <label className="space-y-1.5 text-xs">
             <span className="font-semibold text-muted-foreground">Winning Party</span>

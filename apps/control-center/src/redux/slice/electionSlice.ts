@@ -22,6 +22,9 @@ export const electionSlice = createSlice({
   initialState,
   reducers: {
     setElectionGroup: (state, action: PayloadAction<any | null>) => {
+      if (state.selectedElectionGroup?.id !== action.payload?.id) {
+        state.selectedElection = null;
+      }
       state.selectedElectionGroup = action.payload;
     },
     setElection: (state, action: PayloadAction<any | null>) => {

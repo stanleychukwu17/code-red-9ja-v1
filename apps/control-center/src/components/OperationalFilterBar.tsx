@@ -131,6 +131,7 @@ export function OperationalFilterBar() {
         onValueChange={(val) => {
           const found = electionGroups.find((g) => String(g.id) === val) ?? null;
           setElectionGroup(found);
+          setStateId(undefined);
         }}
         placeholder="Select election group"
         options={electionGroups.map((g) => ({

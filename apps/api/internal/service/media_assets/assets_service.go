@@ -70,6 +70,7 @@ type SyncStats struct {
 	FoldersCreated int `json:"folders_created"`
 	AssetsCreated  int `json:"assets_created"`
 	AssetsUpdated  int `json:"assets_updated"`
+	AssetsDeleted  int `json:"assets_deleted"`
 }
 
 type mediaAssetsService struct {
@@ -384,6 +385,18 @@ func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) 
 		rootPrefix += "/"
 	}
 
+	// Load existing DB r2_keys matching rootPrefix so we can prune stale rows after a full R2 scan
+	existingKeys, err := s.queries.ListAllR2Keys(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed listing existing media asset keys: %w", err)
+	}
+	staleKeys := make(map[string]struct{}, len(existingKeys))
+	for _, k := range existingKeys {
+		if rootPrefix == "" || strings.HasPrefix(k, rootPrefix) {
+			staleKeys[k] = struct{}{}
+		}
+	}
+
 	// Track sync counters and cache resolved folder IDs to avoid duplicate DB lookups
 	stats := &SyncStats{}
 	folderCache := make(map[string]int32) // prefix -> folder_id
@@ -430,6 +443,9 @@ func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) 
 				continue
 			}
 
+			// Mark key as still present in R2 so it won't be pruned
+			delete(staleKeys, obj.Key)
+
 			// Upsert file
 			filename := path.Base(obj.Key)
 			ext := path.Ext(filename)
@@ -468,6 +484,13 @@ func (s *mediaAssetsService) SyncFromR2(ctx context.Context, rootPrefix string) 
 		}
 
 		continuationToken = res.NextToken // Pass cursor to fetch the next page of up to 1,000 objects
+	}
+
+	// Prune DB records for files under rootPrefix that no longer exist in R2
+	for key := range staleKeys {
+		if err := s.queries.DeleteMediaAssetByKey(ctx, key); err == nil {
+			stats.AssetsDeleted++
+		}
 	}
 
 	return stats, nil

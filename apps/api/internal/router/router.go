@@ -239,7 +239,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	pollingUnitResultsHandler := puresultshandler.NewHandler(pollingUnitResultsService, collationResultsService, utilsInstance, pollingUnitAssignmentsService, supervisorAssignmentsService, pollingUnitsService, electionsService, electionGroupsService, bodiesService, wardsService)
 	supervisorAssignmentsHandler := supervisorassignmentshandler.NewHandler(supervisorAssignmentsService, utilsInstance)
 	electionResultsHandler := electionresultshandler.NewHandler(pool, utilsInstance)
-	seedHandler := seedhandler.NewHandler(seedService, utilsInstance)
+	seedHandler := seedhandler.NewHandler(seedService, distributor, utilsInstance)
 	systemSettingsHandler := systemsettingshandler.NewHandler(q, rdb, utilsInstance)
 	agentEarningsHandler := agentearningshandler.NewHandler(q, earningsService, utilsInstance)
 	agentPerformanceHandler := agentperformancehandler.NewHandler(q, pool, usersService, utilsInstance)
@@ -252,6 +252,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	mediaAssetsHandler := mediaassetshandler.NewHandler(mediaAssetsSvc, utilsInstance)
 	simulationSvc := simulationservice.NewService(pool, rdb)
 	processor.SetSimulationService(simulationSvc)
+	processor.SetSeedService(seedService)
 	simulationHandler := simulationhandler.NewHandler(simulationSvc, distributor, utilsInstance)
 
 	// Callback triggered when an INEC result is scraped to enqueue background final result consensus calculation

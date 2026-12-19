@@ -41,7 +41,7 @@ function SimulationPage() {
         ]}
       />
 
-      <div className="max-w-5xl space-y-6 py-6">
+      <div className="max-w-7xl space-y-6 py-6">
         {activeTab === "updates" ? (
           <>
             {/* SECTION 1: Target Scope */}

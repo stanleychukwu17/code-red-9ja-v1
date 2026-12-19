@@ -41,11 +41,13 @@ type TaskProcessor interface {
 	ProcessTaskRunSimulationDemo(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRunResultsSimulation(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSyncINECGrabber(ctx context.Context, task *asynq.Task) error
+	ProcessTaskSeedApprovedPartyAgents(ctx context.Context, task *asynq.Task) error
 	SetCampaignGroupsService(campaignGroupsService CampaignGroupsService)
 	SetEarningsService(earningsService EarningsService)
 	SetNotificationsService(notificationsService NotificationsService)
 	SetSimulationService(simulationService SimulationService)
 	SetINECGrabberService(inecGrabberService INECGrabberSyncService)
+	SetSeedService(seedService SeedService)
 	ProcessDailyMarketingCampaignDeductions()
 	ProcessINECResultGrabberSync()
 }
@@ -64,6 +66,7 @@ type RedisTaskProcessor struct {
 	notificationsService  NotificationsService
 	simulationService     SimulationService
 	inecGrabberService    INECGrabberSyncService
+	seedService           SeedService
 }
 
 func (redisTaskProcessor *RedisTaskProcessor) SetCampaignGroupsService(campaignGroupsService CampaignGroupsService) {
@@ -84,6 +87,10 @@ func (redisTaskProcessor *RedisTaskProcessor) SetSimulationService(simulationSer
 
 func (redisTaskProcessor *RedisTaskProcessor) SetINECGrabberService(inecGrabberService INECGrabberSyncService) {
 	redisTaskProcessor.inecGrabberService = inecGrabberService
+}
+
+func (redisTaskProcessor *RedisTaskProcessor) SetSeedService(seedService SeedService) {
+	redisTaskProcessor.seedService = seedService
 }
 
 func NewRedisTaskProcessor(redisOpt asynq.RedisClientOpt, q *queries.Queries, pool *pgxpool.Pool, rdb *redis.Client, distributor TaskDistributor, cfg *config.Config, r2Svc *r2service.R2Service) TaskProcessor {
@@ -128,6 +135,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
 	mux.HandleFunc(TaskRunResultsSimulation, redisTaskProcessor.ProcessTaskRunResultsSimulation)
 	mux.HandleFunc(TaskSyncINECGrabber, redisTaskProcessor.ProcessTaskSyncINECGrabber)
+	mux.HandleFunc(TaskSeedApprovedPartyAgents, redisTaskProcessor.ProcessTaskSeedApprovedPartyAgents)
 
 	// Daily Marketing Campaign Deductions & Auto-Completion Worker (runs every day at 00:05 AM)
 	// Recommended schedule: "5 0 * * *" (5 minutes past midnight) to process previous day's campaign allocations cleanly.

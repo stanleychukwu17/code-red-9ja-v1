@@ -63,8 +63,12 @@ export function TargetScopeSection({
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["simulationStats"] });
+      if (data.queued) {
+        toast.success(data.message || "Approved party agents seeding queued in background");
+        return;
+      }
       toast.success(
-        `Seeded ${data.agents_assigned.toLocaleString()} PU agents & ${data.supervisors_assigned.toLocaleString()} supervisors across ${data.state_ids.length} state(s)`,
+        `Seeded ${(data.agents_assigned ?? 0).toLocaleString()} PU agents & ${(data.supervisors_assigned ?? 0).toLocaleString()} supervisors across ${data.state_ids?.length ?? 0} state(s)`,
       );
     },
     onError: (err: any) => {
@@ -191,7 +195,7 @@ export function TargetScopeSection({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedStateIds([])}
+              onClick={() => setSelectedStateIds(states.map((st) => st.id))}
               className="rounded-lg border border-c-20 bg-white px-3 py-1.5 text-[12px] font-medium text-c-80 hover:bg-c-5 cursor-pointer"
             >
               All 36 States + FCT

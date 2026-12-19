@@ -30,6 +30,8 @@ type TaskDistributor interface {
 	DistributeTaskRunResultsSimulation(ctx context.Context, payload *RunResultsSimulationPayload, opts ...asynq.Option) error
 	// INEC IReV result grabber background sync
 	DistributeTaskSyncINECGrabber(ctx context.Context, payload *SyncINECGrabberPayload, opts ...asynq.Option) error
+	// Background seeding of approved party agents & supervisors
+	DistributeTaskSeedApprovedPartyAgents(ctx context.Context, payload *SeedApprovedPartyAgentsPayload, opts ...asynq.Option) error
 }
 
 // RedisTaskDistributor is a task distributor that uses Redis to enqueue tasks.

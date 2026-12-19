@@ -11,6 +11,7 @@ import (
 	"free9ja/api/internal/db/queries"
 	seedservice "free9ja/api/internal/service/seed"
 	"free9ja/api/internal/utils"
+	"free9ja/api/internal/worker"
 )
 
 type SeedService interface {
@@ -33,13 +34,15 @@ type SeedService interface {
 
 type Handler struct {
 	seedService SeedService
+	distributor worker.TaskDistributor
 	utils       *utils.Utils
 }
 
 // NewHandler creates a new instance of Handler.
-func NewHandler(seedService SeedService, utils *utils.Utils) *Handler {
+func NewHandler(seedService SeedService, distributor worker.TaskDistributor, utils *utils.Utils) *Handler {
 	return &Handler{
 		seedService: seedService,
+		distributor: distributor,
 		utils:       utils,
 	}
 }
@@ -576,13 +579,28 @@ func (h *Handler) SeedApprovedPartyAgents(w http.ResponseWriter, r *http.Request
 		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		return
 	}
-
-	// Seed approved party agents via service
-	res, err := h.seedService.SeedApprovedPartyAgents(r.Context(), req)
-	if err != nil {
-		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to seed approved party agents: "+err.Error())
+	if req.ElectionGroupID <= 0 || req.PartyID <= 0 || len(req.StateIDs) == 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id, party_id, and state_ids are required")
 		return
 	}
 
-	h.utils.RespondSuccessData(w, http.StatusOK, "Approved party agents seeded successfully", res)
+	// Queue the seeding run in Asynq so large multi-state requests never time out
+	if err := h.distributor.DistributeTaskSeedApprovedPartyAgents(r.Context(), &worker.SeedApprovedPartyAgentsPayload{
+		PartyID:           req.PartyID,
+		ElectionGroupID:   req.ElectionGroupID,
+		StateIDs:          req.StateIDs,
+		Count:             req.Count,
+		OnlyUnassignedPUs: req.OnlyUnassignedPUs,
+	}); err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to queue approved party agent seeding: "+err.Error())
+		return
+	}
+
+	h.utils.RespondJSON(w, http.StatusAccepted, map[string]interface{}{
+		"success": true,
+		"data": map[string]interface{}{
+			"queued":  true,
+			"message": "Approved party agents seeding queued in background",
+		},
+	})
 }

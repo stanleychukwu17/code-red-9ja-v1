@@ -363,13 +363,17 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 						inecScores:     inecScores,
 						imgURL:         mediaPool.PickRandomImage(workerRNG),
 						vidURL:         mediaPool.PickRandomVideo(workerRNG),
-						insertAgent:    sc != scenarioAgentMissing,
-						agentStatus:    "ai_verified",
-						puOutcome:      "concluded",
-						insertInec:     sc != scenarioInecMissing && sc != scenarioCancelled && (sc != scenarioAgentMissing || idx%2 == 0),
-						inecStatus:     "ai_verified",
-						hasPOSig:       true,
-						isValidSheet:   true,
+						insertAgent:      sc != scenarioAgentMissing,
+						agentStatus:      "ai_verified",
+						puOutcome:        "concluded",
+						disputeCodes:     []string{},
+						mismatchCodes:    []string{},
+						mismatchReasons:  []string{},
+						insertInec:       sc != scenarioInecMissing && sc != scenarioCancelled && (sc != scenarioAgentMissing || idx%2 == 0),
+						inecStatus:       "ai_verified",
+						inecDisputeCodes: []string{},
+						hasPOSig:         true,
+						isValidSheet:     true,
 					}
 
 					if item.insertAgent {
@@ -884,7 +888,7 @@ func allocatePartyVotes(validVotes int32, parties []simParty, isStrong bool, for
 	case forceLoss:
 		targetShare = 0.18 + rng.Float64()*0.14 // 18-32%, opponent gets more
 	case isStrong:
-		targetShare = 0.38 + rng.Float64()*0.20 // 38-58% (>=25% guaranteed)
+		targetShare = 0.57 + rng.Float64()*0.18 // 57-75%, guaranteed PU win & >=25%
 	default:
 		targetShare = 0.16 + rng.Float64()*0.08 // 16-24% (below 25% + near-miss)
 	}
@@ -911,6 +915,20 @@ func allocatePartyVotes(validVotes int32, parties []simParty, isStrong bool, for
 		}
 		remaining -= v
 		scores[i] = simPartyScore{partyID: parties[i].PartyID, shortName: parties[i].ShortName, votes: v}
+	}
+
+	// Ensure stronghold wins stay ahead of every opponent.
+	if isStrong && !forceLoss && len(scores) > 1 && validVotes >= 4 {
+		for i := 1; i < len(scores); i++ {
+			if scores[i].votes >= scores[0].votes {
+				shift := (scores[i].votes-scores[0].votes)/2 + 1
+				if shift > scores[i].votes {
+					shift = scores[i].votes
+				}
+				scores[i].votes -= shift
+				scores[0].votes += shift
+			}
+		}
 	}
 
 	// Ensure forceLoss actually loses to opponent #1.

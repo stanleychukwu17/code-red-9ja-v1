@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -2623,7 +2624,8 @@ func (s *SeedService) seedApprovedAssignments(
 		return 0, fmt.Errorf("failed committing approved agents transaction: %w", err)
 	}
 
-	// Invalidate active-app and assignment caches for affected users
+	// Invalidate active-app and assignment caches in chunks so Redis never stalls on a giant DEL
+	const delChunkSize = 1000
 	keysToDelete := make([]string, 0, len(userIDs)*5)
 	for _, userID := range userIDs {
 		keysToDelete = append(keysToDelete,
@@ -2634,7 +2636,13 @@ func (s *SeedService) seedApprovedAssignments(
 			fmt.Sprintf("%s%d:eg:%d", db.RedisWardSupervisorAssignment, userID, electionGroupID),
 		)
 	}
-	_ = s.rdb.Del(ctx, keysToDelete...).Err()
+	for start := 0; start < len(keysToDelete); start += delChunkSize {
+		end := start + delChunkSize
+		if end > len(keysToDelete) {
+			end = len(keysToDelete)
+		}
+		_ = s.rdb.Del(ctx, keysToDelete[start:end]...).Err()
+	}
 
 	// Enqueue background tasks to enroll each agent/supervisor in their territorial campaign/team group
 	for i, userID := range userIDs {
@@ -2750,59 +2758,238 @@ func (s *SeedService) buildCappedSupervisorBatches(
 	}
 }
 
+// fetchStatePUTargets loads up to `count` polling units for one state without touching the users table.
+func (s *SeedService) fetchStatePUTargets(
+	ctx context.Context,
+	partyID int16,
+	stateID int16,
+	count int,
+	electionGroupID int32,
+	onlyUnassignedPUs bool,
+) ([]seedGeoTarget, error) {
+	if count <= 0 {
+		count = 300
+	}
+
+	puRows, err := s.pool.Query(ctx, `
+		SELECT id, lga_id, ward_id
+		FROM polling_units
+		WHERE state_id = $1
+		  AND ($3::bool IS FALSE OR NOT EXISTS (
+		      SELECT 1 FROM polling_unit_assignments pua
+		      WHERE pua.polling_unit_id = polling_units.id
+		        AND pua.election_group_id = $4
+		        AND pua.party_id = $5
+		  ))
+		ORDER BY id ASC
+		LIMIT $2
+	`, stateID, count, onlyUnassignedPUs, electionGroupID, partyID)
+	if err != nil {
+		return nil, fmt.Errorf("failed fetching polling units for state_id %d: %w", stateID, err)
+	}
+	defer puRows.Close()
+
+	var geoTargets []seedGeoTarget
+	for puRows.Next() {
+		var puID int32
+		var target seedGeoTarget
+		if err := puRows.Scan(&puID, &target.lgaID, &target.wardID); err != nil {
+			return nil, fmt.Errorf("failed scanning polling unit: %w", err)
+		}
+		target.pollingUnitID = &puID
+		target.stateID = stateID
+		geoTargets = append(geoTargets, target)
+	}
+	return geoTargets, nil
+}
+
+type allocatedSupervisorBatch struct {
+	role    string
+	targets []seedGeoTarget
+	userIDs []int64
+}
+
+type stateSeedPlan struct {
+	stateID      int16
+	puTargets    []seedGeoTarget
+	puUserIDs    []int64
+	supervisors  []allocatedSupervisorBatch
+}
+
+// SeedApprovedPartyAgentsJob runs SeedApprovedPartyAgents from an Asynq worker payload.
+func (s *SeedService) SeedApprovedPartyAgentsJob(ctx context.Context, payload worker.SeedApprovedPartyAgentsPayload) error {
+	_, err := s.SeedApprovedPartyAgents(ctx, SeedApprovedPartyAgentsRequest{
+		PartyID:           payload.PartyID,
+		ElectionGroupID:   payload.ElectionGroupID,
+		StateIDs:          payload.StateIDs,
+		Count:             payload.Count,
+		OnlyUnassignedPUs: payload.OnlyUnassignedPUs,
+	})
+	return err
+}
+
 // SeedApprovedPartyAgents directly seeds approved polling unit agents plus matching ward & LGA supervisors
 // for every ward/LGA covered by those PUs, and 2 state supervisors per state.
+// Eligible users are fetched once up front, split into disjoint slices per state, and inserted concurrently.
 func (s *SeedService) SeedApprovedPartyAgents(ctx context.Context, req SeedApprovedPartyAgentsRequest) (SeedApprovedPartyAgentsResponse, error) {
-	// Require at least one target state
+	// Require valid scope and at least one target state
+	if req.ElectionGroupID <= 0 {
+		return SeedApprovedPartyAgentsResponse{}, errors.New("election_group_id is required")
+	}
+	if req.PartyID <= 0 {
+		return SeedApprovedPartyAgentsResponse{}, errors.New("party_id is required")
+	}
 	if len(req.StateIDs) == 0 {
 		return SeedApprovedPartyAgentsResponse{}, errors.New("state_ids is required")
 	}
 
-	const stateSupervisorsPerState = 2
-
-	// Aggregate assigned counts across all requested states
-	var (
-		totalAgents      int
-		totalSupervisors int
-		totalTarget      int
+	const (
+		stateSupervisorsPerState = 2
+		workerLimit              = 6
 	)
 
-	// Seed polling unit agents and matching supervisors state-by-state
-	for _, stateID := range req.StateIDs {
-		puCtx, err := s.preparePartyAgentSeedContext(ctx, req.PartyID, stateID, req.Count, req.ElectionGroupID, req.OnlyUnassignedPUs)
-		if err != nil {
-			return SeedApprovedPartyAgentsResponse{}, err
-		}
-		assigned, err := s.seedApprovedAssignments(ctx, req.PartyID, req.ElectionGroupID, constants.RolePollingAgent, puCtx.geoTargets, puCtx.userIDs)
-		if err != nil {
-			return SeedApprovedPartyAgentsResponse{}, err
-		}
-		totalTarget += puCtx.count
-		totalAgents += assigned
+	perStateCount := req.Count
+	if perStateCount <= 0 {
+		perStateCount = 300
+	}
 
-		// Build supervisor batches capped at 1 per ward, 1 per LGA, and 2 per state
-		for _, sb := range s.buildCappedSupervisorBatches(ctx, req.ElectionGroupID, req.PartyID, stateID, puCtx.geoTargets, stateSupervisorsPerState) {
+	// Phase 1: gather PU targets and supervisor batches for every requested state
+	rawPlans := make([]struct {
+		stateID   int16
+		puTargets []seedGeoTarget
+		supBatch  []supervisorSeedBatch
+	}, 0, len(req.StateIDs))
+	totalNeeded := 0
+	totalTarget := 0
+
+	for _, stateID := range req.StateIDs {
+		puTargets, err := s.fetchStatePUTargets(ctx, req.PartyID, stateID, perStateCount, req.ElectionGroupID, req.OnlyUnassignedPUs)
+		if err != nil {
+			return SeedApprovedPartyAgentsResponse{}, err
+		}
+		if len(puTargets) == 0 {
+			slog.Warn("no polling units found for state during agent seeding", "state_id", stateID)
+			continue
+		}
+
+		supBatches := s.buildCappedSupervisorBatches(ctx, req.ElectionGroupID, req.PartyID, stateID, puTargets, stateSupervisorsPerState)
+		totalTarget += len(puTargets)
+		totalNeeded += len(puTargets)
+		for _, sb := range supBatches {
+			if sb.count > 0 && len(sb.targets) > 0 {
+				totalNeeded += sb.count
+			}
+		}
+
+		rawPlans = append(rawPlans, struct {
+			stateID   int16
+			puTargets []seedGeoTarget
+			supBatch  []supervisorSeedBatch
+		}{stateID: stateID, puTargets: puTargets, supBatch: supBatches})
+	}
+
+	if totalNeeded == 0 {
+		return SeedApprovedPartyAgentsResponse{
+			PartyID:         req.PartyID,
+			ElectionGroupID: req.ElectionGroupID,
+			StateIDs:        req.StateIDs,
+		}, nil
+	}
+
+	// Phase 2: fetch all eligible unassigned users ONCE instead of scanning users 4x per state
+	allUserIDs, err := s.fetchEligibleAgentUserIDs(ctx, req.PartyID, req.ElectionGroupID, totalNeeded)
+	if err != nil {
+		return SeedApprovedPartyAgentsResponse{}, err
+	}
+	if len(allUserIDs) < totalNeeded {
+		slog.Warn("eligible users pool smaller than requested seed total", "available", len(allUserIDs), "needed", totalNeeded, "party_id", req.PartyID, "election_group_id", req.ElectionGroupID)
+	}
+
+	// Phase 3: deal disjoint slices of allUserIDs to each state so concurrent workers never collide
+	takeSlice := func(offset *int, want int) []int64 {
+		if want <= 0 || *offset >= len(allUserIDs) {
+			return nil
+		}
+		end := *offset + want
+		if end > len(allUserIDs) {
+			end = len(allUserIDs)
+		}
+		chunk := allUserIDs[*offset:end]
+		*offset = end
+		return chunk
+	}
+
+	cursor := 0
+	plans := make([]stateSeedPlan, 0, len(rawPlans))
+	for _, rp := range rawPlans {
+		plan := stateSeedPlan{
+			stateID:   rp.stateID,
+			puTargets: rp.puTargets,
+			puUserIDs: takeSlice(&cursor, len(rp.puTargets)),
+		}
+		for _, sb := range rp.supBatch {
 			if sb.count == 0 || len(sb.targets) == 0 {
 				continue
 			}
-			supUserIDs, uErr := s.fetchEligibleAgentUserIDs(ctx, req.PartyID, req.ElectionGroupID, sb.count)
-			if uErr != nil {
-				return SeedApprovedPartyAgentsResponse{}, uErr
+			users := takeSlice(&cursor, sb.count)
+			if len(users) == 0 {
+				continue
 			}
-			supAssigned, sErr := s.seedApprovedAssignments(ctx, req.PartyID, req.ElectionGroupID, sb.role, sb.targets, supUserIDs)
-			if sErr != nil {
-				return SeedApprovedPartyAgentsResponse{}, sErr
-			}
-			totalSupervisors += supAssigned
+			plan.supervisors = append(plan.supervisors, allocatedSupervisorBatch{
+				role:    sb.role,
+				targets: sb.targets,
+				userIDs: users,
+			})
+		}
+		if len(plan.puUserIDs) > 0 || len(plan.supervisors) > 0 {
+			plans = append(plans, plan)
 		}
 	}
+
+	// Phase 4: fan out per-state inserts across a bounded worker pool
+	var (
+		totalAgents      atomic.Int64
+		totalSupervisors atomic.Int64
+	)
+	eg, gCtx := errgroup.WithContext(ctx)
+	eg.SetLimit(workerLimit)
+
+	for _, plan := range plans {
+		p := plan
+		eg.Go(func() error {
+			if len(p.puUserIDs) > 0 {
+				assigned, err := s.seedApprovedAssignments(gCtx, req.PartyID, req.ElectionGroupID, constants.RolePollingAgent, p.puTargets, p.puUserIDs)
+				if err != nil {
+					return err
+				}
+				totalAgents.Add(int64(assigned))
+			}
+
+			for _, sb := range p.supervisors {
+				supAssigned, sErr := s.seedApprovedAssignments(gCtx, req.PartyID, req.ElectionGroupID, sb.role, sb.targets, sb.userIDs)
+				if sErr != nil {
+					return sErr
+				}
+				totalSupervisors.Add(int64(supAssigned))
+			}
+			return nil
+		})
+	}
+
+	if err := eg.Wait(); err != nil {
+		return SeedApprovedPartyAgentsResponse{}, err
+	}
+
+	agentsCount := int(totalAgents.Load())
+	supsCount := int(totalSupervisors.Load())
+	slog.Info("seeded approved party agents", "party_id", req.PartyID, "election_group_id", req.ElectionGroupID, "states", len(plans), "agents_assigned", agentsCount, "supervisors_assigned", supsCount, "target_count", totalTarget)
 
 	return SeedApprovedPartyAgentsResponse{
 		PartyID:             req.PartyID,
 		ElectionGroupID:     req.ElectionGroupID,
 		StateIDs:            req.StateIDs,
-		AgentsAssigned:      totalAgents,
-		SupervisorsAssigned: totalSupervisors,
+		AgentsAssigned:      agentsCount,
+		SupervisorsAssigned: supsCount,
 		TargetCount:         totalTarget,
 	}, nil
 }

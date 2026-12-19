@@ -12,6 +12,23 @@ export type ElectionsFilters = {
   date_to?: string;
 };
 
+export const getElectionsByGroup = createServerFn({ method: "GET" })
+  .inputValidator((data: { electionGroupId: number | string }) => data)
+  .handler(async ({ data }) => {
+    try {
+      return await apiFetchJson<{
+        success: boolean;
+        message?: string;
+        data?: { elections?: any[] };
+      }>(API_URL.electionGroupElections(data.electionGroupId));
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch group elections: " + (error as Error).message,
+      };
+    }
+  });
+
 export const getElections = createServerFn({ method: "GET" })
   .inputValidator(
     (

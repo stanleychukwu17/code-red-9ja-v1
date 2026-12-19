@@ -45,17 +45,23 @@ export const SelectElection = ({
   align = "start",
   fetchElection,
   electionGroupId,
+  stateId,
+  officeId,
   errorMsg,
   size = "select",
   showDate = true,
 }: SelectProps<Election, number> & {
   partyId?: number;
   electionGroupId?: number | string;
+  stateId?: number;
+  officeId?: number;
   showDate?: boolean;
   fetchElection: (args: {
     data: {
       partyId?: number;
       electionGroupId?: number | string;
+      stateId?: number;
+      officeId?: number;
       limit?: number;
       cursor?: string;
     };
@@ -72,12 +78,14 @@ export const SelectElection = ({
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
     useInfiniteQuery<ElectionResponse>({
-      queryKey: ["elections-select", partyId, electionGroupId],
+      queryKey: ["elections-select", partyId, electionGroupId, stateId, officeId],
       queryFn: async ({ pageParam }) => {
         const res = await fetchElection({
           data: {
             partyId,
             electionGroupId,
+            stateId,
+            officeId,
             limit: 50,
             cursor: pageParam as string,
           },
