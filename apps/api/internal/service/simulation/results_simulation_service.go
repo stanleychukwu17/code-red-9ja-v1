@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/rand"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"free9ja/api/internal/db/queries"
@@ -131,6 +133,16 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 		return nil, fmt.Errorf("failed deleting INEC results: %w", err)
 	}
 
+	if delFinal > 0 || delAgent > 0 || delInec > 0 {
+		s.vacuumTablesAsync([]string{
+			"election_polling_unit_final_results",
+			"polling_unit_results",
+			"polling_unit_result_scores",
+			"inec_polling_unit_results",
+			"inec_polling_unit_result_scores",
+		})
+	}
+
 	return &ResetResultsSimulationResponse{
 		DeletedAgentResults: delAgent,
 		DeletedFinalResults: delFinal,
@@ -145,6 +157,7 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 	mix := normalizeMix(req.Mix)
 
 	// Get the election details
+	slog.Info("results sim: phase 1 loading election, parties & media pool", "election_id", req.ElectionID, "party_id", req.PartyID)
 	election, err := s.queries.GetElectionInstanceByID(ctx, req.ElectionID)
 	if err != nil {
 		return nil, fmt.Errorf("election not found: %w", err)
@@ -163,6 +176,7 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 	}
 
 	// Load all assigned polling unit agents within the election and requested state scope
+	slog.Info("results sim: phase 2 loading assigned agents", "election_id", req.ElectionID, "party_id", req.PartyID, "state_ids", len(req.StateIDs))
 	allAgents, err := s.queries.ListSimulationResultAgentsByElectionScope(ctx, queries.ListSimulationResultAgentsByElectionScopeParams{
 		ElectionGroupID:       req.ElectionGroupID,
 		PartyID:               req.PartyID,
@@ -181,6 +195,7 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 
 	// Apply optional per-state PU cap so large multi-state simulations stay snappy in dev.
 	agents, statePUCounts := filterAgentsByPerStateCap(allAgents, req.MaxPUsPerState)
+	slog.Info("results sim: phase 2 complete", "all_agents", len(allAgents), "target_pus", len(agents), "max_pus_per_state", req.MaxPUsPerState)
 	if len(agents) == 0 {
 		return &RunResultsSimulationResponse{
 			WinningPartyShortName: contestingParties[0].ShortName,
@@ -251,6 +266,9 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 	const batchChunkSize = 500
 	const workerCount = 6
 	baseSeed := time.Now().UnixNano()
+	var processedPUs atomic.Int64
+	var completedChunks atomic.Int64
+	slog.Info("results sim: phase 3 starting chunk workers", "total_pus", len(agents), "chunk_size", batchChunkSize, "workers", workerCount)
 
 	// Let us stop all workers if one fails
 	chunkCtx, cancelChunks := context.WithCancel(ctx)
@@ -277,10 +295,10 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 				}
 
 				workerRNG := rand.New(rand.NewSource(baseSeed + int64(cr.start))) // Worker-local RNG (math/rand is not thread-safe)
-				chunk := make([]preparedPU, 0, cr.end-cr.start)                  // Prepared PU rows for this 500-PU batch
-				localStateVotes := make(map[int16]voteTotal)                     // Worker-local state vote totals
-				localLGAVotes := make(map[int32]voteTotal)                       // Worker-local LGA vote totals
-				var localCounts RunResultsSimulationResponse                     // Worker-local scenario counters
+				chunk := make([]preparedPU, 0, cr.end-cr.start)                   // Prepared PU rows for this 500-PU batch
+				localStateVotes := make(map[int16]voteTotal)                      // Worker-local state vote totals
+				localLGAVotes := make(map[int32]voteTotal)                        // Worker-local LGA vote totals
+				var localCounts RunResultsSimulationResponse                      // Worker-local scenario counters
 
 				// Generate synthetic turnout, party scores, and dispute flags for each PU in this chunk
 				for idx := cr.start; idx < cr.end; idx++ {
@@ -349,20 +367,20 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 					}
 
 					item := preparedPU{
-						ag:             ag,
-						sc:             sc,
-						regVoters:      regVoters,
-						accVoters:      accVoters,
-						rejected:       rejected,
-						validVotes:     validVotes,
-						votesCast:      votesCast,
-						inecAccVoters:  inecAccVoters,
-						inecValidVotes: inecValidVotes,
-						inecVotesCast:  inecVotesCast,
-						agentScores:    agentScores,
-						inecScores:     inecScores,
-						imgURL:         mediaPool.PickRandomImage(workerRNG),
-						vidURL:         mediaPool.PickRandomVideo(workerRNG),
+						ag:               ag,
+						sc:               sc,
+						regVoters:        regVoters,
+						accVoters:        accVoters,
+						rejected:         rejected,
+						validVotes:       validVotes,
+						votesCast:        votesCast,
+						inecAccVoters:    inecAccVoters,
+						inecValidVotes:   inecValidVotes,
+						inecVotesCast:    inecVotesCast,
+						agentScores:      agentScores,
+						inecScores:       inecScores,
+						imgURL:           mediaPool.PickRandomImage(workerRNG),
+						vidURL:           mediaPool.PickRandomVideo(workerRNG),
 						insertAgent:      sc != scenarioAgentMissing,
 						agentStatus:      "ai_verified",
 						puOutcome:        "concluded",
@@ -664,6 +682,12 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 					lgaVotes[lID] = cur
 				}
 				mu.Unlock()
+
+				doneChunks := completedChunks.Add(1)
+				donePUs := processedPUs.Add(int64(len(chunk)))
+				if doneChunks%10 == 0 || int(donePUs) >= len(agents) {
+					slog.Info("results sim: progress", "processed_pus", donePUs, "total_pus", len(agents), "chunks_done", doneChunks)
+				}
 			}
 		}() // end go routine
 	} // end of for loop
@@ -731,20 +755,48 @@ func (s *Service) resolveContestingParties(ctx context.Context, electionID int32
 		}
 	}
 
-	// Ensure up to 7 parties exist so score bars & breakdowns look realistic.
-	if len(parties) < 7 {
-		allParties, err := s.queries.ListParties(ctx)
-		if err == nil {
-			for _, p := range allParties {
-				if !seen[p.ID] {
-					seen[p.ID] = true
-					parties = append(parties, simParty{PartyID: p.ID, ShortName: strings.ToUpper(p.ShortName)})
-					if len(parties) >= 7 {
-						break
-					}
+	// Ensure major Nigerian parties are included in the pool so 2nd/3rd/4th place look realistic.
+	if allParties, err := s.queries.ListParties(ctx); err == nil {
+		for _, p := range allParties {
+			if !seen[p.ID] {
+				seen[p.ID] = true
+				parties = append(parties, simParty{PartyID: p.ID, ShortName: strings.ToUpper(p.ShortName)})
+			}
+		}
+	}
+
+	// Order opponents (parties[1:]) so major parties come 2nd, 3rd, 4th, etc., then cap at 7 parties.
+	if len(parties) > 2 {
+		majorRank := map[string]int{
+			"APC":  1,
+			"ADC":  2,
+			"NDC":  3,
+			"PDP":  4,
+			"SDP":  5,
+			"LP":   6,
+			"NNPP": 7,
+			"APGA": 8,
+		}
+		opponents := parties[1:]
+		for i := 1; i < len(opponents); i++ {
+			for j := i; j > 0; j-- {
+				rA, okA := majorRank[opponents[j-1].ShortName]
+				if !okA {
+					rA = 999
+				}
+				rB, okB := majorRank[opponents[j].ShortName]
+				if !okB {
+					rB = 999
+				}
+				if rB < rA {
+					opponents[j-1], opponents[j] = opponents[j], opponents[j-1]
 				}
 			}
 		}
+	}
+
+	if len(parties) > 7 {
+		parties = parties[:7]
 	}
 	return parties, nil
 }

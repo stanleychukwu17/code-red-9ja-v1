@@ -168,27 +168,44 @@ func (s *Service) ResetUpdates(ctx context.Context, req ResetUpdatesRequest) (*R
 	_ = s.rdb.Del(ctx, simulationStatusKey(req.ElectionGroupID, req.PartyID)).Err()
 
 	if res.DeletedUpdates > 0 {
-		go func() {
-			vacCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-			defer cancel()
-			s.vacuumResetTables(vacCtx)
-		}()
+		s.vacuumTablesAsync(updatesResetTables)
 	}
 
 	return res, nil
 }
 
-func (s *Service) vacuumResetTables(ctx context.Context) {
-	simulationResetTables := []string{
+var (
+	updatesResetTables = []string{
 		"polling_unit_updates",
 		"polling_unit_update_media",
 		"polling_unit_with_issues_main",
 		"polling_unit_with_issues_each",
 		"simulation_script_runs",
 	}
+)
 
-	for _, tbl := range simulationResetTables {
-		if _, err := s.pool.Exec(ctx, "VACUUM ANALYZE "+tbl); err != nil {
+// vacuumTablesAsync runs VACUUM ANALYZE in the background on a single connection.
+func (s *Service) vacuumTablesAsync(tables []string) {
+	go func() {
+		vacCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		s.vacuumTables(vacCtx, tables)
+	}()
+}
+
+// vacuumTables runs VACUUM ANALYZE synchronously with parallel maintenance workers disabled
+// to avoid Docker's 64MB /dev/shm limit while reclaiming dead tuples and refreshing planner stats.
+func (s *Service) vacuumTables(ctx context.Context, tables []string) {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		slog.Warn("simulation vacuum analyze skipped: failed acquiring conn", "err", err)
+		return
+	}
+	defer conn.Release()
+
+	_, _ = conn.Exec(ctx, "SET max_parallel_maintenance_workers = 0")
+	for _, tbl := range tables {
+		if _, err := conn.Exec(ctx, "VACUUM ANALYZE "+tbl); err != nil {
 			slog.Warn("simulation vacuum analyze skipped or failed", "table", tbl, "err", err)
 		}
 	}
@@ -335,6 +352,19 @@ func (s *Service) ResetAgentsAndSupervisors(ctx context.Context) (*ResetAgentsRe
 		return nil, fmt.Errorf("commit reset agents tx: %w", err)
 	}
 
+	if delPU.RowsAffected() > 0 || delWard.RowsAffected() > 0 || delLGA.RowsAffected() > 0 || delState.RowsAffected() > 0 {
+		s.vacuumTablesAsync([]string{
+			"polling_unit_assignments",
+			"ward_election_supervisors",
+			"lga_election_supervisors",
+			"state_election_supervisors",
+			"party_agent_applications",
+			"polling_unit_updates",
+			"polling_unit_with_issues_main",
+			"simulation_script_runs",
+		})
+	}
+
 	return &ResetAgentsResponse{
 		DeletedAssignments:      delPU.RowsAffected(),
 		DeletedWardSupervisors:  delWard.RowsAffected(),
@@ -428,7 +458,7 @@ func (s *Service) RunFullDayDemo(ctx context.Context, req RunFullDayDemoRequest,
 		resetDeletedUpdates = resetRes.DeletedUpdates
 		jobStatus.ResetDeletedUpdates = resetDeletedUpdates
 		if resetDeletedUpdates > 0 {
-			s.vacuumResetTables(ctx)
+			s.vacuumTables(ctx, updatesResetTables)
 		}
 	}
 

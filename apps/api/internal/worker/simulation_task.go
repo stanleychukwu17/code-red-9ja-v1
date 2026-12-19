@@ -133,6 +133,7 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRunResultsSimulation(ct
 	}
 
 	// Run the results simulation
+	slog.Info("starting results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID)
 	res, err := redisTaskProcessor.simulationService.RunResultsSimulation(ctx, payload.Request)
 	if err != nil {
 		return err

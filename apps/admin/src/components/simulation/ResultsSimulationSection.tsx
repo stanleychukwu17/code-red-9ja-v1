@@ -15,14 +15,14 @@ import {
 } from "#/lib/server/simulation";
 
 const DEFAULT_MIX: ResultsSimulationMixPercentages = {
-  clean_match_pct: 58,
+  clean_match_pct: 61,
   inec_mismatch_pct: 15,
-  agent_flagged_pct: 2,
+  agent_flagged_pct: 1,
   inec_flagged_pct: 5,
   over_voting_pct: 8,
   cancelled_pct: 5,
   inec_missing_pct: 5,
-  agent_missing_pct: 2,
+  agent_missing_pct: 0,
 };
 
 const MIX_FIELDS: { key: keyof ResultsSimulationMixPercentages; label: string; hint: string }[] = [
@@ -53,7 +53,7 @@ export function ResultsSimulationSection({
   const [selectedOfficeId, setSelectedOfficeId] = useState<number>(0);
   const [electionId, setElectionId] = useState<number>(0);
   const [selectedStateIds, setSelectedStateIds] = useState<number[]>([]);
-  const [maxPUsPerState, setMaxPUsPerState] = useState<number>(50);
+  const [maxPUsPerState, setMaxPUsPerState] = useState<number>(0);
   const [mix, setMix] = useState<ResultsSimulationMixPercentages>(DEFAULT_MIX);
   const [lastRun, setLastRun] = useState<RunResultsSimulationResponse | null>(null);
 

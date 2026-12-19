@@ -51,6 +51,10 @@ log_success "Goose migrations ran successfully"
 # wait for background sqlc generation to finish before starting air
 wait $SQLC_PID
 
+# Kill any orphaned API binaries from previous runs on Windows
+taskkill //IM main.exe //F 2>/dev/null || true
+taskkill //IM api.exe //F 2>/dev/null || true
+
 # air: start the server
 echo "Starting Go server..."
 air

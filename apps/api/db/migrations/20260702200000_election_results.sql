@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS unmatched_polling_unit_results (
   updated_at               TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+-- Fast lookup of unmatched INEC polling unit results by election and raw PU code
 CREATE INDEX IF NOT EXISTS idx_unmatched_pu_results_election_code ON unmatched_polling_unit_results (election_id, raw_polling_unit_code);
 
 
@@ -141,7 +142,9 @@ CREATE TABLE polling_unit_results (
 
 -- One result per election per polling unit from a specific user
 CREATE UNIQUE INDEX uq_result_submission ON polling_unit_results (election_id, party_id, polling_unit_id, submitted_by);
+-- Lookup agent submissions by polling unit assignment ID
 CREATE INDEX idx_pu_results_assignment ON polling_unit_results (assignment_id);
+-- Fast rollup of AI-verified agent submissions per election, PU, and party
 CREATE INDEX idx_pu_results_verified_parties ON polling_unit_results (election_id, polling_unit_id, party_id) WHERE status = 'ai_verified';
 -- CREATE INDEX idx_pu_results_image_captured_at ON polling_unit_results (election_id, image_captured_at) WHERE image_captured_at IS NOT NULL;
 
@@ -170,7 +173,12 @@ CREATE TABLE IF NOT EXISTS polling_unit_result_scores (
   updated_at        TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+-- One score row per party per agent result submission
 CREATE UNIQUE INDEX uq_pu_result_score_party ON polling_unit_result_scores (result_id, party_short_name);
+-- Covering index for GetAgentPartyVoteTotals (avoids heap fetches on score rows)
+CREATE INDEX IF NOT EXISTS idx_pu_result_scores_result_cov
+  ON polling_unit_result_scores (result_id)
+  INCLUDE (party_short_name, vote_count);
 
 
 
@@ -226,8 +234,21 @@ CREATE TABLE election_polling_unit_final_results (
 
 -- One final result per election, party, and polling unit
 CREATE UNIQUE INDEX uq_pu_final_result ON election_polling_unit_final_results (election_id, party_id, polling_unit_id) NULLS NOT DISTINCT;
+-- Filter PUs where agent final result disagrees with INEC result
 CREATE INDEX idx_pu_final_results_matches_inec ON election_polling_unit_final_results (election_id, party_id, matches_inec) WHERE matches_inec = FALSE;
+-- Filter PUs where multiple party agents submitted conflicting figures
 CREATE INDEX idx_pu_final_results_agent_mismatch ON election_polling_unit_final_results (election_id, party_id, all_agents_matched) WHERE all_agents_matched = FALSE;
+-- Keyset pagination for ListControlCenterFinalResults (ORDER BY fr.id DESC)
+CREATE INDEX IF NOT EXISTS idx_pu_final_results_list_desc
+  ON election_polling_unit_final_results (election_id, party_id, id DESC);
+-- Covering index for GetPartyResultUploadSummaryCounts (enables Index-Only Scan)
+CREATE INDEX IF NOT EXISTS idx_pu_final_results_summary_cov
+  ON election_polling_unit_final_results (election_id, party_id, state_id, lga_id, ward_id, polling_unit_id)
+  INCLUDE (pu_outcome, matches_inec, result_status);
+-- Covering index for GetAgentPartyVoteTotals
+CREATE INDEX IF NOT EXISTS idx_pu_final_results_party_totals_cov
+  ON election_polling_unit_final_results (election_id, party_id)
+  INCLUDE (polling_unit_result_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, polling_unit_id);
 
 -- ============================================================
 -- collation_results
@@ -364,8 +385,13 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_results (
   updated_at               TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+-- One scraped INEC result per election and polling unit
 CREATE UNIQUE INDEX uq_inec_pu_result ON inec_polling_unit_results (election_id, polling_unit_id);
 -- CREATE INDEX idx_inec_pu_results_doc_captured_at ON inec_polling_unit_results (election_id, document_captured_at) WHERE document_captured_at IS NOT NULL;
+-- Covering index for GetINECPartyVoteTotals
+CREATE INDEX IF NOT EXISTS idx_inec_pu_results_party_totals_cov
+  ON inec_polling_unit_results (election_id)
+  INCLUDE (id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, polling_unit_id);
 
 
 CREATE TABLE IF NOT EXISTS inec_polling_unit_result_scores (
@@ -387,7 +413,12 @@ CREATE TABLE IF NOT EXISTS inec_polling_unit_result_scores (
   updated_at        TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+-- One score row per party per scraped INEC result
 CREATE UNIQUE INDEX uq_inec_pu_result_score_party ON inec_polling_unit_result_scores (inec_result_id, party_short_name);
+-- Covering index for GetINECPartyVoteTotals (avoids heap fetches on score rows)
+CREATE INDEX IF NOT EXISTS idx_inec_pu_result_scores_cov
+  ON inec_polling_unit_result_scores (inec_result_id)
+  INCLUDE (party_short_name, vote_count);
 
 -- +goose Down
 DROP TABLE IF EXISTS inec_polling_unit_result_scores;
