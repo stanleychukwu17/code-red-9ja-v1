@@ -218,6 +218,18 @@ type ResetResultsSimulationResponse struct {
 	DeletedInecResults  int64 `json:"deleted_inec_results"`
 }
 
+type RebuildRollupsRequest struct {
+	ElectionGroupID int32 `json:"election_group_id"`
+	ElectionID      int32 `json:"election_id"`
+	PartyID         int16 `json:"party_id"`
+}
+
+type RebuildRollupsResponse struct {
+	ElectionID int32 `json:"election_id"`
+	PartyID    int16 `json:"party_id"`
+	DurationMs int64 `json:"duration_ms"`
+}
+
 type ResetAgentsResponse struct {
 	DeletedAssignments      int64 `json:"deleted_assignments"`
 	DeletedWardSupervisors  int64 `json:"deleted_ward_supervisors"`

@@ -460,6 +460,7 @@ export const API_URL = {
     resultsStats: `${api}/admin/simulation/results/stats`,
     runResults: `${api}/admin/simulation/results/run`,
     resetResults: `${api}/admin/simulation/results/reset`,
+    rebuildRollups: `${api}/admin/simulation/results/rebuild-rollups`,
   },
   seed: {
     approvedPartyAgents: `${api}/admin/seed/approved-party-agents`,

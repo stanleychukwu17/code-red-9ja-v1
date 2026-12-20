@@ -225,8 +225,78 @@ func (s *Service) CountPartyAgents(ctx context.Context, electionGroupID int32, p
 	})
 }
 
+// resolveRollupScope maps ScopedGeoFilters to the tightest pre-aggregated rollup scope.
+// Returns ok=false for single polling-unit filters or arbitrary LGA lists (not stored as a single rollup row).
+func resolveRollupScope(geo ScopedGeoFilters) (scopeType string, scopeID int32, ok bool) {
+	// Single polling units aren't stored in rollup tables; fall back to the live query
+	if geo.PollingUnitID != nil {
+		return "", 0, false
+	}
+
+	// Pick the smallest area filter that is set
+	if geo.WardID != nil {
+		return "ward", *geo.WardID, true
+	}
+	if geo.LgaID != nil {
+		return "lga", *geo.LgaID, true
+	}
+	if geo.StateConstituencyID != nil {
+		return "state_constituency", *geo.StateConstituencyID, true
+	}
+	if geo.FederalConstituencyID != nil {
+		return "federal_constituency", *geo.FederalConstituencyID, true
+	}
+	if geo.SenatorialDistrictID != nil {
+		return "senatorial_district", *geo.SenatorialDistrictID, true
+	}
+
+	// Arbitrary LGA list (mainly populated for senatorial districts or federal constituencies when no single scope ID is set)
+	if len(geo.LgaIDs) > 0 {
+		return "", 0, false
+	}
+
+	// Otherwise, use the state filter if one is set
+	if geo.StateID != nil {
+		return "state", int32(*geo.StateID), true
+	}
+
+	// If no area filter is set, use nationwide
+	return "nationwide", 0, true
+}
+
 // GetPartyResultUploadSummary counts uploaded, disrupted, and INEC-mismatched final results for a party.
+// Reads from pre-aggregated election_result_rollups when available, falling back to the live query.
 func (s *Service) GetPartyResultUploadSummary(ctx context.Context, params PartyResultUploadSummaryParams) (queries.GetPartyResultUploadSummaryCountsRow, error) {
+
+	// Check if the selected area has a saved summary
+	if scopeType, scopeID, ok := resolveRollupScope(params.Geo); ok {
+		// Look up the saved summary counts for this party and area
+		rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
+			ElectionID: params.ElectionID,
+			Source:     "agent",
+			PartyID:    params.PartyID,
+			ScopeType:  scopeType,
+			ScopeID:    scopeID,
+		})
+
+		// Return the saved counts if we found them
+		if err == nil {
+			return queries.GetPartyResultUploadSummaryCountsRow{
+				UploadedCount:              int64(rollup.UploadedCount),
+				DisruptedCount:             int64(rollup.DisruptedCount),
+				InecMismatchCount:          int64(rollup.InecMismatchCount),
+				AgentsFlaggedCount:         int64(rollup.FlaggedCount),
+				DisruptedInecUploadedCount: int64(rollup.DisruptedInecUploadedCount),
+			}, nil
+		}
+
+		// Stop and return the error unless it just means no summary was saved yet
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return queries.GetPartyResultUploadSummaryCountsRow{}, err
+		}
+	}
+
+	// No saved summary found, so count directly from the database
 	return s.queries.GetPartyResultUploadSummaryCounts(ctx, queries.GetPartyResultUploadSummaryCountsParams{
 		ElectionID:    params.ElectionID,
 		PartyID:       utils.PgInt2FromInt16(params.PartyID),
@@ -259,11 +329,6 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 		return int64(row.PollingUnitsCount), nil
 	}
 
-	// If a list of LGAs was picked, add up their polling units.
-	if len(geo.LgaIDs) > 0 {
-		return s.queries.SumLGAPollingUnitsCountByIDs(ctx, geo.LgaIDs)
-	}
-
 	// If one LGA is picked, return how many polling units are in it.
 	if lgaID := firstNonNilInt32(geo.LgaID, utils.PtrFromPgInt4(election.LgaID)); lgaID != nil {
 		row, err := s.bodiesService.GetLGAByID(ctx, *lgaID)
@@ -291,6 +356,11 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 		return int64(row.PollingUnitsCount), nil
 	}
 
+	// Fallback for an arbitrary list of LGAs (checked after constituency/district so those hit their single Redis key).
+	if len(geo.LgaIDs) > 0 {
+		return s.queries.SumLGAPollingUnitsCountByIDs(ctx, geo.LgaIDs)
+	}
+
 	// If a state is picked, return how many polling units are in that state.
 	var stateID *int16
 	if geo.StateID != nil {
@@ -299,6 +369,8 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 		v := election.StateID.Int16
 		stateID = &v
 	}
+
+	// Fetch and return the polling unit count for that state.
 	if stateID != nil {
 		row, err := s.queries.GetStateDetailsByID(ctx, *stateID)
 		if err != nil {
@@ -322,11 +394,39 @@ func firstNonNilInt32(a, b *int32) *int32 {
 	if a != nil {
 		return a
 	}
+
 	return b
 }
 
 // GetInecUploadSummary counts scraped INEC results and flagged INEC results for the selected filters.
+// Reads from shared pre-aggregated election_result_rollups (party_id = 0) when available, falling back to the live query.
 func (s *Service) GetInecUploadSummary(ctx context.Context, params InecUploadSummaryParams) (queries.GetInecUploadSummaryCountsRow, error) {
+	// Check if the selected area has a saved summary
+	if scopeType, scopeID, ok := resolveRollupScope(params.Geo); ok {
+		// Look up the shared INEC summary counts for this area
+		rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
+			ElectionID: params.ElectionID,
+			Source:     "inec",
+			PartyID:    0,
+			ScopeType:  scopeType,
+			ScopeID:    scopeID,
+		})
+
+		// Return the saved counts if we found them
+		if err == nil {
+			return queries.GetInecUploadSummaryCountsRow{
+				InecUploadedCount: int64(rollup.UploadedCount),
+				InecFlaggedCount:  int64(rollup.FlaggedCount),
+			}, nil
+		}
+
+		// Stop and return the error unless it just means no summary was saved yet
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return queries.GetInecUploadSummaryCountsRow{}, err
+		}
+	}
+
+	// No saved summary found, so count directly from the database
 	return s.queries.GetInecUploadSummaryCounts(ctx, queries.GetInecUploadSummaryCountsParams{
 		ElectionID:    params.ElectionID,
 		StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
@@ -398,13 +498,10 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 			inecElectionIDForThatYear = election.InecElectionIDForThatYear.String
 		}
 
-		counts, err := s.queries.GetPartyResultUploadSummaryCounts(ctx, queries.GetPartyResultUploadSummaryCountsParams{
-			ElectionID:    params.ElectionID,
-			PartyID:       utils.PgInt2FromInt16(params.PartyID),
-			StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
-			LgaIds:        params.Geo.LgaIDs,
-			WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
-			PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+		counts, err := s.GetPartyResultUploadSummary(ctx, PartyResultUploadSummaryParams{
+			ElectionID: params.ElectionID,
+			PartyID:    params.PartyID,
+			Geo:        params.Geo,
 		})
 		if err != nil {
 			return nil, err
@@ -528,8 +625,8 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 	}, nil
 }
 
-// mergeElectionGeoBounds intersects an election's geo bounds with the user's filters.
-// Returns false if any user filter falls outside the election's scope.
+// mergeElectionGeoBounds locks the user's location filters to the area this election covers.
+// Returns false if the user picked a state/area outside the election.
 func mergeElectionGeoBounds(election queries.ElectionDetails, geo ScopedGeoFilters) (ScopedGeoFilters, bool) {
 	// If the election is only for one state, lock to that state or stop if they picked another.
 	if election.StateID.Valid {
@@ -538,6 +635,7 @@ func mergeElectionGeoBounds(election queries.ElectionDetails, geo ScopedGeoFilte
 			// Wrong state for this election, so return empty.
 			return ScopedGeoFilters{}, false
 		}
+
 		geo.StateID = &v
 	}
 
@@ -1065,8 +1163,49 @@ func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params Part
 
 	// Prepare the list to hold the top party vote totals
 	items := make([]PartyVoteTotalItem, 0, limit)
-	// Get totals from INEC results if source is "inec"
-	if params.Source == "inec" {
+
+	// Fast path: read pre-aggregated leaderboard directly from election_party_vote_rollups
+	usedRollup := false
+	if scopeType, scopeID, ok := resolveRollupScope(params.Geo); ok {
+		// Default to agent rollups scoped to the requesting party
+		rollupSource := "agent"
+		rollupPartyID := params.PartyID
+
+		// Switch to shared INEC rollups (party_id = 0) when INEC totals are requested
+		if params.Source == "inec" {
+			rollupSource = "inec"
+			rollupPartyID = 0
+		}
+
+		// Fetch pre-sorted top parties by vote count for this scope from the leaderboard index
+		rows, err := s.queries.ListElectionPartyVoteRollups(ctx, queries.ListElectionPartyVoteRollupsParams{
+			ElectionID: params.ElectionID,
+			Source:     rollupSource,
+			PartyID:    rollupPartyID,
+			ScopeType:  scopeType,
+			ScopeID:    scopeID,
+			LimitVal:   limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Map rollup rows into the response slice when rollups exist for this scope
+		if len(rows) > 0 {
+			for _, r := range rows {
+				items = append(items, PartyVoteTotalItem{
+					PartyShortName: r.PartyShortName,
+					TotalVotes:     r.VoteCount,
+				})
+			}
+
+			// Skip the live aggregation fallback queries below
+			usedRollup = true
+		}
+	}
+
+	// Fallback to live aggregation when filtered to a single PU or before rollups are built
+	if !usedRollup && params.Source == "inec" {
 		rows, err := s.queries.GetINECPartyVoteTotals(ctx, queries.GetINECPartyVoteTotalsParams{
 			ElectionID:            params.ElectionID,
 			StateID:               utils.PgInt2FromPtrNullable(params.Geo.StateID),
@@ -1089,7 +1228,7 @@ func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params Part
 				TotalVotes:     r.TotalVotes,
 			})
 		}
-	} else {
+	} else if !usedRollup {
 		// Otherwise get totals from our agents' uploaded final results
 		rows, err := s.queries.GetAgentPartyVoteTotals(ctx, queries.GetAgentPartyVoteTotalsParams{
 			ElectionID:            params.ElectionID,
@@ -1116,42 +1255,39 @@ func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params Part
 		}
 	}
 
-	// Attach candidate names in one batch query for only the returned parties
-	if len(items) > 0 {
-		// List to hold the party short names
-		shortNames := make([]string, 0, len(items))
-
-		// Collect each party short name
-		for _, item := range items {
-			shortNames = append(shortNames, item.PartyShortName)
-		}
-
-		// Fetch candidate names for these parties
-		if candRows, candErr := s.queries.GetElectionCandidatesByPartyShortNames(ctx, queries.GetElectionCandidatesByPartyShortNamesParams{
-			ElectionID:      params.ElectionID,
-			PartyShortNames: shortNames,
-		}); candErr == nil {
-
-			// Map each party to its candidate name
-			candidateByParty := make(map[string]string, len(candRows))
-
-			// Save each non-empty candidate name in the map
-			for _, candidateRow := range candRows {
-				if candidateRow.CandidateName != "" {
-					candidateByParty[candidateRow.PartyShortName] = candidateRow.CandidateName
-				}
-			}
-
-			// Fill in the candidate name for each party
-			for idx := range items {
-				items[idx].CandidateName = candidateByParty[items[idx].PartyShortName]
-			}
-		}
-	}
+	// Attach candidate names from the Redis-cached election candidates roster
+	s.attachCandidateNames(ctx, params.ElectionID, items)
 
 	// Return the source and sorted party vote totals
 	return &PartyVoteTotalsResult{
 		Source: params.Source,
 		Totals: items,
 	}, nil
+}
+
+// attachCandidateNames populates CandidateName on each party total using the Redis-cached candidate roster.
+func (s *Service) attachCandidateNames(ctx context.Context, electionID int32, items []PartyVoteTotalItem) {
+	// Nothing to attach if no party totals were returned
+	if len(items) == 0 {
+		return
+	}
+
+	// Load candidate roster from Redis cache (falls back to DB on miss)
+	candidates, err := s.electionsService.GetElectionCandidates(ctx, electionID)
+	if err != nil || len(candidates) == 0 {
+		return
+	}
+
+	// Lookup map from party short name -> candidate full name
+	candidateByParty := make(map[string]string, len(candidates))
+
+	// Populate the map from party short name to candidate full name
+	for _, c := range candidates {
+		candidateByParty[c.PartyShortName] = c.FullName
+	}
+
+	// Fill in CandidateName on each returned party total item
+	for idx := range items {
+		items[idx].CandidateName = candidateByParty[items[idx].PartyShortName]
+	}
 }

@@ -13,14 +13,16 @@ import (
 )
 
 const (
-	TaskRunSimulationDemo    = "simulation:run_full_day_demo"
-	TaskRunResultsSimulation = "simulation:run_results"
+	TaskRunSimulationDemo      = "simulation:run_full_day_demo"
+	TaskRunResultsSimulation   = "simulation:run_results"
+	TaskRebuildElectionRollups = "simulation:rebuild_rollups"
 )
 
 // SimulationService defines the service contract needed by the worker to execute simulation jobs.
 type SimulationService interface {
 	RunFullDayDemo(ctx context.Context, req simulationservice.RunFullDayDemoRequest, jobID string) (*simulationservice.RunFullDayDemoResponse, error)
 	RunResultsSimulation(ctx context.Context, req simulationservice.RunResultsSimulationRequest) (*simulationservice.RunResultsSimulationResponse, error)
+	RebuildElectionRollups(ctx context.Context, req simulationservice.RebuildRollupsRequest) (*simulationservice.RebuildRollupsResponse, error)
 }
 
 // RunSimulationDemoPayload wraps a queued full-day simulation run.
@@ -140,5 +142,56 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRunResultsSimulation(ct
 	}
 
 	slog.Info("completed results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "total_units_processed", res.TotalUnitsProcessed, "duration_ms", res.DurationMs)
+	return nil
+}
+
+// RebuildElectionRollupsPayload wraps a queued election rollups rebuild job.
+type RebuildElectionRollupsPayload struct {
+	Request simulationservice.RebuildRollupsRequest `json:"request"`
+}
+
+// DistributeTaskRebuildElectionRollups enqueues a rollups rebuild job on Asynq.
+func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskRebuildElectionRollups(
+	ctx context.Context,
+	payload *RebuildElectionRollupsPayload,
+	opts ...asynq.Option,
+) error {
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal rebuild rollups payload: %w", err)
+	}
+
+	// Do not retry on fail, and give it up to 30 minutes to run
+	defaults := []asynq.Option{
+		asynq.MaxRetry(0),
+		asynq.Timeout(30 * time.Minute),
+		asynq.Queue("default"),
+	}
+	opts = append(defaults, opts...)
+
+	task := asynq.NewTask(TaskRebuildElectionRollups, jsonPayload, opts...)
+	info, err := redisTaskDistributor.asynqClient.EnqueueContext(ctx, task)
+	if err != nil {
+		return fmt.Errorf("failed to enqueue rebuild rollups task: %w", err)
+	}
+
+	slog.Info("enqueued rebuild election rollups task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "queue", info.Queue)
+	return nil
+}
+
+// ProcessTaskRebuildElectionRollups rebuilds agent and shared INEC rollup tables in the background.
+func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRebuildElectionRollups(ctx context.Context, task *asynq.Task) error {
+	var payload RebuildElectionRollupsPayload
+	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
+		return fmt.Errorf("failed to unmarshal rebuild rollups payload: %w", err)
+	}
+
+	slog.Info("starting rebuild election rollups task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID)
+	res, err := redisTaskProcessor.simulationService.RebuildElectionRollups(ctx, payload.Request)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("completed rebuild election rollups task", "election_id", res.ElectionID, "party_id", res.PartyID, "duration_ms", res.DurationMs)
 	return nil
 }

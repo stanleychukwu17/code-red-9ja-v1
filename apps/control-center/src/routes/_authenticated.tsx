@@ -14,7 +14,7 @@ import UserIcon from "@repo/ui/icons/navbar/user-icon";
 import UserSolidIcon from "@repo/ui/icons/navbar/user-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Layers, AlertTriangle, Activity, Tv, FileCheck, Radio, BarChart3, HeartPulse, PieChart } from "lucide-react";
+import { Layers, AlertTriangle, Activity, FileCheck, Radio, BarChart3, PieChart } from "lucide-react";
 import { OperationalFilterBar } from "#/components/OperationalFilterBar";
 import { HeaderRouteFilters } from "#/components/HeaderRouteFilters";
 import { ActivePartyPill } from "#/components/ActivePartyPill";
@@ -145,13 +145,6 @@ function ControlCenterShell() {
       href: APP_URL.controlCenter.resultFigures(partyShortName),
     },
     {
-      id: "field-health-check",
-      label: "Field Health Check",
-      icon: <HeartPulse className="size-5" />,
-      selectedIcon: <HeartPulse className="size-5 text-primary" />,
-      href: APP_URL.controlCenter.fieldHealthCheck(partyShortName),
-    },
-    {
       id: "collation",
       label: "Collation Waterfall",
       icon: <Layers className="size-5" />,
@@ -171,13 +164,6 @@ function ControlCenterShell() {
       icon: <UserIcon />,
       selectedIcon: <UserSolidIcon />,
       href: APP_URL.controlCenter.agentTelemetry(partyShortName),
-    },
-    {
-      id: "war-room",
-      label: "Wall Display Mode",
-      icon: <Tv className="size-5" />,
-      selectedIcon: <Tv className="size-5 text-primary" />,
-      href: APP_URL.controlCenter.warRoom(partyShortName),
     },
     ...(isAdminOrSuperAdmin
       ? [

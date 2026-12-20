@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Play, RotateCcw } from "lucide-react";
+import { Loader2, Play, RefreshCw, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveSelect } from "@repo/ui/components/combobox/responsive-select";
 import { useElectionGroups, useNigeriaStates, useParties } from "#/hooks";
@@ -8,6 +8,7 @@ import { QUERY_KEYS } from "#/lib/config";
 import { getElectionsByGroup } from "#/lib/server/elections";
 import {
   getResultsSimulationStats,
+  rebuildResultsRollups,
   resetResultsSimulation,
   runResultsSimulation,
   type ResultsSimulationMixPercentages,
@@ -204,6 +205,31 @@ export function ResultsSimulationSection({
       );
     },
     onError: (err: any) => toast.error(err?.message || "Reset failed"),
+  });
+
+  // Manually rebuild agent and shared INEC rollup tables for the selected election and party
+  const rebuildRollupsMutation = useMutation({
+    mutationFn: async () => {
+      const res = await rebuildResultsRollups({
+        data: {
+          election_group_id: electionGroupId,
+          election_id: electionId,
+          party_id: partyId,
+        },
+      });
+      if (!res?.success || !res.data) {
+        throw new Error(res?.message || "Failed to rebuild election rollups");
+      }
+      return res.data;
+    },
+    onSuccess: (data) => {
+      if (data.queued) {
+        toast.success(data.message || "Election rollups rebuild queued in background.");
+        return;
+      }
+      toast.success(`Rebuilt election rollups in ${(data.duration_ms ?? 0).toLocaleString()}ms`);
+    },
+    onError: (err: any) => toast.error(err?.message || "Rebuild rollups failed"),
   });
 
   // Toggle a state ID in the multi-state filter selection
@@ -407,6 +433,20 @@ export function ResultsSimulationSection({
               <Play className="size-3.5" />
             )}
             <span>Run Results Simulation</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={rebuildRollupsMutation.isPending || electionGroupId <= 0 || electionId <= 0 || partyId <= 0}
+            onClick={() => rebuildRollupsMutation.mutate()}
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-xs font-bold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+          >
+            {rebuildRollupsMutation.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            <span>Rebuild Rollups</span>
           </button>
 
           <button

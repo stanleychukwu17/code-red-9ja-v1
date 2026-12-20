@@ -193,6 +193,23 @@ func (redisTaskProcessor *RedisTaskProcessor) calculateFinalResultForParty(ctx c
 		return fmt.Errorf("failed to upsert final result: %w", err)
 	}
 
+	// Mark this ward dirty so the 2-minute live rollup worker refreshes this party's rollups
+	if result.WardID.Valid && result.LgaID.Valid && result.StateID.Valid {
+		if err := redisTaskProcessor.queries.MarkRollupWardDirty(ctx, queries.MarkRollupWardDirtyParams{
+			ElectionID:            result.ElectionID,
+			Source:                "agent",
+			PartyID:               partyID,
+			WardID:                result.WardID.Int32,
+			LgaID:                 result.LgaID.Int32,
+			StateConstituencyID:   result.StateConstituencyID,
+			FederalConstituencyID: result.FederalConstituencyID,
+			SenatorialDistrictID:  result.SenatorialDistrictID,
+			StateID:               result.StateID.Int16,
+		}); err != nil {
+			slog.Warn("failed to mark agent rollup ward dirty", "election_id", electionID, "party_id", partyID, "ward_id", result.WardID.Int32, "err", err)
+		}
+	}
+
 	slog.Info("calculated final result for PU", "election_id", electionID, "party_id", partyID, "polling_unit_id", pollingUnitID, "matching", winningGroup.Count, "total", len(results), "matches_inec", matchesInec)
 	return nil
 }
@@ -413,9 +430,9 @@ func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskCalculateFinalRe
 	defaults := []asynq.Option{
 		asynq.ProcessIn(15 * time.Second), // debounce: wait 15s before executing
 		asynq.Unique(15 * time.Second),    // deduplicate within the debounce window
-		asynq.MaxRetry(3),                // retry up to 3 times on failure
-		asynq.Timeout(30 * time.Second),  // fail fast if the worker stalls
-		asynq.TaskID(uniqueKey),          // deterministic ID aids deduplication
+		asynq.MaxRetry(3),                 // retry up to 3 times on failure
+		asynq.Timeout(30 * time.Second),   // fail fast if the worker stalls
+		asynq.TaskID(uniqueKey),           // deterministic ID aids deduplication
 	}
 	opts = append(defaults, opts...)
 

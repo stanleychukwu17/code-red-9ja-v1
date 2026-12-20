@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/service/election_rollups"
 	"free9ja/api/internal/utils"
 
 	"github.com/jackc/pgx/v5"
@@ -134,6 +135,10 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 	}
 
 	if delFinal > 0 || delAgent > 0 || delInec > 0 {
+		rollupSvc := election_rollups.NewService(s.pool)
+		if err := rollupSvc.ClearElectionRollups(ctx, req.ElectionID, req.PartyID); err != nil {
+			slog.Warn("results sim: failed clearing election rollups", "election_id", req.ElectionID, "err", err)
+		}
 		s.vacuumTablesAsync([]string{
 			"election_polling_unit_final_results",
 			"polling_unit_results",
@@ -726,8 +731,40 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 		}
 	}
 
+	// Rebuild pre-aggregated rollup tables for both agent and shared INEC results
+	slog.Info("results sim: phase 4 rebuilding election rollups", "election_id", req.ElectionID, "party_id", req.PartyID)
+	rollupSvc := election_rollups.NewService(s.pool)
+	if err := rollupSvc.RebuildElectionRollups(ctx, req.ElectionID, req.ElectionGroupID, req.PartyID, election_rollups.SourceAgent); err != nil {
+		return nil, fmt.Errorf("failed rebuilding agent rollups: %w", err)
+	}
+	if err := rollupSvc.RebuildElectionRollups(ctx, req.ElectionID, req.ElectionGroupID, 0, election_rollups.SourceINEC); err != nil {
+		return nil, fmt.Errorf("failed rebuilding INEC rollups: %w", err)
+	}
+
 	resp.DurationMs = time.Since(started).Milliseconds() // Record total simulation runtime
 	return resp, nil                                     // Return aggregated simulation summary
+}
+
+// RebuildElectionRollups manually rebuilds agent and shared INEC rollup tables for the selected election and party.
+func (s *Service) RebuildElectionRollups(ctx context.Context, req RebuildRollupsRequest) (*RebuildRollupsResponse, error) {
+	started := time.Now()
+	rollupSvc := election_rollups.NewService(s.pool)
+
+	// Rebuild the vote totals for the agent's party
+	if err := rollupSvc.RebuildElectionRollups(ctx, req.ElectionID, req.ElectionGroupID, req.PartyID, election_rollups.SourceAgent); err != nil {
+		return nil, fmt.Errorf("failed rebuilding agent rollups: %w", err)
+	}
+
+	// Rebuild the shared INEC vote totals (party ID 0 means shared across all parties)
+	if err := rollupSvc.RebuildElectionRollups(ctx, req.ElectionID, req.ElectionGroupID, 0, election_rollups.SourceINEC); err != nil {
+		return nil, fmt.Errorf("failed rebuilding INEC rollups: %w", err)
+	}
+
+	return &RebuildRollupsResponse{
+		ElectionID: req.ElectionID,
+		PartyID:    req.PartyID,
+		DurationMs: time.Since(started).Milliseconds(),
+	}, nil
 }
 
 // resolveContestingParties loads contesting parties for the election with the target party placed first.
@@ -773,8 +810,8 @@ func (s *Service) resolveContestingParties(ctx context.Context, electionID int32
 			"NDC":  3,
 			"PDP":  4,
 			"SDP":  5,
-			"LP":   6,
-			"NNPP": 7,
+			"NNPP": 6,
+			"LP":   7,
 			"APGA": 8,
 		}
 		opponents := parties[1:]

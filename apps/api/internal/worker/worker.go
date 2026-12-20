@@ -14,6 +14,7 @@ import (
 	"free9ja/api/internal/config"
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
+	electionrollupsservice "free9ja/api/internal/service/election_rollups"
 	inecgrabber "free9ja/api/internal/service/inec_grabber"
 	r2service "free9ja/api/internal/service/r2"
 )
@@ -40,6 +41,7 @@ type TaskProcessor interface {
 	ProcessTaskSendPartyNotification(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRunSimulationDemo(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRunResultsSimulation(ctx context.Context, task *asynq.Task) error
+	ProcessTaskRebuildElectionRollups(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSyncINECGrabber(ctx context.Context, task *asynq.Task) error
 	ProcessTaskSeedApprovedPartyAgents(ctx context.Context, task *asynq.Task) error
 	SetCampaignGroupsService(campaignGroupsService CampaignGroupsService)
@@ -134,12 +136,16 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskSendPartyNotification, redisTaskProcessor.ProcessTaskSendPartyNotification)
 	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
 	mux.HandleFunc(TaskRunResultsSimulation, redisTaskProcessor.ProcessTaskRunResultsSimulation)
+	mux.HandleFunc(TaskRebuildElectionRollups, redisTaskProcessor.ProcessTaskRebuildElectionRollups)
 	mux.HandleFunc(TaskSyncINECGrabber, redisTaskProcessor.ProcessTaskSyncINECGrabber)
 	mux.HandleFunc(TaskSeedApprovedPartyAgents, redisTaskProcessor.ProcessTaskSeedApprovedPartyAgents)
 
 	// Daily Marketing Campaign Deductions & Auto-Completion Worker (runs every day at 00:05 AM)
 	// Recommended schedule: "5 0 * * *" (5 minutes past midnight) to process previous day's campaign allocations cleanly.
 	redisTaskProcessor.cron.AddFunc("5 0 * * *", redisTaskProcessor.ProcessDailyMarketingCampaignDeductions)
+
+	// Live election-day rollup flush worker (runs every 2 minutes; zero-cost no-op when queue is empty)
+	redisTaskProcessor.cron.AddFunc("*/2 * * * *", redisTaskProcessor.ProcessFlushDirtyElectionRollups)
 
 	// INEC Result Grabber sync cron job (runs every 15 minutes when INEC_CRON_ENABLED is true)
 	if config.Load().INECCronEnabled {
@@ -254,6 +260,67 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 		if err != nil {
 			slog.Error("cron INEC grabber: sync error for election grabber", "grabber_id", electionGrabber.ID, "err", err)
 		}
+	}
+}
+
+// ProcessFlushDirtyElectionRollups runs every 2 minutes to drain election_rollup_dirty_queue
+// and refresh rollups only for elections/parties that received new live results.
+func (redisTaskProcessor *RedisTaskProcessor) ProcessFlushDirtyElectionRollups() {
+	const (
+		lockKey = "cron:lock:flush_dirty_rollups"
+		// Just under the 2-minute cron interval so a crashed instance's lock expires before the next tick
+		lockTTL = 110 * time.Second
+	)
+
+	ctx := context.Background()
+	err := redisTaskProcessor.rdb.SetArgs(ctx, lockKey, "locked", redis.SetArgs{
+		Mode: "NX",
+		TTL:  lockTTL,
+	}).Err()
+	if errors.Is(err, redis.Nil) {
+		// Another instance already holds the lock for this 2-minute tick
+		return
+	}
+
+	if err != nil {
+		slog.Error("cron flush dirty rollups: failed acquiring redis lock", "err", err)
+		return
+	}
+
+	// Signal channel to stop the lock-extension goroutine
+	lockDone := make(chan struct{})
+
+	// Stop the heartbeat goroutine and release the Redis lock when this flush exits
+	defer func() {
+		close(lockDone)
+		_ = redisTaskProcessor.rdb.Del(ctx, lockKey).Err()
+	}()
+
+	// Periodically refresh the lock TTL until lockDone is closed
+	go func() {
+		ticker := time.NewTicker(45 * time.Second)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ticker.C:
+				// Reset the lock's TTL countdown back to 110s from now
+				_ = redisTaskProcessor.rdb.Expire(ctx, lockKey, lockTTL).Err()
+			case <-lockDone:
+				return
+			}
+		}
+	}()
+
+	// Rebuild only the dirty (election_id, source, party_id) slices and ack them after success
+	svc := electionrollupsservice.NewService(redisTaskProcessor.pool)
+	rebuilt, err := svc.FlushDirtyRollups(ctx)
+	if err != nil {
+		slog.Error("cron flush dirty rollups failed", "err", err)
+		return
+	}
+	if rebuilt > 0 {
+		slog.Info("cron flush dirty rollups complete", "slices_rebuilt", rebuilt)
 	}
 }
 

@@ -227,3 +227,32 @@ func (h *Handler) ResetResultsSimulation(w http.ResponseWriter, r *http.Request)
 	res, err := h.service.ResetResultsSimulation(r.Context(), req)
 	h.respondSimulationResult(w, res, err)
 }
+
+// RebuildElectionRollups enqueues a background Asynq job to rebuild agent and shared INEC rollup tables.
+func (h *Handler) RebuildElectionRollups(w http.ResponseWriter, r *http.Request) {
+	var req simulationservice.RebuildRollupsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+
+	if req.ElectionGroupID <= 0 || req.ElectionID <= 0 || req.PartyID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id, election_id, and party_id are required")
+		return
+	}
+
+	if err := h.distributor.DistributeTaskRebuildElectionRollups(r.Context(), &worker.RebuildElectionRollupsPayload{
+		Request: req,
+	}); err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to queue rollups rebuild: %v", err))
+		return
+	}
+
+	h.utils.RespondJSON(w, http.StatusAccepted, map[string]interface{}{
+		"success": true,
+		"data": map[string]interface{}{
+			"queued":  true,
+			"message": "Election rollups rebuild queued in background",
+		},
+	})
+}

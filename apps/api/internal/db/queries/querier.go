@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	AckDirtyRollupSlice(ctx context.Context, arg AckDirtyRollupSliceParams) error
 	AddCampaignGroupMember(ctx context.Context, arg AddCampaignGroupMemberParams) (CampaignGroupMember, error)
 	AddPageVerification(ctx context.Context, arg AddPageVerificationParams) (PagesVerified, error)
 	AddPartyMemberMilestone(ctx context.Context, arg AddPartyMemberMilestoneParams) error
@@ -20,6 +21,8 @@ type Querier interface {
 	ApproveAgentEarnings(ctx context.Context, id int64) (AgentEarning, error)
 	AssignPartyPosition(ctx context.Context, arg AssignPartyPositionParams) (PartyPositionAssignment, error)
 	AssignUserRole(ctx context.Context, arg AssignUserRoleParams) error
+	BackfillNationwideWonCounts(ctx context.Context, arg BackfillNationwideWonCountsParams) error
+	BackfillResultRollupLeaders(ctx context.Context, arg BackfillResultRollupLeadersParams) error
 	BatchUpdateLGAMongoIDs(ctx context.Context, arg BatchUpdateLGAMongoIDsParams) (int64, error)
 	BatchUpdateWardMongoIDs(ctx context.Context, arg BatchUpdateWardMongoIDsParams) (int64, error)
 	// ========================================================
@@ -43,6 +46,9 @@ type Querier interface {
 	CheckUserHasAnyRole(ctx context.Context, userID int64) (bool, error)
 	CheckUserInCampaignGroup(ctx context.Context, arg CheckUserInCampaignGroupParams) (bool, error)
 	CheckUserInPartyCampaignGroup(ctx context.Context, arg CheckUserInPartyCampaignGroupParams) (bool, error)
+	ClearElectionPartyVoteRollups(ctx context.Context, arg ClearElectionPartyVoteRollupsParams) error
+	ClearElectionResultRollups(ctx context.Context, arg ClearElectionResultRollupsParams) error
+	ClearElectionRollupDirtyQueue(ctx context.Context, arg ClearElectionRollupDirtyQueueParams) error
 	ConfirmUpload(ctx context.Context, arg ConfirmUploadParams) (File, error)
 	CountActivePositionOccupants(ctx context.Context, arg CountActivePositionOccupantsParams) (int64, error)
 	CountAllUserPhoneNumbers(ctx context.Context, userID int64) (int64, error)
@@ -133,21 +139,27 @@ type Querier interface {
 	DeleteElectionCandidateForParty(ctx context.Context, arg DeleteElectionCandidateForPartyParams) error
 	DeleteElectionGroup(ctx context.Context, id int32) error
 	DeleteElectionInstance(ctx context.Context, id int32) error
+	DeleteElectionPartyVoteRollupsBySlice(ctx context.Context, arg DeleteElectionPartyVoteRollupsBySliceParams) error
+	DeleteElectionResultRollupsBySlice(ctx context.Context, arg DeleteElectionResultRollupsBySliceParams) error
 	DeleteFederalConstituency(ctx context.Context, id int32) error
 	DeleteINECPollingUnitResultScoresByResultID(ctx context.Context, inecResultID int64) error
 	DeleteLGA(ctx context.Context, id int32) error
 	DeleteLGAPartyMemberships(ctx context.Context, arg DeleteLGAPartyMembershipsParams) ([]int32, error)
 	DeleteMediaAsset(ctx context.Context, id int32) error
 	DeleteMediaAssetByKey(ctx context.Context, r2Key string) error
+	DeleteNonWardPartyVoteRollupsBySlice(ctx context.Context, arg DeleteNonWardPartyVoteRollupsBySliceParams) error
+	DeleteNonWardResultRollupsBySlice(ctx context.Context, arg DeleteNonWardResultRollupsBySliceParams) error
 	DeleteNotification(ctx context.Context, arg DeleteNotificationParams) error
 	DeleteOffice(ctx context.Context, id int16) error
 	DeleteParty(ctx context.Context, id int16) error
 	DeletePartyEvent(ctx context.Context, arg DeletePartyEventParams) error
 	DeletePartyMarketingCampaign(ctx context.Context, id int32) error
 	DeletePartyMembership(ctx context.Context, arg DeletePartyMembershipParams) ([]int32, error)
+	DeletePartyVoteRollupsForWards(ctx context.Context, arg DeletePartyVoteRollupsForWardsParams) error
 	DeletePlan(ctx context.Context, id int32) error
 	DeletePollingUnit(ctx context.Context, id int32) error
 	DeletePollingUnitResultScoresByResultID(ctx context.Context, resultID int64) error
+	DeleteResultRollupsForWards(ctx context.Context, arg DeleteResultRollupsForWardsParams) error
 	DeleteSenatorialDistrict(ctx context.Context, id int32) error
 	DeleteState(ctx context.Context, id int16) error
 	DeleteStateConstituency(ctx context.Context, id int32) error
@@ -208,6 +220,10 @@ type Querier interface {
 	GetElectionGroupByID(ctx context.Context, id int32) (ElectionGroup, error)
 	GetElectionInstanceByFakeID(ctx context.Context, fakeID pgtype.Int8) (Election, error)
 	GetElectionInstanceByID(ctx context.Context, id int32) (Election, error)
+	// =============================================================================
+	// Fast <5ms read queries for Control Center
+	// =============================================================================
+	GetElectionResultRollup(ctx context.Context, arg GetElectionResultRollupParams) (ElectionResultRollup, error)
 	GetElectionsByIDs(ctx context.Context, electionIds []int32) ([]GetElectionsByIDsRow, error)
 	GetElectionsForLGA(ctx context.Context, arg GetElectionsForLGAParams) ([]GetElectionsForLGARow, error)
 	GetElectionsForState(ctx context.Context, arg GetElectionsForStateParams) ([]GetElectionsForStateRow, error)
@@ -369,7 +385,15 @@ type Querier interface {
 	HasActiveAgentApplication(ctx context.Context, userID int64) (bool, error)
 	HasActiveAssignment(ctx context.Context, userID int64) (bool, error)
 	HasPositionBeenAssigned(ctx context.Context, positionID int32) (bool, error)
+	InsertAgentPartyVoteRollupsAllScopes(ctx context.Context, arg InsertAgentPartyVoteRollupsAllScopesParams) error
+	InsertAgentPartyVoteRollupsForWards(ctx context.Context, arg InsertAgentPartyVoteRollupsForWardsParams) error
+	InsertAgentResultRollupsAllScopes(ctx context.Context, arg InsertAgentResultRollupsAllScopesParams) error
+	InsertAgentResultRollupsForWards(ctx context.Context, arg InsertAgentResultRollupsForWardsParams) error
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
+	InsertInecPartyVoteRollupsAllScopes(ctx context.Context, arg InsertInecPartyVoteRollupsAllScopesParams) error
+	InsertInecPartyVoteRollupsForWards(ctx context.Context, arg InsertInecPartyVoteRollupsForWardsParams) error
+	InsertInecResultRollupsAllScopes(ctx context.Context, arg InsertInecResultRollupsAllScopesParams) error
+	InsertInecResultRollupsForWards(ctx context.Context, arg InsertInecResultRollupsForWardsParams) error
 	InsertUserBankAccount(ctx context.Context, arg InsertUserBankAccountParams) (UserBankAccount, error)
 	InsertUserPreferences(ctx context.Context, arg InsertUserPreferencesParams) (UserPreference, error)
 	IsFollowingParty(ctx context.Context, arg IsFollowingPartyParams) (bool, error)
@@ -408,11 +432,17 @@ type Querier interface {
 	ListCountries(ctx context.Context) ([]ListCountriesRow, error)
 	ListCustomPartyPositions(ctx context.Context, partyID pgtype.Int2) ([]PartyPosition, error)
 	ListDefaultPartyPositions(ctx context.Context) ([]PartyPosition, error)
+	ListDirtyRollupSlices(ctx context.Context) ([]ListDirtyRollupSlicesRow, error)
+	// =============================================================================
+	// Incremental dirty-ward live rollup queries (avoid rescanning all 3M+ scores)
+	// =============================================================================
+	ListDirtyRollupWardsForSlice(ctx context.Context, arg ListDirtyRollupWardsForSliceParams) ([]ListDirtyRollupWardsForSliceRow, error)
 	ListElectionCandidacyUsers(ctx context.Context, electionIds []int32) ([]ListElectionCandidacyUsersRow, error)
 	ListElectionCandidatesByElectionID(ctx context.Context, electionID int32) ([]ElectionCandidate, error)
 	ListElectionCandidatesDetailedByElectionID(ctx context.Context, electionID int32) ([]ListElectionCandidatesDetailedByElectionIDRow, error)
 	ListElectionGroups(ctx context.Context, active pgtype.Bool) ([]ElectionGroup, error)
 	ListElectionInstances(ctx context.Context, arg ListElectionInstancesParams) ([]ListElectionInstancesRow, error)
+	ListElectionPartyVoteRollups(ctx context.Context, arg ListElectionPartyVoteRollupsParams) ([]ElectionPartyVoteRollup, error)
 	ListElectionsDetailedByGroupID(ctx context.Context, electionGroupID int32) ([]ListElectionsDetailedByGroupIDRow, error)
 	ListFiles(ctx context.Context, arg ListFilesParams) ([]File, error)
 	ListINECPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]InecPollingUnitResultScore, error)
@@ -476,8 +506,13 @@ type Querier interface {
 	MarkCampaignGroupOfficialsAdded(ctx context.Context, id int64) error
 	MarkNotificationAsRead(ctx context.Context, arg MarkNotificationAsReadParams) (Notification, error)
 	MarkPartyNotificationAsRead(ctx context.Context, arg MarkPartyNotificationAsReadParams) error
+	MarkPartyVoteRollupLeaders(ctx context.Context, arg MarkPartyVoteRollupLeadersParams) error
 	// Sets been_paid=true on every attempt that currently has been_paid=false and increments earned_amount_kobo.
 	MarkPracticeTestAttemptsPaid(ctx context.Context, arg MarkPracticeTestAttemptsPaidParams) (UserPracticeTest, error)
+	// =============================================================================
+	// Election Result Rollups (write, rebuild, dirty queue, and <5ms read queries)
+	// =============================================================================
+	MarkRollupWardDirty(ctx context.Context, arg MarkRollupWardDirtyParams) error
 	// Run once daily via cron to deduct budget_per_day_kobo, update amount_spent_kobo, and mark expired campaigns as completed.
 	// Idempotent: Skips deduction if already deducted today (last_deducted_date = CURRENT_DATE) or activated today.
 	ProcessDailyMarketingCampaignDeductions(ctx context.Context) ([]PartyMarketingCampaign, error)
@@ -500,6 +535,8 @@ type Querier interface {
 	ResetSimulatedInecResults(ctx context.Context, arg ResetSimulatedInecResultsParams) (int64, error)
 	ResetSimulatedPollingUnitResults(ctx context.Context, arg ResetSimulatedPollingUnitResultsParams) (int64, error)
 	ResolvePollingUnitIssues(ctx context.Context, arg ResolvePollingUnitIssuesParams) error
+	RollupPartyVoteParentsFromWards(ctx context.Context, arg RollupPartyVoteParentsFromWardsParams) error
+	RollupResultParentsFromWards(ctx context.Context, arg RollupResultParentsFromWardsParams) error
 	SearchAssetFolders(ctx context.Context, arg SearchAssetFoldersParams) ([]AssetFolder, error)
 	SearchMediaAssets(ctx context.Context, arg SearchMediaAssetsParams) ([]MediaAsset, error)
 	// Citizen-facing user search: requires active or placeholder accounts and filters by text, state, party, politician, and verification.

@@ -28,6 +28,8 @@ type TaskDistributor interface {
 	DistributeTaskRunSimulationDemo(ctx context.Context, payload *RunSimulationDemoPayload, opts ...asynq.Option) error
 	// Full-scale PU/INEC results simulation
 	DistributeTaskRunResultsSimulation(ctx context.Context, payload *RunResultsSimulationPayload, opts ...asynq.Option) error
+	// Manual full rebuild of election result rollup tables
+	DistributeTaskRebuildElectionRollups(ctx context.Context, payload *RebuildElectionRollupsPayload, opts ...asynq.Option) error
 	// INEC IReV result grabber background sync
 	DistributeTaskSyncINECGrabber(ctx context.Context, payload *SyncINECGrabberPayload, opts ...asynq.Option) error
 	// Background seeding of approved party agents & supervisors

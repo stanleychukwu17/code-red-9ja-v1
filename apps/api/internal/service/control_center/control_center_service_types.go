@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"free9ja/api/internal/db/queries"
+	electionsservice "free9ja/api/internal/service/elections"
 	teamservice "free9ja/api/internal/service/team"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,6 +38,7 @@ type PollingUnitLookup interface {
 
 type ElectionLookup interface {
 	GetElectionByID(ctx context.Context, id int32) (queries.ElectionDetails, error)
+	GetElectionCandidates(ctx context.Context, electionID int32) ([]electionsservice.ElectionCandidateItem, error)
 }
 
 type TeamLookup interface {

@@ -300,6 +300,26 @@ type ElectionGroup struct {
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ElectionPartyVoteRollup struct {
+	ElectionID               int32              `json:"election_id"`
+	ElectionGroupID          int32              `json:"election_group_id"`
+	Source                   string             `json:"source"`
+	PartyID                  int16              `json:"party_id"`
+	ScopeType                string             `json:"scope_type"`
+	ScopeID                  int32              `json:"scope_id"`
+	PartyShortName           string             `json:"party_short_name"`
+	VoteCount                int64              `json:"vote_count"`
+	PollingUnitsWon          int32              `json:"polling_units_won"`
+	WardsWon                 int32              `json:"wards_won"`
+	StateConstituenciesWon   int32              `json:"state_constituencies_won"`
+	LgasWon                  int32              `json:"lgas_won"`
+	FederalConstituenciesWon int32              `json:"federal_constituencies_won"`
+	SenatorialDistrictsWon   int32              `json:"senatorial_districts_won"`
+	StatesWon                int32              `json:"states_won"`
+	IsLeading                bool               `json:"is_leading"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ElectionPollingUnitFinalResult struct {
 	ID                       int64              `json:"id"`
 	ElectionGroupID          int32              `json:"election_group_id"`
@@ -336,6 +356,43 @@ type ElectionPollingUnitFinalResult struct {
 	DisruptionCode           pgtype.Text        `json:"disruption_code"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ElectionResultRollup struct {
+	ElectionID                 int32              `json:"election_id"`
+	ElectionGroupID            int32              `json:"election_group_id"`
+	Source                     string             `json:"source"`
+	PartyID                    int16              `json:"party_id"`
+	ScopeType                  string             `json:"scope_type"`
+	ScopeID                    int32              `json:"scope_id"`
+	ParentStateID              pgtype.Int2        `json:"parent_state_id"`
+	UploadedCount              int32              `json:"uploaded_count"`
+	DisruptedCount             int32              `json:"disrupted_count"`
+	DisruptedInecUploadedCount int32              `json:"disrupted_inec_uploaded_count"`
+	InecMismatchCount          int32              `json:"inec_mismatch_count"`
+	FlaggedCount               int32              `json:"flagged_count"`
+	OverVotingCount            int32              `json:"over_voting_count"`
+	RegisteredVoters           int64              `json:"registered_voters"`
+	AccreditedVoters           int64              `json:"accredited_voters"`
+	VotesCast                  int64              `json:"votes_cast"`
+	ValidVotes                 int64              `json:"valid_votes"`
+	RejectedVotes              int64              `json:"rejected_votes"`
+	LeadingPartyShortName      pgtype.Text        `json:"leading_party_short_name"`
+	LeadingVotes               int64              `json:"leading_votes"`
+	UpdatedAt                  pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ElectionRollupDirtyQueue struct {
+	ElectionID            int32              `json:"election_id"`
+	Source                string             `json:"source"`
+	PartyID               int16              `json:"party_id"`
+	WardID                int32              `json:"ward_id"`
+	LgaID                 int32              `json:"lga_id"`
+	StateConstituencyID   pgtype.Int4        `json:"state_constituency_id"`
+	FederalConstituencyID pgtype.Int4        `json:"federal_constituency_id"`
+	SenatorialDistrictID  pgtype.Int4        `json:"senatorial_district_id"`
+	StateID               int16              `json:"state_id"`
+	MarkedAt              pgtype.Timestamptz `json:"marked_at"`
 }
 
 type FederalConstituency struct {

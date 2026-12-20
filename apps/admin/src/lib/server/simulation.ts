@@ -226,6 +226,14 @@ export type ResetResultsSimulationResponse = {
   deleted_inec_results: number;
 };
 
+export type RebuildRollupsResponse = {
+  queued?: boolean;
+  message?: string;
+  election_id?: number;
+  party_id?: number;
+  duration_ms?: number;
+};
+
 export type ResetAgentsResponse = {
   deleted_assignments: number;
   deleted_ward_supervisors: number;
@@ -291,6 +299,16 @@ export const resetResultsSimulation = createServerFn({ method: "POST" })
       API_URL.simulation.resetResults,
       data,
       "Failed to reset simulated results",
+    ),
+  );
+
+export const rebuildResultsRollups = createServerFn({ method: "POST" })
+  .inputValidator((data: { election_group_id: number; election_id: number; party_id: number }) => data)
+  .handler(({ data }) =>
+    postSimulationJson<RebuildRollupsResponse>(
+      API_URL.simulation.rebuildRollups,
+      data,
+      "Failed to rebuild election rollups",
     ),
   );
 

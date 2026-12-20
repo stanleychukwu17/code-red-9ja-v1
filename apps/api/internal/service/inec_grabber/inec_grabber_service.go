@@ -1464,7 +1464,23 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 	s.saveINECResultScores(ctx, submittedRes.ID, params.ElectionG.ElectionGroupID, params.ElectionG.ElectionID, pu.ID, extractedParties)
 	slog.Info("INEC SyncGrabber: successfully ingested matched PU result", "pu_code", rawPUCode, "pu_id", pu.ID, "pu_name", pu.Name, "result_id", submittedRes.ID, "election_id", params.ElectionG.ElectionID, "status", statusStr)
 
-	// Notify background task processor if notifier callback is present
+	// Mark this ward dirty so the 2-minute live rollup worker refreshes shared INEC rollups (party_id = 0)
+	if err := s.queries.MarkRollupWardDirty(ctx, queries.MarkRollupWardDirtyParams{
+		ElectionID:            params.ElectionG.ElectionID,
+		Source:                "inec",
+		PartyID:               0,
+		WardID:                pu.WardID,
+		LgaID:                 pu.LgaID,
+		StateConstituencyID:   pu.StateConstituencyID,
+		FederalConstituencyID: pu.FederalConstituencyID,
+		SenatorialDistrictID:  pu.SenatorialDistrictID,
+		StateID:               int16(pu.StateID),
+	}); err != nil {
+		slog.Warn("failed to mark INEC rollup ward dirty", "election_id", params.ElectionG.ElectionID, "ward_id", pu.WardID, "err", err)
+	}
+
+	// Enqueue TaskCalculateFinalResult so agent final results for this PU are recalculated
+	// and re-compared against the newly saved INEC sheet (mismatch flags + consensus).
 	if s.resultNotifier != nil {
 		s.resultNotifier(ctx, params.ElectionG.ElectionID, pu.ID)
 	}
@@ -1717,6 +1733,16 @@ func (s *INECGrabberService) ResolveUnmatchedResult(
 					_ = json.Unmarshal(unmatched.CandidateResults, &unmatchedCandidates)
 				}
 				s.saveINECResultScores(ctx, pur.ID, unmatched.ElectionGroupID, unmatched.ElectionID, pu.ID, unmatchedCandidates)
+				if err := s.queries.MarkRollupWardDirty(ctx, queries.MarkRollupWardDirtyParams{
+					ElectionID: unmatched.ElectionID,
+					Source:     "inec",
+					PartyID:    0,
+					WardID:     pu.WardID,
+					LgaID:      pu.LgaID,
+					StateID:    int16(pu.StateID),
+				}); err != nil {
+					slog.Warn("failed to mark INEC rollup ward dirty", "election_id", unmatched.ElectionID, "ward_id", pu.WardID, "err", err)
+				}
 
 				// Notify background worker to trigger geographic rollups
 				if s.resultNotifier != nil {
