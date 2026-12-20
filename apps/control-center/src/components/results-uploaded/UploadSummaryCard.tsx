@@ -6,7 +6,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
-import { QUERY_KEYS } from "#/lib/config";
+import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getResultsUploadedPartyTotals } from "#/lib/server/election-results";
 
@@ -58,7 +58,7 @@ export function UploadSummaryCard({ source, title, limit = 5 }: UploadSummaryCar
         "Failed to fetch party vote totals",
       ),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
 
   // Get the party vote list from the response

@@ -3,10 +3,14 @@
  * @description Shared layout for Result Figures subroutes (Overview, Candidates, Electoral units, Operations).
  */
 
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { Button } from "@repo/ui/components/button";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
-import { Activity, BarChart3 } from "lucide-react";
+import { Activity, BarChart3, RefreshCw } from "lucide-react";
 import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS } from "#/lib/config";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/result-figures")({
@@ -26,15 +30,32 @@ const RESULT_FIGURES_TABS = [
 function ResultFiguresLayout() {
   const { pathname } = useLocation();
   const { party } = useUserParty();
+  const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const displayParty = party?.short_name || "Party";
   const basePath = `/${party?.short_name?.toLowerCase()}/result-figures`;
 
-  const normalizedPath = pathname.replace(/\/$/, "");
+  // Mark all result-figures queries stale and refetch only the currently active view
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
 
+    try {
+      await Promise.all(
+        Object.values(QUERY_KEYS.resultFigures).map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey, refetchType: "active" }),
+        ),
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  // Strip trailing slash and build tab items with active state matching the current URL
+  const normalizedPath = pathname.replace(/\/$/, "");
   const tabs: ScrollableTabItem[] = RESULT_FIGURES_TABS.map((tab) => {
     const href = tab.slug ? `${basePath}/${tab.slug}` : basePath;
-    const isActive =
-      normalizedPath === href || (tab.slug !== "" && normalizedPath.endsWith(`/${tab.slug}`));
+    const isActive = normalizedPath === href || (tab.slug !== "" && normalizedPath.endsWith(`/${tab.slug}`));
 
     return {
       id: tab.slug || "overview",
@@ -48,7 +69,8 @@ function ResultFiguresLayout() {
 
   return (
     <div className="space-y-6 max-w-500 mx-auto pb-30">
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-xs">
+      {/* Page header banner (hidden for now) */}
+      <div className="hidden bg-card border border-border rounded-2xl p-6 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
             <BarChart3 className="size-5" />
@@ -62,13 +84,26 @@ function ResultFiguresLayout() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mt-10 mb-7">
+      {/* Tabs bar and refresh button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mt5 mb-7">
         <ScrollableNavTabs
           tabs={tabs}
           ariaLabel="Result figures views"
         />
+
+        <Button
+          type="button"
+          variant="black"
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          className="gap-1.5 rounded-lg h-8 px-3 text-xs"
+        >
+          <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+          <span>Refresh Results</span>
+        </Button>
       </div>
 
+      {/* Render the active tab page */}
       <Outlet />
     </div>
   );

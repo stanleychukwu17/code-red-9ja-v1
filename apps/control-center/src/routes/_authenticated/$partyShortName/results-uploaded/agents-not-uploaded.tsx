@@ -10,7 +10,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
-import { QUERY_KEYS } from "#/lib/config";
+import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getAgentsNotUploadedPollingUnits } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
@@ -61,7 +61,7 @@ function AgentsNotUploadedPage() {
       ),
     getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
 
   // Watch the bottom of the page so we know when the user scrolls down.

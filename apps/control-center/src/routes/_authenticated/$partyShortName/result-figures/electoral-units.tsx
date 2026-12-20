@@ -10,6 +10,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ElectoralUnitsTable } from "#/components/Tables";
 import type { ElectoralUnitItem } from "#/components/tiles/candidate-result-tile";
 import { useElection } from "#/hooks/useElection";
+import { RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { getElectoralUnitsBreakdown } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -67,7 +68,7 @@ function ResultFiguresElectoralUnitsPage() {
       });
     },
     enabled: !!selectedElection?.id,
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
 
   const rawData = (data as any)?.data || (data as any);

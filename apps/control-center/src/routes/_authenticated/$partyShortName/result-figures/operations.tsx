@@ -12,6 +12,7 @@ import type { OperationsUnitItem } from "#/lib/server/election-operations";
 import { getOperationsBreakdown } from "#/lib/server/election-operations";
 import { useUserParty } from "#/hooks/useUserParty";
 import { useElection } from "#/hooks/useElection";
+import { RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { getPageHeader } from "#/lib/shared/meta";
 
 export const Route = createFileRoute("/_authenticated/$partyShortName/result-figures/operations")({
@@ -73,7 +74,7 @@ function ResultFiguresOperationsPage() {
       });
     },
     enabled: !!(selectedElection?.id || selectedGroup?.id),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
 
   const payload = (data as any)?.data || data;

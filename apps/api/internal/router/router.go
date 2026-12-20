@@ -663,6 +663,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded", controlCenterHandler.GetFinalUploadedResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/summary", controlCenterHandler.GetResultsUploadedSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/party-totals", controlCenterHandler.GetResultsUploadedPartyTotals)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/result-figures/overview", controlCenterHandler.GetResultFiguresOverview)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec", controlCenterHandler.GetInecUploadedResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/inec-not-uploaded", controlCenterHandler.GetInecNotUploadedPollingUnits)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/agents-not-uploaded", controlCenterHandler.GetAgentsNotUploaded)

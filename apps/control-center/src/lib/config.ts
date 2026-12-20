@@ -76,6 +76,7 @@ export const API_URL = {
   resultsUploadedList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded`, query),
   resultsUploadedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/summary`, query),
   resultsUploadedPartyTotals: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/party-totals`, query),
+  resultFiguresOverview: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/result-figures/overview`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
   resultsUploadedInecNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec-not-uploaded`, query),
   resultsUploadedAgentsNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/agents-not-uploaded`, query),
@@ -104,6 +105,9 @@ export const API_URL = {
 // Query keys
 // ============================================================================
 
+// Shared cache freshness duration (5 minutes) for results-uploaded and result-figures queries
+export const RESULTS_STALE_TIME_MS = 5 * 60 * 1000;
+
 export const QUERY_KEYS = {
   auth: {
     session: ["authSession"],
@@ -115,6 +119,9 @@ export const QUERY_KEYS = {
     agentsNotUploaded: ["agents-not-uploaded-polling-units"],
     inecNotUploaded: ["inec-not-uploaded-polling-units"],
     partyTotals: ["results-uploaded-party-totals"],
+  },
+  resultFigures: {
+    overview: ["result-figures-overview"],
   },
 } as const;
 

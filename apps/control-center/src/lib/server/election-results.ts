@@ -20,9 +20,7 @@ export const getResultsUploadedSummary = createServerFn({ method: "GET" })
         result_type: data.resultType,
       });
 
-      const response = await apiFetch(
-        API_URL.resultsUploadedSummary(data.partyId, params),
-      );
+      const response = await apiFetch(API_URL.resultsUploadedSummary(data.partyId, params));
       return response.json();
     } catch (error) {
       return {
@@ -129,12 +127,35 @@ export const getResultsUploadedPartyTotals = createServerFn({ method: "GET" })
         limit: data.limit,
       });
 
-      const response = await apiFetch(
-        API_URL.resultsUploadedPartyTotals(data.partyId, params),
-      );
+      const response = await apiFetch(API_URL.resultsUploadedPartyTotals(data.partyId, params));
       return response.json();
     } catch (error) {
       return { success: false, message: "Failed to fetch party vote totals: " + (error as Error).message };
+    }
+  });
+
+type ResultFiguresOverviewInput = OperationalQueryInput & {
+  partyId: number;
+  electionId: number;
+  source?: "agents" | "inec";
+};
+
+export const getResultFiguresOverview = createServerFn({ method: "GET" })
+  .inputValidator((data: ResultFiguresOverviewInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+        source: data.source ?? "agents",
+      });
+
+      const response = await apiFetch(API_URL.resultFiguresOverview(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch result figures overview: " + (error as Error).message,
+      };
     }
   });
 
@@ -196,9 +217,7 @@ export const getElectoralUnitsBreakdown = createServerFn({ method: "GET" })
       if (data.limit) params.append("limit", String(data.limit));
       if (data.cursor) params.append("cursor", String(data.cursor));
 
-      const response = await apiFetch(
-        API_URL.electionResultsBreakdown(params),
-      );
+      const response = await apiFetch(API_URL.electionResultsBreakdown(params));
       return response.json();
     } catch (error) {
       return {

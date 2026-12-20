@@ -25,55 +25,16 @@ func NewHandler(service *controlcenterservice.Service, utilsInstance *utils.Util
 	}
 }
 
-// parsePositiveInt16 turns text into a small positive number, or returns nil.
-func parsePositiveInt16(val string) *int16 {
-	if val == "" {
-		return nil
-	}
-	v, err := strconv.ParseInt(val, 10, 16)
-	if err != nil || v <= 0 {
-		return nil
-	}
-	out := int16(v)
-	return &out
-}
-
-// parsePositiveInt32 turns text into a positive number, or returns nil.
-func parsePositiveInt32(val string) *int32 {
-	if val == "" {
-		return nil
-	}
-	v, err := strconv.ParseInt(val, 10, 32)
-	if err != nil || v <= 0 {
-		return nil
-	}
-	out := int32(v)
-	return &out
-}
-
-// parsePositiveInt64 turns text into a big positive number, or returns nil.
-func parsePositiveInt64(val string) *int64 {
-	if val == "" {
-		return nil
-	}
-	v, err := strconv.ParseInt(val, 10, 64)
-	if err != nil || v <= 0 {
-		return nil
-	}
-	out := int64(v)
-	return &out
-}
-
 // resolveScopedFilters reads place IDs from the URL and locks them to what the user can see.
 func (h *Handler) resolveScopedFilters(ctx context.Context, access apimiddleware.ControlCenterAccess, q url.Values) controlcenterservice.ScopedGeoFilters {
 	req := controlcenterservice.ScopedGeoFilters{
-		StateID:               parsePositiveInt16(q.Get("state_id")),
-		LgaID:                 parsePositiveInt32(q.Get("lga_id")),
-		WardID:                parsePositiveInt32(q.Get("ward_id")),
-		PollingUnitID:         parsePositiveInt32(q.Get("polling_unit_id")),
-		SenatorialDistrictID:  parsePositiveInt32(q.Get("senatorial_district_id")),
-		FederalConstituencyID: parsePositiveInt32(q.Get("federal_constituency_id")),
-		StateConstituencyID:   parsePositiveInt32(q.Get("state_constituency_id")),
+		StateID:               utils.ParsePositiveQueryIntPtr[int16](q, "state_id"),
+		LgaID:                 utils.ParsePositiveQueryIntPtr[int32](q, "lga_id"),
+		WardID:                utils.ParsePositiveQueryIntPtr[int32](q, "ward_id"),
+		PollingUnitID:         utils.ParsePositiveQueryIntPtr[int32](q, "polling_unit_id"),
+		SenatorialDistrictID:  utils.ParsePositiveQueryIntPtr[int32](q, "senatorial_district_id"),
+		FederalConstituencyID: utils.ParsePositiveQueryIntPtr[int32](q, "federal_constituency_id"),
+		StateConstituencyID:   utils.ParsePositiveQueryIntPtr[int32](q, "state_constituency_id"),
 	}
 
 	return h.service.ResolveScopedFilters(ctx, access.Scope, access.StateID, req)
@@ -122,7 +83,7 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 
 	// Read filter choices from the link and keep them inside the user's area
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
@@ -198,15 +159,15 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 
 	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
 	// Read the page cursor and how many results to return (default 30)
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(30)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -262,14 +223,14 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 
 	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(30)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -306,14 +267,14 @@ func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.
 
 	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
-	cursor := parsePositiveInt32(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int32](q, "cursor")
 	limit := int32(30)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -342,14 +303,14 @@ func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
 
 	// Read the election, page cursor, and page size from the link
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(30)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -378,9 +339,9 @@ func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Req
 
 	// Read the election, group, and polling unit IDs from the link
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
-	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
-	pollingUnitID := parsePositiveInt32(q.Get("polling_unit_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	electionGroupID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
+	pollingUnitID := utils.ParsePositiveQueryIntPtr[int32](q, "polling_unit_id")
 	if electionID == nil || electionGroupID == nil || pollingUnitID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id, election_group_id, and polling_unit_id are required")
 		return
@@ -414,8 +375,8 @@ func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
 
 	// Read and check election_group_id and polling_unit_id from the URL
 	q := r.URL.Query()
-	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
-	pollingUnitID := parsePositiveInt32(q.Get("polling_unit_id"))
+	electionGroupID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
+	pollingUnitID := utils.ParsePositiveQueryIntPtr[int32](q, "polling_unit_id")
 	if electionGroupID == nil || pollingUnitID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id and polling_unit_id are required")
 		return
@@ -437,7 +398,7 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
 	q := r.URL.Query()
-	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	electionGroupID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
 	if electionGroupID == nil {
 		if access.ElectionGroupID > 0 {
 			eg := access.ElectionGroupID
@@ -448,9 +409,9 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(20)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -458,7 +419,7 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 	if raw := strings.TrimSpace(q.Get("role_type")); raw != "" {
 		roleType = &raw
 	}
-	userID := parsePositiveInt64(q.Get("user_id"))
+	userID := utils.ParsePositiveQueryIntPtr[int64](q, "user_id")
 
 	var hasIssues *bool
 	if raw := q.Get("has_issues"); raw == "true" {
@@ -504,7 +465,7 @@ func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
 	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
 
 	q := r.URL.Query()
-	electionGroupID := parsePositiveInt32(q.Get("election_group_id"))
+	electionGroupID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
 	if electionGroupID == nil {
 		if access.ElectionGroupID > 0 {
 			eg := access.ElectionGroupID
@@ -515,9 +476,9 @@ func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	cursor := parsePositiveInt64(q.Get("cursor"))
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(20)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -571,7 +532,7 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 
 	// Check that election_id is provided and valid
 	q := r.URL.Query()
-	electionID := parsePositiveInt32(q.Get("election_id"))
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
 	if electionID == nil {
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
@@ -579,14 +540,14 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 
 	// Make sure source is either "agents" or "inec"
 	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
-	if source != "agents" && source != "inec" {
+	if source != controlcenterservice.ResultSourceAgents && source != controlcenterservice.ResultSourceINEC {
 		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agents' or 'inec'")
 		return
 	}
 
 	// Default to top 5 parties unless a custom limit is given
 	limit := int32(5)
-	if l := parsePositiveInt32(q.Get("limit")); l != nil {
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
@@ -608,4 +569,44 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 
 	// Send the party totals back as JSON
 	h.utils.RespondSuccessData(w, http.StatusOK, "Party vote totals fetched", res)
+}
+
+// GetResultFiguresOverview returns pre-aggregated race overview totals and per-party won-unit counts from rollup tables.
+func (h *Handler) GetResultFiguresOverview(w http.ResponseWriter, r *http.Request) {
+	// Get the user's party and access info from the request
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	// Check that election_id is provided and valid
+	q := r.URL.Query()
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Default to "agents" when omitted; reject any value other than "agents" or "inec"
+	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
+	if source == "" {
+		source = controlcenterservice.ResultSourceAgents
+	} else if source != controlcenterservice.ResultSourceAgents && source != controlcenterservice.ResultSourceINEC {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agents' or 'inec'")
+		return
+	}
+
+	// Apply any location filters (state, LGA, ward, etc.) the user is allowed to see
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Fetch pre-aggregated race overview totals from the rollup table
+	res, err := h.service.GetResultFiguresOverview(r.Context(), controlcenterservice.ResultFiguresOverviewParams{
+		ElectionID: *electionID,
+		PartyID:    access.PartyID,
+		Source:     source,
+		Geo:        geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch result figures overview")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Result figures overview fetched", res)
 }

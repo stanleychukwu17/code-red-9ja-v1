@@ -8,7 +8,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
-import { QUERY_KEYS } from "#/lib/config";
+import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { getResultsUploadedSummary } from "#/lib/server/election-results";
 
 type UploadStatItem = {
@@ -181,7 +181,7 @@ export function ResultsUploadSummaryHeader({ displayParty }: { displayParty: str
       data: { ...summaryFilters, partyId: party?.id as number },
     }),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
   const summary = summaryResponse?.data;
 

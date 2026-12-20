@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/service/election_rollups"
 	teamservice "free9ja/api/internal/service/team"
 	"free9ja/api/internal/utils"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
@@ -273,7 +275,7 @@ func (s *Service) GetPartyResultUploadSummary(ctx context.Context, params PartyR
 		// Look up the saved summary counts for this party and area
 		rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
 			ElectionID: params.ElectionID,
-			Source:     "agent",
+			Source:     election_rollups.SourceAgent,
 			PartyID:    params.PartyID,
 			ScopeType:  scopeType,
 			ScopeID:    scopeID,
@@ -406,7 +408,7 @@ func (s *Service) GetInecUploadSummary(ctx context.Context, params InecUploadSum
 		// Look up the shared INEC summary counts for this area
 		rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
 			ElectionID: params.ElectionID,
-			Source:     "inec",
+			Source:     election_rollups.SourceINEC,
 			PartyID:    0,
 			ScopeType:  scopeType,
 			ScopeID:    scopeID,
@@ -1168,12 +1170,12 @@ func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params Part
 	usedRollup := false
 	if scopeType, scopeID, ok := resolveRollupScope(params.Geo); ok {
 		// Default to agent rollups scoped to the requesting party
-		rollupSource := "agent"
+		rollupSource := election_rollups.SourceAgent
 		rollupPartyID := params.PartyID
 
 		// Switch to shared INEC rollups (party_id = 0) when INEC totals are requested
-		if params.Source == "inec" {
-			rollupSource = "inec"
+		if params.Source == ResultSourceINEC {
+			rollupSource = election_rollups.SourceINEC
 			rollupPartyID = 0
 		}
 
@@ -1205,7 +1207,7 @@ func (s *Service) GetResultsUploadedPartyTotals(ctx context.Context, params Part
 	}
 
 	// Fallback to live aggregation when filtered to a single PU or before rollups are built
-	if !usedRollup && params.Source == "inec" {
+	if !usedRollup && params.Source == ResultSourceINEC {
 		rows, err := s.queries.GetINECPartyVoteTotals(ctx, queries.GetINECPartyVoteTotalsParams{
 			ElectionID:            params.ElectionID,
 			StateID:               utils.PgInt2FromPtrNullable(params.Geo.StateID),
@@ -1290,4 +1292,124 @@ func (s *Service) attachCandidateNames(ctx context.Context, electionID int32, it
 	for idx := range items {
 		items[idx].CandidateName = candidateByParty[items[idx].PartyShortName]
 	}
+}
+
+// GetResultFiguresOverview reads pre-aggregated per-party votes and won-unit counts directly
+// from election_party_vote_rollups (<5ms), hydrated with candidate names, avatars, and party
+// branding from the Redis-cached candidate roster.
+func (s *Service) GetResultFiguresOverview(ctx context.Context, params ResultFiguresOverviewParams) (*ResultFiguresOverviewResult, error) {
+	// Default to agent rollups scoped to the requesting party; switch to shared INEC rollups (party_id = 0) for INEC
+	sourceLabel := ResultSourceAgents
+	rollupSource := election_rollups.SourceAgent
+	rollupPartyID := params.PartyID
+	if params.Source == ResultSourceINEC {
+		sourceLabel = ResultSourceINEC
+		rollupSource = election_rollups.SourceINEC
+		rollupPartyID = 0
+	}
+
+	// Resolve the active geographic scope (defaults to nationwide when no geo filter is set)
+	scopeType, scopeID, ok := resolveRollupScope(params.Geo)
+	if !ok {
+		return &ResultFiguresOverviewResult{
+			Source:           sourceLabel,
+			ScopeType:        "unsupported",
+			CandidateResults: []ResultFiguresCandidateItem{},
+		}, nil
+	}
+
+	// Fetch all contesting parties ranked by vote_count DESC so vote_share uses the exact total across all parties
+	voteRows, err := s.queries.ListElectionPartyVoteRollups(ctx, queries.ListElectionPartyVoteRollupsParams{
+		ElectionID: params.ElectionID,
+		Source:     rollupSource,
+		PartyID:    rollupPartyID,
+		ScopeType:  scopeType,
+		ScopeID:    scopeID,
+		LimitVal:   50,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Compute exact total votes across all contesting parties before capping the response to the top 10
+	var totalVotes int64
+	for _, r := range voteRows {
+		totalVotes += r.VoteCount
+	}
+
+	// Keep only the top 10 parties for the overview leaderboard
+	const overviewLimit = 10
+	if len(voteRows) > overviewLimit {
+		voteRows = voteRows[:overviewLimit]
+	}
+
+	// Map rollup rows into the overview candidate list
+	items := make([]ResultFiguresCandidateItem, 0, len(voteRows))
+	for _, r := range voteRows {
+		var share float64
+		if totalVotes > 0 {
+			share = math.Round((float64(r.VoteCount)/float64(totalVotes))*10000) / 100
+		}
+
+		items = append(items, ResultFiguresCandidateItem{
+			PartyShortName:                    r.PartyShortName,
+			VoteCount:                         r.VoteCount,
+			VoteShare:                         share,
+			IsLeading:                         r.IsLeading,
+			PollingUnitsWinningCount:          r.PollingUnitsWon,
+			WardsWinningCount:                 r.WardsWon,
+			StateConstituencyWinningCount:     r.StateConstituenciesWon,
+			LGAsWinningCount:                  r.LgasWon,
+			FederalConstituenciesWinningCount: r.FederalConstituenciesWon,
+			SenatorialDistrictsWinningCount:   r.SenatorialDistrictsWon,
+			StatesWinningCount:                r.StatesWon,
+		})
+	}
+
+	// Hydrate candidate names, avatars, and party colors from the Redis-cached candidate roster
+	if len(items) > 0 {
+		if candidates, candErr := s.electionsService.GetElectionCandidates(ctx, params.ElectionID); candErr == nil && len(candidates) > 0 {
+			type candMeta struct {
+				partyID   int16
+				partyLogo string
+				colorHex  *string
+				darkColor *string
+				fullName  string
+				avatar    *string
+			}
+
+			// Save each party's candidate and logo details in a map
+			metaByParty := make(map[string]candMeta, len(candidates))
+			for _, c := range candidates {
+				metaByParty[c.PartyShortName] = candMeta{
+					partyID:   c.PartyID,
+					partyLogo: c.PartyLogo,
+					colorHex:  c.PartyColorHex,
+					darkColor: c.PartyDarkColorHex,
+					fullName:  c.FullName,
+					avatar:    c.Avatar,
+				}
+			}
+
+			// Copy candidate and party details onto each result item
+			for idx := range items {
+				if m, ok := metaByParty[items[idx].PartyShortName]; ok {
+					items[idx].PartyID = m.partyID
+					items[idx].PartyLogo = m.partyLogo
+					items[idx].PartyColorHex = m.colorHex
+					items[idx].PartyDarkColorHex = m.darkColor
+					items[idx].CandidateName = m.fullName
+					items[idx].CandidateAvatar = m.avatar
+				}
+			}
+		}
+	}
+
+	// Return the source, area scope, and final candidate results
+	return &ResultFiguresOverviewResult{
+		Source:           sourceLabel,
+		ScopeType:        scopeType,
+		ScopeID:          scopeID,
+		CandidateResults: items,
+	}, nil
 }

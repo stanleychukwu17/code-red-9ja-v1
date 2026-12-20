@@ -10,6 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	ResultSourceAgents = "agents"
+	ResultSourceINEC   = "inec"
+)
+
 type SenatorialDistrictLookup interface {
 	GetSenatorialDistrictByID(ctx context.Context, id int32) (queries.SenatorialDistrict, error)
 }
@@ -244,4 +249,38 @@ type PartyVoteTotalItem struct {
 type PartyVoteTotalsResult struct {
 	Source string               `json:"source"`
 	Totals []PartyVoteTotalItem `json:"totals"`
+}
+
+type ResultFiguresOverviewParams struct {
+	ElectionID int32
+	PartyID    int16
+	Source     string
+	Geo        ScopedGeoFilters
+}
+
+type ResultFiguresCandidateItem struct {
+	PartyID                           int16   `json:"party_id,omitempty"`
+	PartyShortName                    string  `json:"party_short_name"`
+	PartyLogo                         string  `json:"party_logo,omitempty"`
+	PartyColorHex                     *string `json:"party_color_hex,omitempty"`
+	PartyDarkColorHex                 *string `json:"party_dark_color_hex,omitempty"`
+	CandidateName                     string  `json:"candidate_name,omitempty"`
+	CandidateAvatar                   *string `json:"candidate_avatar,omitempty"`
+	VoteCount                         int64   `json:"vote_count"`
+	VoteShare                         float64 `json:"vote_share"`
+	IsLeading                         bool    `json:"is_leading"`
+	PollingUnitsWinningCount          int32   `json:"polling_units_winning_count"`
+	WardsWinningCount                 int32   `json:"wards_winning_count"`
+	StateConstituencyWinningCount     int32   `json:"state_constituency_winning_count"`
+	LGAsWinningCount                  int32   `json:"lgas_winning_count"`
+	FederalConstituenciesWinningCount int32   `json:"federal_constituencies_winning_count"`
+	SenatorialDistrictsWinningCount   int32   `json:"senatorial_districts_winning_count"`
+	StatesWinningCount                int32   `json:"states_winning_count"`
+}
+
+type ResultFiguresOverviewResult struct {
+	Source           string                       `json:"source"`
+	ScopeType        string                       `json:"scope_type"`
+	ScopeID          int32                        `json:"scope_id"`
+	CandidateResults []ResultFiguresCandidateItem `json:"candidate_results"`
 }

@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { CandidateResultsTable } from "#/components/Tables";
 import type { CandidateResultItem } from "#/components/tiles/candidate-result-tile";
 import { useElection } from "#/hooks/useElection";
+import { RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { getScopedElectionResult } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
 
@@ -58,7 +59,7 @@ function ResultFiguresCandidatesPage() {
       });
     },
     enabled: !!selectedElection?.id,
-    staleTime: 5 * 60 * 1000,
+    staleTime: RESULTS_STALE_TIME_MS,
   });
 
   const finalResult =

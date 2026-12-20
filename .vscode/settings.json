@@ -25,6 +25,7 @@
     "chimiddleware",
     "chukwu",
     "collationresults",
+    "controlcenter",
     "controlcenterhandler",
     "controlcenterservice",
     "countrieshandler",
