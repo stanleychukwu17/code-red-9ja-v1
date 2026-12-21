@@ -81,18 +81,18 @@ type CandidateResult struct {
 
 // SubmitResultInput carries everything needed to submit a polling unit result.
 type SubmitResultInput struct {
-	UserID                int64
-	AssignmentID          int64
-	ElectionID            int32
-	ElectionGroupID       int32
-	PollingUnitID         int32
-	PartyID               int16
-	StateID               int32
-	LgaID                 int32
-	WardID                int32
-	SenatorialDistrictID  pgtype.Int4
-	FederalConstituencyID pgtype.Int4
-	StateConstituencyID   pgtype.Int4
+	UserID                 int64
+	AssignmentID           int64
+	ElectionID             int32
+	ElectionGroupID        int32
+	PollingUnitID          int32
+	PartyID                int16
+	StateID                int32
+	LgaID                  int32
+	WardID                 int32
+	SenatorialDistrictID   pgtype.Int4
+	FederalConstituencyID  pgtype.Int4
+	StateConstituencyID    pgtype.Int4
 	ResultSheetImageURL    string
 	ResultSheetVideoURL    string
 	ResultSheetImageFileID *int64
@@ -100,8 +100,8 @@ type SubmitResultInput struct {
 	ImageMetadata          json.RawMessage
 	VideoMetadata          json.RawMessage
 	PUOutcome              string
-	DisruptionCode        string
-	DisruptionReason      string
+	DisruptionCode         string
+	DisruptionReason       string
 }
 
 // AIVerificationInput is used internally to apply Gemini findings.
@@ -174,9 +174,9 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 		VideoDeviceModel:       videoDeviceModel,
 		VideoMetadata:          videoMetadataBytes,
 		Status:                 utils.PgTextFromString(initialStatus),
-		PuOutcome:             utils.PgTextFromString(puOutcome),
-		DisruptionCode:        utils.PgTextFromString(input.DisruptionCode),
-		DisputedReason:        utils.PgTextFromString(input.DisruptionReason),
+		PuOutcome:              utils.PgTextFromString(puOutcome),
+		DisruptionCode:         utils.PgTextFromString(input.DisruptionCode),
+		DisputedReason:         utils.PgTextFromString(input.DisruptionReason),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -229,11 +229,6 @@ func (s *Service) SubmitResult(ctx context.Context, input SubmitResultInput) (qu
 	return result, nil
 }
 
-// GetResult fetches a single polling unit result by ID.
-func (s *Service) GetResult(ctx context.Context, id int64) (queries.PollingUnitResult, error) {
-	return s.queries.GetPollingUnitResult(ctx, id)
-}
-
 // ListResults returns a cursor-paginated slice of polling unit results.
 func (s *Service) ListResults(ctx context.Context, params queries.ListPollingUnitResultsParams) ([]queries.PollingUnitResult, error) {
 	return s.queries.ListPollingUnitResults(ctx, params)
@@ -276,11 +271,6 @@ func (s *Service) ApplyAIVerification(ctx context.Context, input AIVerificationI
 		DisputedReason:      disputedReason,
 		ResultIsAiGenerated: isAIGenerated,
 	})
-}
-
-// GetFinalResult fetches the final result for a given polling unit and election.
-func (s *Service) GetFinalResult(ctx context.Context, electionID int64, pollingUnitID int32) (interface{}, error) {
-	return nil, fmt.Errorf("GetFinalResult is temporarily disabled due to schema migration")
 }
 
 // syncAssignmentResultsProgress recalculates the count of distinct results submitted for this assignment,

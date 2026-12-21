@@ -75,11 +75,6 @@ SET
 WHERE id = $1
 RETURNING *;
 
--- name: GetPollingUnitResult :one
-SELECT *
-FROM polling_unit_results
-WHERE id = $1;
-
 -- name: ListPollingUnitResults :many
 SELECT *
 FROM polling_unit_results

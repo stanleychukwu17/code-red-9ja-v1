@@ -294,7 +294,6 @@ type Querier interface {
 	GetPollingUnitByID(ctx context.Context, id int32) (PollingUnit, error)
 	GetPollingUnitByPUCode(ctx context.Context, puCode pgtype.Text) (PollingUnit, error)
 	GetPollingUnitFinalResult(ctx context.Context, arg GetPollingUnitFinalResultParams) (ElectionPollingUnitFinalResult, error)
-	GetPollingUnitResult(ctx context.Context, id int64) (PollingUnitResult, error)
 	GetPollingUnitResultByUserAndElection(ctx context.Context, arg GetPollingUnitResultByUserAndElectionParams) (PollingUnitResult, error)
 	GetPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]PollingUnitResultScore, error)
 	// =====================================================
