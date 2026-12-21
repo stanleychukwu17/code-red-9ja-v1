@@ -7,7 +7,7 @@ import HomeIcon from "@repo/ui/icons/navbar/home-icon";
 import HomeSolidIcon from "@repo/ui/icons/navbar/home-solid-icon";
 import PostIcon from "@repo/ui/icons/navbar/post-icon";
 import PostSolidIcon from "@repo/ui/icons/navbar/post-solid-icon";
-import { FileUp, Radio, AlertTriangle, BarChart3, PieChart, Sigma } from "lucide-react";
+import { FileUp, Radio, AlertTriangle, BarChart3, FileCheck, Sigma } from "lucide-react";
 import NotificationIcon from "@repo/ui/icons/navbar/notification-icon";
 import NotificationSolidIcon from "@repo/ui/icons/navbar/notification-solid-icon";
 import PaperIcon from "@repo/ui/icons/navbar/paper-icon";
@@ -79,9 +79,9 @@ const APP_SIDEBAR_ITEMS: AppSidebarItem[] = [
   },
   {
     id: "results",
-    label: "See Results",
-    icon: <PieChart className="size-5" />,
-    selectedIcon: <PieChart className="size-5 text-c-90" />,
+    label: "Results Uploaded",
+    icon: <FileCheck className="size-5" />,
+    selectedIcon: <FileCheck className="size-5 text-c-90" />,
     href: APP_URL.results,
   },
   {
