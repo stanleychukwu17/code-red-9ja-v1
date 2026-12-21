@@ -25,10 +25,11 @@ export type TeamFiltersProps = {
   onLgaChange?: (lga: Lga | null) => void;
   onWardChange?: (ward: Ward | null) => void;
   onPollingUnitChange?: (pu: PollingUnit | null) => void;
+  showAllPollingUnits?: boolean;
 };
 
 // 2x2 geographic territory filters
-export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange }: TeamFiltersProps) {
+export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange, showAllPollingUnits }: TeamFiltersProps) {
   const triggerClass =
     "w-full h-10 px-4 rounded-lg bg-sidebar-softer text-sm font-semibold text-foreground border-0 ring-0 shadow-none hover:bg-hover-10 justify-between";
 
@@ -89,6 +90,7 @@ export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onW
           selectedId={filters.pollingUnitId ?? undefined}
           ward_id={filters.wardId ? Number(filters.wardId) : undefined}
           disabled={isPuDisabled}
+          showAll={showAllPollingUnits}
           update={(puObj) => onPollingUnitChange?.(puObj)}
           fetchPollingUnits={getPollingUnits}
           size="sm"

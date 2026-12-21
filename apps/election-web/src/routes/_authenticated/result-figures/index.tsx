@@ -37,15 +37,7 @@ const ALLOWED_TABS_BY_ROLE: Record<string, ResultFiguresTabId[]> = {
 
 function ResultFiguresPage() {
   const navigate = useNavigate();
-  const {
-    hasActiveAssignment,
-    supervisorAssignment,
-    pollingUnitAssignment,
-    role_type,
-    electionGroupId,
-    elections,
-    isLoading,
-  } = useAssignments();
+  const { hasActiveAssignment, supervisorAssignment, pollingUnitAssignment, role_type, electionGroupId, elections, isLoading } = useAssignments();
   const [activeTab, setActiveTab] = useState<ResultFiguresTabId>("pu");
   const [selectedElectionId, setSelectedElectionId] = useState<string>("");
 
@@ -100,12 +92,17 @@ function ResultFiguresPage() {
     }));
   }, [state_id, lga_id, ward_id, polling_unit_id, role_type]);
 
-  // Resolve the active scope ID required for the selected tab
+  // Resolve the active scope ID required for the selected tab;
+  // on the PU tab, supervisors without a selected PU fetch the deepest rollup scope (ward -> lga -> state)
   const numericElectionId = selectedElectionId ? Number(selectedElectionId) : 0;
   const activeScopeId = useMemo(() => {
     switch (activeTab) {
       case "pu":
-        return filters.pollingUnitId ? Number(filters.pollingUnitId) : 0;
+        if (filters.pollingUnitId) return Number(filters.pollingUnitId);
+        if (role_type === "polling_agent") return 0;
+        if (filters.wardId) return Number(filters.wardId);
+        if (filters.lgaId) return Number(filters.lgaId);
+        return filters.stateId ? Number(filters.stateId) : 0;
       case "ward":
         return filters.wardId ? Number(filters.wardId) : 0;
       case "lga":
@@ -113,7 +110,10 @@ function ResultFiguresPage() {
       case "state":
         return filters.stateId ? Number(filters.stateId) : 0;
     }
-  }, [activeTab, filters.pollingUnitId, filters.wardId, filters.lgaId, filters.stateId]);
+  }, [activeTab, role_type, filters.pollingUnitId, filters.wardId, filters.lgaId, filters.stateId]);
+
+  // Distinguish single-PU fetches from ward/lga/state rollups in the query cache key
+  const puCacheKeyPart = activeTab === "pu" && filters.pollingUnitId ? `pu:${filters.pollingUnitId}` : `scope:${activeScopeId}`;
 
   const fetchResultFigures = useServerFn(getResultFigures);
   const canFetchFigures = Boolean(
@@ -130,7 +130,7 @@ function ResultFiguresPage() {
     isError: isFiguresError,
     error: figuresError,
   } = useQuery({
-    queryKey: QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId),
+    queryKey: [...QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId), puCacheKeyPart],
     enabled: canFetchFigures,
     queryFn: async () => {
       const res = await fetchResultFigures({
@@ -212,6 +212,7 @@ function ResultFiguresPage() {
         <TeamFilters
           filters={filters}
           roleType={role_type}
+          showAllPollingUnits={role_type !== "polling_agent"}
           onStateChange={(stateObj) => {
             setFilters((prev) => ({
               ...prev,
@@ -295,22 +296,42 @@ function ResultFiguresPage() {
           <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-1">
             <p className="text-sm font-semibold text-foreground">No result uploaded yet</p>
             <p className="text-xs text-muted-foreground">
-              Once a {figuresRes?.form_type ?? "result"} sheet is uploaded and extracted for this {missingScopeLabel}, the totals will appear here.
+              {figuresRes?.is_rollup
+                ? `Once polling unit EC8A sheets are uploaded and rolled up for this ${figuresRes.scope_type ?? missingScopeLabel}, the totals will appear here.`
+                : `Once a ${figuresRes?.form_type ?? "result"} sheet is uploaded and extracted for this ${missingScopeLabel}, the totals will appear here.`}
             </p>
           </div>
         ) : (
-          <ResultFiguresSummary formType={figuresRes.form_type} result={figuresRes.result} />
+          <ResultFiguresSummary
+            formType={figuresRes.form_type}
+            isRollup={figuresRes.is_rollup}
+            scopeType={figuresRes.scope_type}
+            uploadedCount={figuresRes.uploaded_count}
+            result={figuresRes.result}
+          />
         )}
       </div>
     </PageWrapper>
   );
 }
 
+const ROLLUP_SCOPE_LABEL: Record<string, string> = {
+  ward: "Ward rollup",
+  lga: "LGA rollup",
+  state: "State rollup",
+};
+
 function ResultFiguresSummary({
   formType,
+  isRollup,
+  scopeType,
+  uploadedCount,
   result,
 }: {
   formType: string;
+  isRollup: boolean;
+  scopeType?: string;
+  uploadedCount?: number;
   result: ResultFigureDetail;
 }) {
   const statusMeta =
@@ -329,32 +350,48 @@ function ResultFiguresSummary({
     { label: "Rejected", value: result.rejected_votes },
   ];
 
+  const rollupLabel = (scopeType && ROLLUP_SCOPE_LABEL[scopeType]) || "PU rollup";
+  const count = uploadedCount ?? 0;
+
   return (
     <div className="space-y-4">
       {/* Header status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
-          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
-            <StatusIcon className="size-3.5" />
-            {statusMeta.label}
-          </span>
-        </div>
-        {result.result_sheet_image_url && (
-          <a
-            href={result.result_sheet_image_url}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-          >
-            View sheet
-            <ExternalLink className="size-3.5" />
-          </a>
+        {isRollup ? (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-foreground">
+              {rollupLabel}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              · {count.toLocaleString()} {count === 1 ? "PU" : "PUs"} uploaded
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
+                <StatusIcon className="size-3.5" />
+                {statusMeta.label}
+              </span>
+            </div>
+            {result.result_sheet_image_url && (
+              <a
+                href={result.result_sheet_image_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                View sheet
+                <ExternalLink className="size-3.5" />
+              </a>
+            )}
+          </>
         )}
       </div>
 
-      {/* Dispute notice */}
-      {result.status === "disputed" && result.disputed_reason && (
+      {/* Dispute notice (single sheet only) */}
+      {!isRollup && result.status === "disputed" && result.disputed_reason && (
         <div className="rounded-xl border border-destructive/25 bg-destructive/10 p-3.5 text-xs text-destructive leading-relaxed">
           {result.disputed_reason}
         </div>

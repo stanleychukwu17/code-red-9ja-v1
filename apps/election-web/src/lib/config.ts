@@ -24,7 +24,6 @@ export const APP_URL = {
   home: "/",
   giveUpdate: "/give-update",
   uploadResult: "/upload-result",
-  results: "/results",
   resultFigures: "/result-figures",
   fieldUpdates: "/field-updates",
   fieldIssues: "/field-issues",

@@ -329,9 +329,11 @@ CREATE TABLE IF NOT EXISTS collation_results (
 
 -- One submission per supervisor per form type per election (matches GetCollationResultBySupervisorSubmission)
 CREATE UNIQUE INDEX uq_collation_supervisor_submission ON collation_results (election_id, submitted_by, form_type);
-
 -- Fast lookup for a supervisor's own submissions within an election group (GET /api/v1/collation-results/mine)
 CREATE INDEX IF NOT EXISTS idx_collation_results_eg_submitted_by ON collation_results (election_group_id, submitted_by);
+-- Fast lookup for GetLatestCollationResultForFigures across EC8B (ward), EC8C (LGA), and EC8D (state)
+CREATE INDEX IF NOT EXISTS idx_collation_results_figures_lookup
+  ON collation_results (election_id, party_id, form_type, state_id, lga_id, ward_id);
 
 
 

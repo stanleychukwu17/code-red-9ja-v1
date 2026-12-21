@@ -253,6 +253,29 @@ func (s *Service) GetResultScoresByResultIDs(ctx context.Context, resultIDs []in
 	return s.queries.GetPollingUnitResultScoresByResultIDs(ctx, resultIDs)
 }
 
+// GetResultRollupForFigures reads the pre-aggregated agent PU result rollup for a single scope.
+func (s *Service) GetResultRollupForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error) {
+	return s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
+		ElectionID: electionID,
+		Source:     "agent",
+		PartyID:    partyID,
+		ScopeType:  scopeType,
+		ScopeID:    scopeID,
+	})
+}
+
+// ListPartyVoteRollupsForFigures reads ranked per-party agent vote rollups for a single scope.
+func (s *Service) ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error) {
+	return s.queries.ListElectionPartyVoteRollups(ctx, queries.ListElectionPartyVoteRollupsParams{
+		ElectionID: electionID,
+		Source:     "agent",
+		PartyID:    partyID,
+		ScopeType:  scopeType,
+		ScopeID:    scopeID,
+		LimitVal:   50,
+	})
+}
+
 // ApplyAIVerification is called by the async Gemini job after scanning the result sheet image.
 func (s *Service) ApplyAIVerification(ctx context.Context, input AIVerificationInput) (queries.PollingUnitResult, error) {
 	var extractedData []byte

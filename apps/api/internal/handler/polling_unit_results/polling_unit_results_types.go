@@ -1,6 +1,9 @@
 package polling_unit_results
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 type PollingUnitFinalResultUploaderInfo struct {
 	ID                  interface{} `json:"id"`
@@ -53,4 +56,43 @@ type SubmitResultRequest struct {
 	PUOutcome              string          `json:"pu_outcome,omitempty"`
 	DisruptionCode         string          `json:"disruption_code,omitempty"`
 	DisruptionReason       string          `json:"disruption_reason,omitempty"`
+}
+
+type resultFigurePartyItem struct {
+	PartyShortName string  `json:"party_short_name"`
+	VoteCount      int64   `json:"vote_count"`
+	VoteShare      float64 `json:"vote_share"`
+	HasSignature   bool    `json:"has_signature"`
+}
+
+type resultFigureDetail struct {
+	ID                  int64                   `json:"id"`
+	Status              string                  `json:"status"`
+	RegisteredVoters    int64                   `json:"registered_voters"`
+	AccreditedVoters    int64                   `json:"accredited_voters"`
+	VotesCast           int64                   `json:"votes_cast"`
+	ValidVotes          int64                   `json:"valid_votes"`
+	RejectedVotes       int64                   `json:"rejected_votes"`
+	SerialNumber        string                  `json:"serial_number"`
+	SheetDate           string                  `json:"sheet_date"`
+	OfficerName         string                  `json:"officer_name"`
+	HasOfficerSignature bool                    `json:"has_officer_signature"`
+	ResultSheetImageURL string                  `json:"result_sheet_image_url"`
+	AIConfidenceScore   *float64                `json:"ai_confidence_score"`
+	MatchesAgent        *bool                   `json:"matches_agent"`
+	MatchesINEC         *bool                   `json:"matches_inec"`
+	DisputeCodes        []string                `json:"dispute_codes"`
+	DisputedReason      string                  `json:"disputed_reason"`
+	Parties             []resultFigurePartyItem `json:"parties"`
+	CreatedAt           time.Time               `json:"created_at"`
+}
+
+type resultFiguresResponse struct {
+	Tab           string              `json:"tab"`
+	FormType      string              `json:"form_type"`
+	IsRollup      bool                `json:"is_rollup"`
+	ScopeType     string              `json:"scope_type,omitempty"`
+	UploadedCount int32               `json:"uploaded_count,omitempty"`
+	Found         bool                `json:"found"`
+	Result        *resultFigureDetail `json:"result"`
 }

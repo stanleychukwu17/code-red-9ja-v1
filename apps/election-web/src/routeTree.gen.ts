@@ -16,7 +16,6 @@ import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthenticatedUploadResultIndexRouteImport } from './routes/_authenticated/upload-result/index'
 import { Route as AuthenticatedTeamIndexRouteImport } from './routes/_authenticated/team/index'
-import { Route as AuthenticatedResultsIndexRouteImport } from './routes/_authenticated/results/index'
 import { Route as AuthenticatedResultFiguresIndexRouteImport } from './routes/_authenticated/result-figures/index'
 import { Route as AuthenticatedReferralsIndexRouteImport } from './routes/_authenticated/referrals/index'
 import { Route as AuthenticatedPracticeIndexRouteImport } from './routes/_authenticated/practice/index'
@@ -67,12 +66,6 @@ const AuthenticatedTeamIndexRoute = AuthenticatedTeamIndexRouteImport.update({
   path: '/team/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedResultsIndexRoute =
-  AuthenticatedResultsIndexRouteImport.update({
-    id: '/results/',
-    path: '/results/',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedResultFiguresIndexRoute =
   AuthenticatedResultFiguresIndexRouteImport.update({
     id: '/result-figures/',
@@ -176,7 +169,6 @@ export interface FileRoutesByFullPath {
   '/practice/': typeof AuthenticatedPracticeIndexRoute
   '/referrals/': typeof AuthenticatedReferralsIndexRoute
   '/result-figures/': typeof AuthenticatedResultFiguresIndexRoute
-  '/results/': typeof AuthenticatedResultsIndexRoute
   '/team/': typeof AuthenticatedTeamIndexRoute
   '/upload-result/': typeof AuthenticatedUploadResultIndexRoute
 }
@@ -199,7 +191,6 @@ export interface FileRoutesByTo {
   '/practice': typeof AuthenticatedPracticeIndexRoute
   '/referrals': typeof AuthenticatedReferralsIndexRoute
   '/result-figures': typeof AuthenticatedResultFiguresIndexRoute
-  '/results': typeof AuthenticatedResultsIndexRoute
   '/team': typeof AuthenticatedTeamIndexRoute
   '/upload-result': typeof AuthenticatedUploadResultIndexRoute
 }
@@ -224,7 +215,6 @@ export interface FileRoutesById {
   '/_authenticated/practice/': typeof AuthenticatedPracticeIndexRoute
   '/_authenticated/referrals/': typeof AuthenticatedReferralsIndexRoute
   '/_authenticated/result-figures/': typeof AuthenticatedResultFiguresIndexRoute
-  '/_authenticated/results/': typeof AuthenticatedResultsIndexRoute
   '/_authenticated/team/': typeof AuthenticatedTeamIndexRoute
   '/_authenticated/upload-result/': typeof AuthenticatedUploadResultIndexRoute
 }
@@ -249,7 +239,6 @@ export interface FileRouteTypes {
     | '/practice/'
     | '/referrals/'
     | '/result-figures/'
-    | '/results/'
     | '/team/'
     | '/upload-result/'
   fileRoutesByTo: FileRoutesByTo
@@ -272,7 +261,6 @@ export interface FileRouteTypes {
     | '/practice'
     | '/referrals'
     | '/result-figures'
-    | '/results'
     | '/team'
     | '/upload-result'
   id:
@@ -296,7 +284,6 @@ export interface FileRouteTypes {
     | '/_authenticated/practice/'
     | '/_authenticated/referrals/'
     | '/_authenticated/result-figures/'
-    | '/_authenticated/results/'
     | '/_authenticated/team/'
     | '/_authenticated/upload-result/'
   fileRoutesById: FileRoutesById
@@ -358,13 +345,6 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/team/'
       preLoaderRoute: typeof AuthenticatedTeamIndexRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/results/': {
-      id: '/_authenticated/results/'
-      path: '/results'
-      fullPath: '/results/'
-      preLoaderRoute: typeof AuthenticatedResultsIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/result-figures/': {
@@ -483,7 +463,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedPracticeIndexRoute: typeof AuthenticatedPracticeIndexRoute
   AuthenticatedReferralsIndexRoute: typeof AuthenticatedReferralsIndexRoute
   AuthenticatedResultFiguresIndexRoute: typeof AuthenticatedResultFiguresIndexRoute
-  AuthenticatedResultsIndexRoute: typeof AuthenticatedResultsIndexRoute
   AuthenticatedTeamIndexRoute: typeof AuthenticatedTeamIndexRoute
   AuthenticatedUploadResultIndexRoute: typeof AuthenticatedUploadResultIndexRoute
 }
@@ -504,7 +483,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedPracticeIndexRoute: AuthenticatedPracticeIndexRoute,
   AuthenticatedReferralsIndexRoute: AuthenticatedReferralsIndexRoute,
   AuthenticatedResultFiguresIndexRoute: AuthenticatedResultFiguresIndexRoute,
-  AuthenticatedResultsIndexRoute: AuthenticatedResultsIndexRoute,
   AuthenticatedTeamIndexRoute: AuthenticatedTeamIndexRoute,
   AuthenticatedUploadResultIndexRoute: AuthenticatedUploadResultIndexRoute,
 }

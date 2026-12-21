@@ -21,6 +21,7 @@ export const APP_URL = {
     agentTelemetry: (party: string) => `/${party}/agent-telemetry`,
     incidents: (party: string) => `/${party}/incidents`,
     resultsUploaded: (party: string) => `/${party}/results-uploaded`,
+    collationResults: (party: string) => `/${party}/collation-results`,
     resultAnalysis: (party: string) => `/${party}/result-analysis`,
     liveFieldUpdates: (party: string) => `/${party}/live-field-updates`,
     liveFieldUpdatesFeed: (party: string) => `/${party}/live-field-updates/feed`,

@@ -78,6 +78,9 @@ export type ResultFigureDetail = {
 export type ResultFiguresResponseData = {
   tab: "pu" | "ward" | "lga" | "state";
   form_type: "EC8A" | "EC8B" | "EC8C" | "EC8D";
+  is_rollup: boolean;
+  scope_type?: string;
+  uploaded_count?: number;
   found: boolean;
   result: ResultFigureDetail | null;
 };

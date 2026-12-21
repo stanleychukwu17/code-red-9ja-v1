@@ -32,6 +32,8 @@ type PollingUnitResultsService interface {
 	ListPollingUnitFinalResults(ctx context.Context, params queries.ListPollingUnitFinalResultsParams) ([]queries.ListPollingUnitFinalResultsRow, error)
 	GetLatestResultForFigures(ctx context.Context, electionID int32, partyID int16, pollingUnitID int32) (queries.PollingUnitResult, error)
 	GetResultScoresByResultIDs(ctx context.Context, resultIDs []int64) ([]queries.PollingUnitResultScore, error)
+	GetResultRollupForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error)
+	ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error)
 }
 
 type CollationResultsService interface {
@@ -660,42 +662,6 @@ func (h *Handler) ListFinalResults(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type resultFigurePartyItem struct {
-	PartyShortName string  `json:"party_short_name"`
-	VoteCount      int32   `json:"vote_count"`
-	VoteShare      float64 `json:"vote_share"`
-	HasSignature   bool    `json:"has_signature"`
-}
-
-type resultFigureDetail struct {
-	ID                  int64                   `json:"id"`
-	Status              string                  `json:"status"`
-	RegisteredVoters    int32                   `json:"registered_voters"`
-	AccreditedVoters    int32                   `json:"accredited_voters"`
-	VotesCast           int32                   `json:"votes_cast"`
-	ValidVotes          int32                   `json:"valid_votes"`
-	RejectedVotes       int32                   `json:"rejected_votes"`
-	SerialNumber        string                  `json:"serial_number"`
-	SheetDate           string                  `json:"sheet_date"`
-	OfficerName         string                  `json:"officer_name"`
-	HasOfficerSignature bool                    `json:"has_officer_signature"`
-	ResultSheetImageURL string                  `json:"result_sheet_image_url"`
-	AIConfidenceScore   *float64                `json:"ai_confidence_score"`
-	MatchesAgent        *bool                   `json:"matches_agent"`
-	MatchesINEC         *bool                   `json:"matches_inec"`
-	DisputeCodes        []string                `json:"dispute_codes"`
-	DisputedReason      string                  `json:"disputed_reason"`
-	Parties             []resultFigurePartyItem `json:"parties"`
-	CreatedAt           time.Time               `json:"created_at"`
-}
-
-type resultFiguresResponse struct {
-	Tab      string              `json:"tab"`
-	FormType string              `json:"form_type"`
-	Found    bool                `json:"found"`
-	Result   *resultFigureDetail `json:"result"`
-}
-
 type callerResultScope struct {
 	roleType string
 	partyID  int16
@@ -711,6 +677,7 @@ type callerResultScope struct {
 func (h *Handler) resolveCallerResultScope(ctx context.Context, userID int64, electionGroupID int32, tab string) (*callerResultScope, int, string) {
 	var scope callerResultScope
 
+	// Check if the user is a supervisor (state, LGA, or ward).
 	if supRes, err := h.supervisorService.GetUserSupervisorAssignments(ctx, userID, electionGroupID); err != nil {
 		return nil, http.StatusInternalServerError, "Failed to verify assignment: " + err.Error()
 	} else if supRes != nil {
@@ -739,6 +706,7 @@ func (h *Handler) resolveCallerResultScope(ctx context.Context, userID int64, el
 		}
 	}
 
+	// If not a supervisor, check if the user is a polling agent.
 	if scope.roleType == "" {
 		asgn, err := h.assignmentsService.GetMyAssignment(ctx, userID, electionGroupID)
 		if err != nil {
@@ -747,6 +715,7 @@ func (h *Handler) resolveCallerResultScope(ctx context.Context, userID int64, el
 		if asgn == nil || asgn.ID == 0 {
 			return nil, http.StatusForbidden, "You do not have an active assignment for this election"
 		}
+
 		scope = callerResultScope{
 			roleType: constants.RolePollingAgent,
 			partyID:  asgn.PartyID,
@@ -774,6 +743,35 @@ func (h *Handler) resolveCallerResultScope(ctx context.Context, userID int64, el
 	}
 
 	return &scope, 0, ""
+}
+
+// resolveScopedWard loads a ward (Redis-cached) and verifies it falls inside the supervisor's territory.
+func (h *Handler) resolveScopedWard(ctx context.Context, scope *callerResultScope, wardID int32) (queries.Ward, int, string) {
+	ward, err := h.wardsService.GetWardByID(ctx, wardID)
+	if err != nil {
+		return queries.Ward{}, http.StatusBadRequest, "Invalid ward_id"
+	}
+
+	if (scope.roleType == constants.RoleLgaElectionSupervisor && ward.LgaID != scope.lgaID) ||
+		(scope.roleType == constants.RoleStateElectionSupervisor && int16(ward.StateID) != scope.stateID) {
+		return queries.Ward{}, http.StatusForbidden, "Ward is outside your assigned territory"
+	}
+
+	return ward, 0, ""
+}
+
+// resolveScopedLGA loads an LGA (Redis-cached) and verifies it belongs to the supervisor's state.
+func (h *Handler) resolveScopedLGA(ctx context.Context, scope *callerResultScope, lgaID int32) (queries.Lga, int, string) {
+	lga, err := h.bodiesService.GetLGAByID(ctx, lgaID)
+	if err != nil {
+		return queries.Lga{}, http.StatusBadRequest, "Invalid lga_id"
+	}
+
+	if int16(lga.StateID) != scope.stateID {
+		return queries.Lga{}, http.StatusForbidden, "LGA is outside your assigned territory"
+	}
+
+	return lga, 0, ""
 }
 
 // GetResultFigures returns extracted sheet totals for the selected tab (pu/ward/lga/state) and election,
@@ -809,7 +807,8 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Tab "pu" -> polling_unit_results (EC8A)
+	// Tab "pu" -> single EC8A sheet when polling_unit_id is given;
+	// for supervisors with no polling_unit_id, return the pre-aggregated PU rollup at the deepest selected scope
 	if tab == "pu" {
 		reqPU := utils.ParsePositiveQueryIntPtr[int32](q, "polling_unit_id")
 		var targetPU int32
@@ -819,28 +818,151 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 				h.utils.RespondError(w, http.StatusForbidden, "You can only view results for your assigned polling unit")
 				return
 			}
+
 			targetPU = scope.puID
-		} else {
-			if reqPU == nil {
-				h.utils.RespondError(w, http.StatusBadRequest, "polling_unit_id is required")
+		} else if reqPU == nil {
+			// Determine deepest authorized rollup scope (ward -> lga -> state)
+			var (
+				rollupScopeType string
+				rollupScopeID   int32
+			)
+
+			// Pick the most specific rollup scope allowed for this supervisor's role (ward, LGA, or state)
+			switch scope.roleType {
+			case constants.RoleWardElectionSupervisor:
+				rollupScopeType = "ward"
+				rollupScopeID = scope.wardID
+			case constants.RoleLgaElectionSupervisor:
+				// If a specific ward is requested, use that ward's rollup after checking it belongs to this LGA
+				if reqWard := utils.ParsePositiveQueryIntPtr[int32](q, "ward_id"); reqWard != nil {
+					// Verify the requested ward exists and belongs to this supervisor's LGA or state
+					ward, status, errMsg := h.resolveScopedWard(r.Context(), scope, *reqWard)
+					if status != 0 {
+						h.utils.RespondError(w, status, errMsg)
+						return
+					}
+
+					// Scope the rollup read to the selected ward
+					rollupScopeType = "ward"
+					rollupScopeID = ward.ID
+				} else {
+					// Default to the supervisor's whole LGA when no ward is selected
+					rollupScopeType = "lga"
+					rollupScopeID = scope.lgaID
+				}
+
+			case constants.RoleStateElectionSupervisor:
+				if reqWard := utils.ParsePositiveQueryIntPtr[int32](q, "ward_id"); reqWard != nil {
+					// Verify the requested ward exists and belongs to this supervisor's LGA or state
+					ward, status, errMsg := h.resolveScopedWard(r.Context(), scope, *reqWard)
+					if status != 0 {
+						h.utils.RespondError(w, status, errMsg)
+						return
+					}
+
+					rollupScopeType = "ward"
+					rollupScopeID = ward.ID
+				} else if reqLga := utils.ParsePositiveQueryIntPtr[int32](q, "lga_id"); reqLga != nil {
+					lga, status, errMsg := h.resolveScopedLGA(r.Context(), scope, *reqLga)
+					if status != 0 {
+						h.utils.RespondError(w, status, errMsg)
+						return
+					}
+
+					rollupScopeType = "lga"
+					rollupScopeID = lga.ID
+				} else {
+					rollupScopeType = "state"
+					rollupScopeID = int32(scope.stateID)
+				}
+			}
+
+			// Get the combined totals for this area (ward, LGA, or state).
+			rollup, err := h.service.GetResultRollupForFigures(r.Context(), *electionID, scope.partyID, rollupScopeType, rollupScopeID)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					h.utils.RespondSuccessData(w, http.StatusOK, "No results uploaded yet", resultFiguresResponse{
+						Tab:       tab,
+						FormType:  "EC8A",
+						IsRollup:  true,
+						ScopeType: rollupScopeType,
+						Found:     false,
+					})
+					return
+				}
+
+				h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch result rollup: "+err.Error())
 				return
 			}
 
+			// Load ranked per-party vote totals for this scope from election_party_vote_rollups
+			voteRows, err := h.service.ListPartyVoteRollupsForFigures(r.Context(), *electionID, scope.partyID, rollupScopeType, rollupScopeID)
+			if err != nil {
+				h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch party vote rollups: "+err.Error())
+				return
+			}
+
+			// Sum all party votes first so each party's vote_share percentage is exact
+			var totalVotes int64
+			for _, vr := range voteRows {
+				totalVotes += vr.VoteCount
+			}
+
+			// Calculate each party's percentage of total votes (rounded to 2 decimal places, e.g. 42.35%)
+			parties := make([]resultFigurePartyItem, 0, len(voteRows))
+			for _, vr := range voteRows {
+				// Leave vote_share at 0 when totalVotes is 0 to avoid divide-by-zero
+				var share float64
+				if totalVotes > 0 {
+					share = math.Round((float64(vr.VoteCount)/float64(totalVotes))*10000) / 100
+				}
+
+				parties = append(parties, resultFigurePartyItem{
+					PartyShortName: vr.PartyShortName,
+					VoteCount:      vr.VoteCount,
+					VoteShare:      share,
+				})
+			}
+
+			h.utils.RespondSuccessData(w, http.StatusOK, "Result rollup fetched", resultFiguresResponse{
+				Tab:           tab,
+				FormType:      "EC8A",
+				IsRollup:      true,
+				ScopeType:     rollupScopeType,
+				UploadedCount: rollup.UploadedCount,
+				Found:         true,
+				Result: &resultFigureDetail{
+					RegisteredVoters: rollup.RegisteredVoters,
+					AccreditedVoters: rollup.AccreditedVoters,
+					VotesCast:        rollup.VotesCast,
+					ValidVotes:       rollup.ValidVotes,
+					RejectedVotes:    rollup.RejectedVotes,
+					DisputeCodes:     []string{},
+					Parties:          parties,
+					CreatedAt:        rollup.UpdatedAt.Time,
+				},
+			})
+			return
+		} else {
+			// Load the requested polling unit (Redis-cached) so we can verify it belongs to this supervisor's territory
 			pu, err := h.pollingUnitsService.GetPollingUnitByID(r.Context(), *reqPU)
 			if err != nil {
 				h.utils.RespondError(w, http.StatusBadRequest, "Invalid polling_unit_id")
 				return
 			}
 
+			// Block supervisors from viewing polling units outside their assigned ward, LGA, or state
 			if (scope.roleType == constants.RoleWardElectionSupervisor && pu.WardID != scope.wardID) ||
 				(scope.roleType == constants.RoleLgaElectionSupervisor && pu.LgaID != scope.lgaID) ||
 				(scope.roleType == constants.RoleStateElectionSupervisor && int16(pu.StateID) != scope.stateID) {
 				h.utils.RespondError(w, http.StatusForbidden, "Polling unit is outside your assigned territory")
 				return
 			}
+
 			targetPU = *reqPU
 		}
 
+		// Load the latest uploaded EC8A sheet for this election, party, and polling unit
 		res, err := h.service.GetLatestResultForFigures(r.Context(), *electionID, scope.partyID, targetPU)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -851,36 +973,45 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
+
 			h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch result figures: "+err.Error())
 			return
 		}
 
+		// Load each party's extracted vote count and agent signature for this EC8A sheet
 		scoreRows, err := h.service.GetResultScoresByResultIDs(r.Context(), []int64{res.ID})
 		if err != nil {
 			h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch party scores: "+err.Error())
 			return
 		}
 
+		// Calculate each party's percentage of valid votes (rounded to 2 decimal places, e.g. 42.35%)
 		parties := make([]resultFigurePartyItem, 0, len(scoreRows))
 		for _, s := range scoreRows {
+			// Leave vote_share at 0 when valid_votes is 0 to avoid divide-by-zero
 			var share float64
 			if res.ValidVotes > 0 {
 				share = math.Round((float64(s.VoteCount)/float64(res.ValidVotes))*10000) / 100
 			}
+
 			parties = append(parties, resultFigurePartyItem{
 				PartyShortName: s.PartyShortName,
-				VoteCount:      s.VoteCount,
+				VoteCount:      int64(s.VoteCount),
 				VoteShare:      share,
 				HasSignature:   s.HasSignature,
 			})
 		}
+
+		// Sort parties from highest to lowest vote count
 		sort.Slice(parties, func(i, j int) bool { return parties[i].VoteCount > parties[j].VoteCount })
 
+		// Return [] instead of null in JSON when there are no dispute codes
 		disputeCodes := res.DisputeCodes
 		if disputeCodes == nil {
 			disputeCodes = []string{}
 		}
 
+		// Send the extracted EC8A sheet totals and ranked party breakdown
 		h.utils.RespondSuccessData(w, http.StatusOK, "Result figures fetched", resultFiguresResponse{
 			Tab:      tab,
 			FormType: "EC8A",
@@ -888,11 +1019,11 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 			Result: &resultFigureDetail{
 				ID:                  res.ID,
 				Status:              res.Status,
-				RegisteredVoters:    res.RegisteredVoters,
-				AccreditedVoters:    res.AccreditedVoters,
-				VotesCast:           res.VotesCast,
-				ValidVotes:          res.ValidVotes,
-				RejectedVotes:       res.RejectedVotes,
+				RegisteredVoters:    int64(res.RegisteredVoters),
+				AccreditedVoters:    int64(res.AccreditedVoters),
+				VotesCast:           int64(res.VotesCast),
+				ValidVotes:          int64(res.ValidVotes),
+				RejectedVotes:       int64(res.RejectedVotes),
 				SerialNumber:        res.SerialNumber.String,
 				SheetDate:           utils.PgDateToString(res.SheetDate),
 				OfficerName:         res.PresidingOfficerName.String,
@@ -918,6 +1049,7 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 	switch tab {
 	case "ward":
 		formType = "EC8B"
+
 		if scope.roleType == constants.RoleWardElectionSupervisor {
 			lgaID = utils.PgInt4FromInt32(scope.lgaID)
 			wardID = utils.PgInt4FromInt32(scope.wardID)
@@ -927,16 +1059,14 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 				h.utils.RespondError(w, http.StatusBadRequest, "ward_id is required")
 				return
 			}
-			ward, err := h.wardsService.GetWardByID(r.Context(), *reqWard)
-			if err != nil {
-				h.utils.RespondError(w, http.StatusBadRequest, "Invalid ward_id")
+
+			// Verify the requested ward exists and belongs to this supervisor's LGA or state
+			ward, status, errMsg := h.resolveScopedWard(r.Context(), scope, *reqWard)
+			if status != 0 {
+				h.utils.RespondError(w, status, errMsg)
 				return
 			}
-			if (scope.roleType == constants.RoleLgaElectionSupervisor && ward.LgaID != scope.lgaID) ||
-				(scope.roleType == constants.RoleStateElectionSupervisor && int16(ward.StateID) != scope.stateID) {
-				h.utils.RespondError(w, http.StatusForbidden, "Ward is outside your assigned territory")
-				return
-			}
+
 			lgaID = utils.PgInt4FromInt32(ward.LgaID)
 			wardID = utils.PgInt4FromInt32(ward.ID)
 		}
@@ -951,15 +1081,13 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 				h.utils.RespondError(w, http.StatusBadRequest, "lga_id is required")
 				return
 			}
-			lga, err := h.bodiesService.GetLGAByID(r.Context(), *reqLga)
-			if err != nil {
-				h.utils.RespondError(w, http.StatusBadRequest, "Invalid lga_id")
+
+			lga, status, errMsg := h.resolveScopedLGA(r.Context(), scope, *reqLga)
+			if status != 0 {
+				h.utils.RespondError(w, status, errMsg)
 				return
 			}
-			if int16(lga.StateID) != scope.stateID {
-				h.utils.RespondError(w, http.StatusForbidden, "LGA is outside your assigned territory")
-				return
-			}
+
 			lgaID = utils.PgInt4FromInt32(lga.ID)
 		}
 
@@ -999,6 +1127,7 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 	if parties == nil {
 		parties = []resultFigurePartyItem{}
 	}
+	// Sort parties from highest to lowest vote count
 	sort.Slice(parties, func(i, j int) bool { return parties[i].VoteCount > parties[j].VoteCount })
 
 	// Send an empty list instead of null
@@ -1007,6 +1136,7 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 		disputeCodes = []string{}
 	}
 
+	// Send the extracted collation sheet (EC8B/EC8C/EC8D) totals, reconciliation flags, and ranked party breakdown
 	h.utils.RespondSuccessData(w, http.StatusOK, "Result figures fetched", resultFiguresResponse{
 		Tab:      tab,
 		FormType: formType,
@@ -1014,11 +1144,11 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 		Result: &resultFigureDetail{
 			ID:                  colRes.ID,
 			Status:              colRes.Status,
-			RegisteredVoters:    colRes.RegisteredVoters,
-			AccreditedVoters:    colRes.AccreditedVoters,
-			VotesCast:           colRes.VotesCast,
-			ValidVotes:          colRes.ValidVotes,
-			RejectedVotes:       colRes.RejectedVotes,
+			RegisteredVoters:    int64(colRes.RegisteredVoters),
+			AccreditedVoters:    int64(colRes.AccreditedVoters),
+			VotesCast:           int64(colRes.VotesCast),
+			ValidVotes:          int64(colRes.ValidVotes),
+			RejectedVotes:       int64(colRes.RejectedVotes),
 			SerialNumber:        colRes.SerialNumber.String,
 			SheetDate:           utils.PgDateToString(colRes.SheetDate),
 			OfficerName:         colRes.CollationOfficerName.String,
