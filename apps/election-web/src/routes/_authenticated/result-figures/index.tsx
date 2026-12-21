@@ -1,12 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { getPageHeader } from "#/lib/shared/meta";
 import { PageHeader } from "#/components/Headers";
 import { PageWrapper } from "#/components/Wrappers";
 import { useAssignments } from "#/hooks/useAssignments";
+import { QUERY_KEYS } from "#/lib/config";
+import { getResultFigures, type ResultFigureDetail } from "#/lib/server/polling_unit_results";
 import { HeaderAccent } from "@repo/ui/components/header-accent";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
+import { FilterSelect } from "@repo/ui/components/selects/filter-select";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FileCheck, Landmark, Map, MapPin } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileCheck, Landmark, Loader2, Map, MapPin } from "lucide-react";
 import { TeamFilters, type TeamFilterValues } from "#/components/TeamFilters";
 
 export const Route = createFileRoute("/_authenticated/result-figures/")({
@@ -23,10 +28,48 @@ const RESULT_FIGURES_TABS = [
 
 type ResultFiguresTabId = (typeof RESULT_FIGURES_TABS)[number]["id"];
 
+const ALLOWED_TABS_BY_ROLE: Record<string, ResultFiguresTabId[]> = {
+  polling_agent: ["pu"],
+  ward_election_supervisor: ["pu", "ward"],
+  lga_election_supervisor: ["pu", "ward", "lga"],
+  state_election_supervisor: ["pu", "ward", "lga", "state"],
+};
+
 function ResultFiguresPage() {
   const navigate = useNavigate();
-  const { supervisorAssignment, pollingUnitAssignment, role_type } = useAssignments();
+  const {
+    hasActiveAssignment,
+    supervisorAssignment,
+    pollingUnitAssignment,
+    role_type,
+    electionGroupId,
+    elections,
+    isLoading,
+  } = useAssignments();
   const [activeTab, setActiveTab] = useState<ResultFiguresTabId>("pu");
+  const [selectedElectionId, setSelectedElectionId] = useState<string>("");
+
+  // Only expose result tiers at or below the user's assigned role
+  const allowedTabs = useMemo(() => {
+    const allowedIds = (role_type && ALLOWED_TABS_BY_ROLE[role_type]) || [];
+    return RESULT_FIGURES_TABS.filter((tab) => allowedIds.includes(tab.id));
+  }, [role_type]);
+
+  // Keep activeTab valid when role_type resolves or changes
+  useEffect(() => {
+    const firstTab = allowedTabs[0];
+    if (firstTab && !allowedTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(firstTab.id);
+    }
+  }, [allowedTabs, activeTab]);
+
+  // Auto-select the first eligible election (never mix votes across different elections)
+  useEffect(() => {
+    const firstElection = elections[0];
+    if (firstElection && !elections.some((e) => String(e.id) === selectedElectionId)) {
+      setSelectedElectionId(String(firstElection.id));
+    }
+  }, [elections, selectedElectionId]);
 
   // Derive default territory location IDs from the user's active assignment
   const state_id = supervisorAssignment?.data?.state_id ?? pollingUnitAssignment?.state_id;
@@ -45,20 +88,94 @@ function ResultFiguresPage() {
     pollingUnitId: null,
   });
 
-  // Sync initial territory filter IDs from active assignment
+  // Sync territory filters whenever the active assignment or role changes (locks agents to their assigned PU)
   useEffect(() => {
-    if (state_id && filters.stateId === null) {
-      setFilters((prev) => ({
-        ...prev,
-        stateId: state_id,
-        lgaId: lga_id ?? null,
-        wardId: ward_id ?? null,
-        pollingUnitId: polling_unit_id ?? null,
-      }));
-    }
-  }, [state_id, lga_id, ward_id, polling_unit_id]);
+    if (!state_id) return;
+    setFilters((prev) => ({
+      ...prev,
+      stateId: state_id,
+      lgaId: lga_id ?? null,
+      wardId: ward_id ?? null,
+      pollingUnitId: role_type === "polling_agent" ? (polling_unit_id ?? null) : (polling_unit_id ?? prev.pollingUnitId ?? null),
+    }));
+  }, [state_id, lga_id, ward_id, polling_unit_id, role_type]);
 
-  const tabs: ScrollableTabItem[] = RESULT_FIGURES_TABS.map((tab) => ({
+  // Resolve the active scope ID required for the selected tab
+  const numericElectionId = selectedElectionId ? Number(selectedElectionId) : 0;
+  const activeScopeId = useMemo(() => {
+    switch (activeTab) {
+      case "pu":
+        return filters.pollingUnitId ? Number(filters.pollingUnitId) : 0;
+      case "ward":
+        return filters.wardId ? Number(filters.wardId) : 0;
+      case "lga":
+        return filters.lgaId ? Number(filters.lgaId) : 0;
+      case "state":
+        return filters.stateId ? Number(filters.stateId) : 0;
+    }
+  }, [activeTab, filters.pollingUnitId, filters.wardId, filters.lgaId, filters.stateId]);
+
+  const fetchResultFigures = useServerFn(getResultFigures);
+  const canFetchFigures = Boolean(
+    hasActiveAssignment &&
+    role_type &&
+    electionGroupId &&
+    numericElectionId > 0 &&
+    activeScopeId > 0,
+  );
+
+  const {
+    data: figuresRes,
+    isLoading: isFiguresLoading,
+    isError: isFiguresError,
+    error: figuresError,
+  } = useQuery({
+    queryKey: QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId),
+    enabled: canFetchFigures,
+    queryFn: async () => {
+      const res = await fetchResultFigures({
+        data: {
+          tab: activeTab,
+          election_group_id: electionGroupId!,
+          election_id: numericElectionId,
+          state_id: filters.stateId ? Number(filters.stateId) : undefined,
+          lga_id: filters.lgaId ? Number(filters.lgaId) : undefined,
+          ward_id: filters.wardId ? Number(filters.wardId) : undefined,
+          polling_unit_id: filters.pollingUnitId ? Number(filters.pollingUnitId) : undefined,
+        },
+      });
+      if (!res?.success) {
+        throw new Error(res?.message || "Failed to fetch result figures");
+      }
+      return res.data ?? null;
+    },
+    staleTime: 60 * 1000,
+  });
+
+  // Block loading/unassigned users from selecting filters or viewing any result figures
+  if (isLoading) {
+    return (
+      <PageWrapper>
+        <PageHeader onBackClick={() => navigate({ to: "/" })} />
+        <div className="px-4 py-16 max-w-2xl md:min-w-200 mx-auto text-center">
+          <p className="text-sm text-muted-foreground">Loading assignments...</p>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  if (!hasActiveAssignment || !role_type || allowedTabs.length === 0) {
+    return (
+      <PageWrapper>
+        <PageHeader onBackClick={() => navigate({ to: "/" })} />
+        <div className="px-4 py-16 max-w-2xl md:min-w-200 mx-auto text-center">
+          <p className="text-base font-medium text-foreground">You do not have an active assignment</p>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  const tabs: ScrollableTabItem[] = allowedTabs.map((tab) => ({
     id: tab.id,
     label: tab.label,
     icon: tab.icon,
@@ -66,10 +183,19 @@ function ResultFiguresPage() {
     onClick: () => setActiveTab(tab.id),
   }));
 
+  const missingScopeLabel =
+    activeTab === "pu"
+      ? "polling unit"
+      : activeTab === "ward"
+        ? "ward"
+        : activeTab === "lga"
+          ? "LGA"
+          : "state";
+
   return (
     <PageWrapper>
       <PageHeader onBackClick={() => navigate({ to: "/" })} />
-      <div className="px-4 py-2 space-y-6 max-w-2xl md:min-w-200 mx-auto">
+      <div className="px-4 py-2 pb-16 space-y-6 max-w-2xl md:min-w-200 mx-auto">
         <HeaderAccent
           as="h1"
           title="Result Figures"
@@ -127,7 +253,161 @@ function ResultFiguresPage() {
             }));
           }}
         />
+
+        {/* Election Filter */}
+        <div className="-mt-3">
+          <FilterSelect
+            label="Election"
+            value={selectedElectionId}
+            onValueChange={setSelectedElectionId}
+            searchable
+            placeholder="Select election"
+            options={elections.map((election) => ({
+              value: String(election.id),
+              label: election.name,
+            }))}
+            className="h-10 max-w-none px-4 pr-9 text-sm font-semibold text-foreground hover:bg-hover-10"
+            labelClassName="ml-0 text-sm text-foreground"
+          />
+        </div>
+
+        {/* Figures Content */}
+        {!numericElectionId ? (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center">
+            <p className="text-sm text-muted-foreground">No eligible elections found for your assignment.</p>
+          </div>
+        ) : activeScopeId <= 0 ? (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center">
+            <p className="text-sm text-muted-foreground">Select a {missingScopeLabel} above to view result figures.</p>
+          </div>
+        ) : isFiguresLoading ? (
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card p-10 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            <span className="text-sm">Loading result figures...</span>
+          </div>
+        ) : isFiguresError ? (
+          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-6 text-center">
+            <p className="text-sm font-medium text-destructive">
+              {(figuresError as Error)?.message || "Failed to load result figures"}
+            </p>
+          </div>
+        ) : !figuresRes?.found || !figuresRes.result ? (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-1">
+            <p className="text-sm font-semibold text-foreground">No result uploaded yet</p>
+            <p className="text-xs text-muted-foreground">
+              Once a {figuresRes?.form_type ?? "result"} sheet is uploaded and extracted for this {missingScopeLabel}, the totals will appear here.
+            </p>
+          </div>
+        ) : (
+          <ResultFiguresSummary formType={figuresRes.form_type} result={figuresRes.result} />
+        )}
       </div>
     </PageWrapper>
+  );
+}
+
+function ResultFiguresSummary({
+  formType,
+  result,
+}: {
+  formType: string;
+  result: ResultFigureDetail;
+}) {
+  const statusMeta =
+    result.status === "ai_verified"
+      ? { label: "AI Verified", icon: CheckCircle2, className: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" }
+      : result.status === "disputed"
+        ? { label: "Disputed", icon: AlertTriangle, className: "bg-destructive/10 text-destructive border-destructive/20" }
+        : { label: "Processing", icon: Clock, className: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
+
+  const StatusIcon = statusMeta.icon;
+  const stats = [
+    { label: "Registered", value: result.registered_voters },
+    { label: "Accredited", value: result.accredited_voters },
+    { label: "Votes Cast", value: result.votes_cast },
+    { label: "Valid Votes", value: result.valid_votes },
+    { label: "Rejected", value: result.rejected_votes },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Header status bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
+            <StatusIcon className="size-3.5" />
+            {statusMeta.label}
+          </span>
+        </div>
+        {result.result_sheet_image_url && (
+          <a
+            href={result.result_sheet_image_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            View sheet
+            <ExternalLink className="size-3.5" />
+          </a>
+        )}
+      </div>
+
+      {/* Dispute notice */}
+      {result.status === "disputed" && result.disputed_reason && (
+        <div className="rounded-xl border border-destructive/25 bg-destructive/10 p-3.5 text-xs text-destructive leading-relaxed">
+          {result.disputed_reason}
+        </div>
+      )}
+
+      {/* Ballot totals */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        {stats.map((item) => (
+          <div key={item.label} className="rounded-xl border border-border bg-card p-3">
+            <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+              {item.value.toLocaleString()}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Party vote breakdown */}
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h2 className="text-sm font-bold text-foreground">Party Votes</h2>
+          <span className="text-xs text-muted-foreground">{result.parties.length} parties</span>
+        </div>
+
+        {result.parties.length === 0 ? (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            {result.status === "submitted"
+              ? "AI extraction is still in progress. Check back shortly."
+              : "No party vote counts were extracted from this sheet."}
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {result.parties.map((party, idx) => (
+              <div key={party.party_short_name} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-5 text-xs font-semibold tabular-nums text-muted-foreground">
+                    {idx + 1}
+                  </span>
+                  <span className="text-sm font-semibold text-foreground">{party.party_short_name}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {party.vote_share.toFixed(2)}%
+                  </span>
+                  <span className="min-w-12 text-right text-sm font-bold tabular-nums text-foreground">
+                    {party.vote_count.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

@@ -147,6 +147,77 @@ func (q *Queries) GetDistinctVerifiedPartiesForPU(ctx context.Context, arg GetDi
 	return items, nil
 }
 
+const getLatestPollingUnitResultForFigures = `-- name: GetLatestPollingUnitResultForFigures :one
+SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
+FROM polling_unit_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND polling_unit_id = $3
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+type GetLatestPollingUnitResultForFiguresParams struct {
+	ElectionID    int32 `json:"election_id"`
+	PartyID       int16 `json:"party_id"`
+	PollingUnitID int32 `json:"polling_unit_id"`
+}
+
+func (q *Queries) GetLatestPollingUnitResultForFigures(ctx context.Context, arg GetLatestPollingUnitResultForFiguresParams) (PollingUnitResult, error) {
+	row := q.db.QueryRow(ctx, getLatestPollingUnitResultForFigures, arg.ElectionID, arg.PartyID, arg.PollingUnitID)
+	var i PollingUnitResult
+	err := row.Scan(
+		&i.ID,
+		&i.AssignmentID,
+		&i.ElectionGroupID,
+		&i.PartyID,
+		&i.ElectionID,
+		&i.PollingUnitID,
+		&i.SubmittedBy,
+		&i.StateID,
+		&i.LgaID,
+		&i.WardID,
+		&i.SenatorialDistrictID,
+		&i.FederalConstituencyID,
+		&i.StateConstituencyID,
+		&i.RegisteredVoters,
+		&i.AccreditedVoters,
+		&i.BallotPapersIssued,
+		&i.UnusedBallotPapers,
+		&i.SpoiledBallotPapers,
+		&i.RejectedVotes,
+		&i.ValidVotes,
+		&i.UsedBallotPapers,
+		&i.VotesCast,
+		&i.SerialNumber,
+		&i.SheetDate,
+		&i.PresidingOfficerName,
+		&i.HasPresidingOfficerSignature,
+		&i.ResultSheetImageUrl,
+		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
+		&i.Status,
+		&i.PuOutcome,
+		&i.DisruptionCode,
+		&i.AiExtractedData,
+		&i.IsValidResultSheet,
+		&i.ResultIsAiGenerated,
+		&i.AiConfidenceScore,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
+		&i.DisputeCodes,
+		&i.DisputedReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPollingUnitResultByUserAndElection = `-- name: GetPollingUnitResultByUserAndElection :one
 SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results

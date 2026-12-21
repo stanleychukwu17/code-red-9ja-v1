@@ -308,6 +308,10 @@ CREATE TABLE IF NOT EXISTS collation_results (
   result_is_ai_generated   BOOLEAN DEFAULT FALSE,
   ai_confidence_score      NUMERIC(5, 4),
 
+  -- Precomputed rollup reconciliation flags (NULL until both sheet extraction & rollups exist)
+  matches_agent            BOOLEAN,
+  matches_inec             BOOLEAN,
+
   -- Manual override / discrepancy resolution
   dispute_codes            TEXT[] NOT NULL DEFAULT '{}',
   disputed_reason          TEXT,
@@ -323,10 +327,8 @@ CREATE TABLE IF NOT EXISTS collation_results (
   )
 );
 
--- One submission per supervisor per election per collation scope
-CREATE UNIQUE INDEX uq_collation_ward_submission ON collation_results (election_id, ward_id, submitted_by) WHERE form_type = 'EC8B';
-CREATE UNIQUE INDEX uq_collation_lga_submission ON collation_results (election_id, lga_id, submitted_by) WHERE form_type = 'EC8C';
-CREATE UNIQUE INDEX uq_collation_state_submission ON collation_results (election_id, state_id, submitted_by) WHERE form_type = 'EC8D';
+-- One submission per supervisor per form type per election (matches GetCollationResultBySupervisorSubmission)
+CREATE UNIQUE INDEX uq_collation_supervisor_submission ON collation_results (election_id, submitted_by, form_type);
 
 -- Fast lookup for a supervisor's own submissions within an election group (GET /api/v1/collation-results/mine)
 CREATE INDEX IF NOT EXISTS idx_collation_results_eg_submitted_by ON collation_results (election_group_id, submitted_by);

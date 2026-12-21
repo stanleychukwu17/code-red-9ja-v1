@@ -227,6 +227,11 @@ func (s *Service) RebuildElectionRollups(ctx context.Context, electionID, electi
 	}
 	wonCountsMs := time.Since(stepStart).Milliseconds()
 
+	// 4. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
+	if err := ReconcileCollationResults(ctx, q, electionID, partyID, source); err != nil {
+		return fmt.Errorf("reconcile collation results (%s): %w", source, err)
+	}
+
 	stepStart = time.Now()
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit rebuild rollups tx: %w", err)
@@ -391,6 +396,11 @@ func (s *Service) rebuildIncrementalForWards(
 		return fmt.Errorf("backfill nationwide won counts: %w", err)
 	}
 	leadersMs := time.Since(stepStart).Milliseconds()
+
+	// 5. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
+	if err := ReconcileCollationResults(ctx, q, electionID, partyID, source); err != nil {
+		return fmt.Errorf("reconcile collation results (%s): %w", source, err)
+	}
 
 	stepStart = time.Now()
 	if err := tx.Commit(ctx); err != nil {

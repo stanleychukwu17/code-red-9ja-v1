@@ -46,6 +46,79 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
     }
   });
 
+export type ResultFigurePartyItem = {
+  party_short_name: string;
+  vote_count: number;
+  vote_share: number;
+  has_signature: boolean;
+};
+
+export type ResultFigureDetail = {
+  id: number;
+  status: string;
+  registered_voters: number;
+  accredited_voters: number;
+  votes_cast: number;
+  valid_votes: number;
+  rejected_votes: number;
+  serial_number: string;
+  sheet_date: string;
+  officer_name: string;
+  has_officer_signature: boolean;
+  result_sheet_image_url: string;
+  ai_confidence_score: number | null;
+  matches_agent?: boolean | null;
+  matches_inec?: boolean | null;
+  dispute_codes: string[];
+  disputed_reason: string;
+  parties: ResultFigurePartyItem[];
+  created_at: string;
+};
+
+export type ResultFiguresResponseData = {
+  tab: "pu" | "ward" | "lga" | "state";
+  form_type: "EC8A" | "EC8B" | "EC8C" | "EC8D";
+  found: boolean;
+  result: ResultFigureDetail | null;
+};
+
+export const getResultFigures = createServerFn({ method: "GET" })
+  .inputValidator(
+    (data: {
+      tab: "pu" | "ward" | "lga" | "state";
+      election_group_id: number;
+      election_id: number;
+      state_id?: number;
+      lga_id?: number;
+      ward_id?: number;
+      polling_unit_id?: number;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({
+        tab: data.tab,
+        election_group_id: String(data.election_group_id),
+        election_id: String(data.election_id),
+      });
+      if (data.state_id) params.append("state_id", String(data.state_id));
+      if (data.lga_id) params.append("lga_id", String(data.lga_id));
+      if (data.ward_id) params.append("ward_id", String(data.ward_id));
+      if (data.polling_unit_id) params.append("polling_unit_id", String(data.polling_unit_id));
+
+      const response = await apiFetch(`${API_URL.resultFigures}?${params.toString()}`);
+      const resData = await response.json();
+      return { ...resData, status: response.status } as {
+        success: boolean;
+        message?: string;
+        data?: ResultFiguresResponseData;
+        status: number;
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message || "Failed to fetch result figures", status: 500 };
+    }
+  });
+
 export const getMyCollationResults = createServerFn({ method: "GET" })
   .inputValidator((data: { election_group_id: number }) => data)
   .handler(async ({ data }) => {

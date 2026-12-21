@@ -167,3 +167,8 @@ func (s *Service) ListMyCollationResults(ctx context.Context, userID int64, elec
 		SubmittedBy:     pgtype.Int8{Int64: userID, Valid: true},
 	})
 }
+
+// GetLatestCollationResultForFigures fetches the latest EC8B/EC8C/EC8D sheet for an election, party, and scope.
+func (s *Service) GetLatestCollationResultForFigures(ctx context.Context, params queries.GetLatestCollationResultForFiguresParams) (queries.CollationResult, error) {
+	return s.queries.GetLatestCollationResultForFigures(ctx, params)
+}

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getPageHeader } from "#/lib/shared/meta";
 import { PageHeader } from "#/components/Headers";
 import { PageWrapper } from "#/components/Wrappers";
 import { useAssignments } from "#/hooks/useAssignments";
 import { HeaderAccent } from "@repo/ui/components/header-accent";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
+import { FilterSelect } from "@repo/ui/components/selects/filter-select";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FileCheck, Landmark, Map, MapPin } from "lucide-react";
 import { TeamFilters, type TeamFilterValues } from "#/components/TeamFilters";
@@ -23,10 +24,32 @@ const RESULTS_TABS = [
 
 type ResultsTabId = (typeof RESULTS_TABS)[number]["id"];
 
+const ALLOWED_TABS_BY_ROLE: Record<string, ResultsTabId[]> = {
+  polling_agent: ["pu"],
+  ward_election_supervisor: ["pu", "ward"],
+  lga_election_supervisor: ["pu", "ward", "lga"],
+  state_election_supervisor: ["pu", "ward", "lga", "state"],
+};
+
 function ResultsPage() {
   const navigate = useNavigate();
-  const { supervisorAssignment, pollingUnitAssignment, role_type } = useAssignments();
+  const { hasActiveAssignment, supervisorAssignment, pollingUnitAssignment, role_type, elections, isLoading } = useAssignments();
   const [activeTab, setActiveTab] = useState<ResultsTabId>("pu");
+  const [selectedElectionId, setSelectedElectionId] = useState<string>("all");
+
+  // Only expose result tiers at or below the user's assigned role
+  const allowedTabs = useMemo(() => {
+    const allowedIds = (role_type && ALLOWED_TABS_BY_ROLE[role_type]) || [];
+    return RESULTS_TABS.filter((tab) => allowedIds.includes(tab.id));
+  }, [role_type]);
+
+  // Keep activeTab valid when role_type resolves or changes
+  useEffect(() => {
+    const firstTab = allowedTabs[0];
+    if (firstTab && !allowedTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(firstTab.id);
+    }
+  }, [allowedTabs, activeTab]);
 
   // Derive default territory location IDs from the user's active assignment
   const state_id = supervisorAssignment?.data?.state_id ?? pollingUnitAssignment?.state_id;
@@ -45,20 +68,43 @@ function ResultsPage() {
     pollingUnitId: null,
   });
 
-  // Sync initial territory filter IDs from active assignment
+  // Sync territory filters whenever the active assignment or role changes (locks agents to their assigned PU)
   useEffect(() => {
-    if (state_id && filters.stateId === null) {
-      setFilters((prev) => ({
-        ...prev,
-        stateId: state_id,
-        lgaId: lga_id ?? null,
-        wardId: ward_id ?? null,
-        pollingUnitId: polling_unit_id ?? null,
-      }));
-    }
-  }, [state_id, lga_id, ward_id, polling_unit_id]);
+    if (!state_id) return;
 
-  const tabs: ScrollableTabItem[] = RESULTS_TABS.map((tab) => ({
+    setFilters((prev) => ({
+      ...prev,
+      stateId: state_id,
+      lgaId: lga_id ?? null,
+      wardId: ward_id ?? null,
+      pollingUnitId: role_type === "polling_agent" ? (polling_unit_id ?? null) : (polling_unit_id ?? prev.pollingUnitId ?? null),
+    }));
+  }, [state_id, lga_id, ward_id, polling_unit_id, role_type]);
+
+  // Block loading/unassigned users from selecting filters or viewing any results
+  if (isLoading) {
+    return (
+      <PageWrapper>
+        <PageHeader onBackClick={() => navigate({ to: "/" })} />
+        <div className="px-4 py-16 max-w-2xl md:min-w-200 mx-auto text-center">
+          <p className="text-sm text-muted-foreground">Loading assignments...</p>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  if (!hasActiveAssignment || !role_type || allowedTabs.length === 0) {
+    return (
+      <PageWrapper>
+        <PageHeader onBackClick={() => navigate({ to: "/" })} />
+        <div className="px-4 py-16 max-w-2xl md:min-w-200 mx-auto text-center">
+          <p className="text-base font-medium text-foreground">You do not have an active assignment</p>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  const tabs: ScrollableTabItem[] = allowedTabs.map((tab) => ({
     id: tab.id,
     label: tab.label,
     icon: tab.icon,
@@ -127,6 +173,25 @@ function ResultsPage() {
             }));
           }}
         />
+
+        {/* Election Filter (client-side) */}
+        <div className="-mt-3">
+          <FilterSelect
+            label="Election"
+            value={selectedElectionId}
+            onValueChange={setSelectedElectionId}
+            searchable
+            options={[
+              { value: "all", label: "All elections" },
+              ...elections.map((election) => ({
+                value: String(election.id),
+                label: election.name,
+              })),
+            ]}
+            className="h-10 max-w-none px-4 pr-9 text-sm font-semibold text-foreground hover:bg-hover-10"
+            labelClassName="ml-0 text-sm text-foreground"
+          />
+        </div>
       </div>
     </PageWrapper>
   );

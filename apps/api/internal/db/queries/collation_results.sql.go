@@ -12,7 +12,7 @@ import (
 )
 
 const getCollationResultByID = `-- name: GetCollationResultByID :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE id = $1
 `
 
@@ -50,6 +50,8 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -59,7 +61,7 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 }
 
 const getCollationResultBySupervisorSubmission = `-- name: GetCollationResultBySupervisorSubmission :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_id = $1
   AND submitted_by = $2
   AND form_type = $3
@@ -106,6 +108,81 @@ func (q *Queries) GetCollationResultBySupervisorSubmission(ctx context.Context, 
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
+		&i.DisputeCodes,
+		&i.DisputedReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getLatestCollationResultForFigures = `-- name: GetLatestCollationResultForFigures :one
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
+FROM collation_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND form_type = $3
+  AND state_id = $4
+  AND ($5::int IS NULL OR lga_id = $5)
+  AND ($6::int IS NULL OR ward_id = $6)
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+type GetLatestCollationResultForFiguresParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	FormType   string      `json:"form_type"`
+	StateID    int16       `json:"state_id"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	WardID     pgtype.Int4 `json:"ward_id"`
+}
+
+func (q *Queries) GetLatestCollationResultForFigures(ctx context.Context, arg GetLatestCollationResultForFiguresParams) (CollationResult, error) {
+	row := q.db.QueryRow(ctx, getLatestCollationResultForFigures,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.FormType,
+		arg.StateID,
+		arg.LgaID,
+		arg.WardID,
+	)
+	var i CollationResult
+	err := row.Scan(
+		&i.ID,
+		&i.ElectionID,
+		&i.ElectionGroupID,
+		&i.SubmittedBy,
+		&i.PartyID,
+		&i.FormType,
+		&i.RoleType,
+		&i.StateID,
+		&i.SenatorialDistrictID,
+		&i.FederalConstituencyID,
+		&i.StateConstituencyID,
+		&i.LgaID,
+		&i.WardID,
+		&i.RegisteredVoters,
+		&i.AccreditedVoters,
+		&i.VotesCast,
+		&i.ValidVotes,
+		&i.RejectedVotes,
+		&i.CandidateResults,
+		&i.ResultSheetImageUrl,
+		&i.ResultSheetVideoUrl,
+		&i.SerialNumber,
+		&i.SheetDate,
+		&i.CollationOfficerName,
+		&i.HasCollationOfficerSignature,
+		&i.Status,
+		&i.AiExtractedData,
+		&i.IsValidResultSheet,
+		&i.ResultIsAiGenerated,
+		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -115,7 +192,7 @@ func (q *Queries) GetCollationResultBySupervisorSubmission(ctx context.Context, 
 }
 
 const listCollationResultsByScope = `-- name: ListCollationResultsByScope :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND ($2::int IS NULL OR election_id = $2)
   AND ($3::varchar IS NULL OR form_type = $3)
@@ -186,6 +263,8 @@ func (q *Queries) ListCollationResultsByScope(ctx context.Context, arg ListColla
 			&i.IsValidResultSheet,
 			&i.ResultIsAiGenerated,
 			&i.AiConfidenceScore,
+			&i.MatchesAgent,
+			&i.MatchesInec,
 			&i.DisputeCodes,
 			&i.DisputedReason,
 			&i.CreatedAt,
@@ -201,8 +280,60 @@ func (q *Queries) ListCollationResultsByScope(ctx context.Context, arg ListColla
 	return items, nil
 }
 
+const listCollationResultsForReconciliation = `-- name: ListCollationResultsForReconciliation :many
+SELECT id, form_type, state_id, lga_id, ward_id, candidate_results, matches_agent, matches_inec
+FROM collation_results
+WHERE election_id = $1::int
+  AND ($2::smallint IS NULL OR party_id = $2::smallint)
+`
+
+type ListCollationResultsForReconciliationParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    pgtype.Int2 `json:"party_id"`
+}
+
+type ListCollationResultsForReconciliationRow struct {
+	ID               int64       `json:"id"`
+	FormType         string      `json:"form_type"`
+	StateID          int16       `json:"state_id"`
+	LgaID            pgtype.Int4 `json:"lga_id"`
+	WardID           pgtype.Int4 `json:"ward_id"`
+	CandidateResults []byte      `json:"candidate_results"`
+	MatchesAgent     pgtype.Bool `json:"matches_agent"`
+	MatchesInec      pgtype.Bool `json:"matches_inec"`
+}
+
+func (q *Queries) ListCollationResultsForReconciliation(ctx context.Context, arg ListCollationResultsForReconciliationParams) ([]ListCollationResultsForReconciliationRow, error) {
+	rows, err := q.db.Query(ctx, listCollationResultsForReconciliation, arg.ElectionID, arg.PartyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCollationResultsForReconciliationRow
+	for rows.Next() {
+		var i ListCollationResultsForReconciliationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FormType,
+			&i.StateID,
+			&i.LgaID,
+			&i.WardID,
+			&i.CandidateResults,
+			&i.MatchesAgent,
+			&i.MatchesInec,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMyCollationResultsByElectionGroup = `-- name: ListMyCollationResultsByElectionGroup :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND submitted_by = $2
 `
@@ -252,10 +383,59 @@ func (q *Queries) ListMyCollationResultsByElectionGroup(ctx context.Context, arg
 			&i.IsValidResultSheet,
 			&i.ResultIsAiGenerated,
 			&i.AiConfidenceScore,
+			&i.MatchesAgent,
+			&i.MatchesInec,
 			&i.DisputeCodes,
 			&i.DisputedReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPartyVoteRollupsForCollationScopes = `-- name: ListPartyVoteRollupsForCollationScopes :many
+SELECT scope_type, scope_id, party_short_name, vote_count
+FROM election_party_vote_rollups
+WHERE election_id = $1::int
+  AND source = $2::varchar
+  AND party_id = $3::smallint
+  AND scope_type IN ('ward', 'lga', 'state')
+`
+
+type ListPartyVoteRollupsForCollationScopesParams struct {
+	ElectionID int32  `json:"election_id"`
+	Source     string `json:"source"`
+	PartyID    int16  `json:"party_id"`
+}
+
+type ListPartyVoteRollupsForCollationScopesRow struct {
+	ScopeType      string `json:"scope_type"`
+	ScopeID        int32  `json:"scope_id"`
+	PartyShortName string `json:"party_short_name"`
+	VoteCount      int64  `json:"vote_count"`
+}
+
+func (q *Queries) ListPartyVoteRollupsForCollationScopes(ctx context.Context, arg ListPartyVoteRollupsForCollationScopesParams) ([]ListPartyVoteRollupsForCollationScopesRow, error) {
+	rows, err := q.db.Query(ctx, listPartyVoteRollupsForCollationScopes, arg.ElectionID, arg.Source, arg.PartyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPartyVoteRollupsForCollationScopesRow
+	for rows.Next() {
+		var i ListPartyVoteRollupsForCollationScopesRow
+		if err := rows.Scan(
+			&i.ScopeType,
+			&i.ScopeID,
+			&i.PartyShortName,
+			&i.VoteCount,
 		); err != nil {
 			return nil, err
 		}
@@ -324,7 +504,7 @@ INSERT INTO collation_results (
   $25,
   COALESCE($26, false),
   $27
-) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type SubmitCollationResultParams struct {
@@ -419,6 +599,8 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -449,7 +631,7 @@ SET
   disputed_reason                 = $18,
   updated_at                      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultAIExtractionParams struct {
@@ -526,12 +708,46 @@ func (q *Queries) UpdateCollationResultAIExtraction(ctx context.Context, arg Upd
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateCollationResultMatchesAgent = `-- name: UpdateCollationResultMatchesAgent :exec
+UPDATE collation_results
+SET matches_agent = $2, updated_at = NOW()
+WHERE id = $1
+`
+
+type UpdateCollationResultMatchesAgentParams struct {
+	ID           int64       `json:"id"`
+	MatchesAgent pgtype.Bool `json:"matches_agent"`
+}
+
+func (q *Queries) UpdateCollationResultMatchesAgent(ctx context.Context, arg UpdateCollationResultMatchesAgentParams) error {
+	_, err := q.db.Exec(ctx, updateCollationResultMatchesAgent, arg.ID, arg.MatchesAgent)
+	return err
+}
+
+const updateCollationResultMatchesInec = `-- name: UpdateCollationResultMatchesInec :exec
+UPDATE collation_results
+SET matches_inec = $2, updated_at = NOW()
+WHERE id = $1
+`
+
+type UpdateCollationResultMatchesInecParams struct {
+	ID          int64       `json:"id"`
+	MatchesInec pgtype.Bool `json:"matches_inec"`
+}
+
+func (q *Queries) UpdateCollationResultMatchesInec(ctx context.Context, arg UpdateCollationResultMatchesInecParams) error {
+	_, err := q.db.Exec(ctx, updateCollationResultMatchesInec, arg.ID, arg.MatchesInec)
+	return err
 }
 
 const updateCollationResultStatus = `-- name: UpdateCollationResultStatus :one
@@ -542,7 +758,7 @@ SET
   disputed_reason = $4,
   updated_at      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultStatusParams struct {
@@ -591,6 +807,8 @@ func (q *Queries) UpdateCollationResultStatus(ctx context.Context, arg UpdateCol
 		&i.IsValidResultSheet,
 		&i.ResultIsAiGenerated,
 		&i.AiConfidenceScore,
+		&i.MatchesAgent,
+		&i.MatchesInec,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,

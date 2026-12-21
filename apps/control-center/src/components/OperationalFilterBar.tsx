@@ -1,6 +1,12 @@
 import { useEffect } from "react";
-import { ChevronDown } from "lucide-react";
 import { SelectState } from "@repo/ui/components/selects/state-select";
+import {
+  FilterSelect,
+  FILTER_LABEL_CLASS,
+  FILTER_TRIGGER_CLASS,
+  type FilterSelectOption,
+  type FilterSelectProps,
+} from "@repo/ui/components/selects/filter-select";
 import { SelectSenatorialDistrict } from "@repo/ui/components/selects/senatorial-district-select";
 import { SelectFederalConstituency } from "@repo/ui/components/selects/federal-constituency-select";
 import { SelectLga } from "@repo/ui/components/selects/lga-select";
@@ -12,57 +18,10 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 
-export const FILTER_TRIGGER_CLASS =
-  "h-8.5 w-full min-w-35 max-w-48 truncate rounded-lg border-none bg-sidebar-softer text-c-90 text-xs font-normal pl-3 pr-8 shadow-none appearance-none outline-none cursor-pointer disabled:opacity-50";
+// Re-export shared FilterSelect symbols for existing control-center callers
+export { FilterSelect, FILTER_LABEL_CLASS, FILTER_TRIGGER_CLASS, type FilterSelectOption, type FilterSelectProps };
 
-export const FILTER_LABEL_CLASS =
-  "text-[11px] ml-1.5 sm:text-xs font-semibold text-foreground/80 block";
-
-const PILL_TRIGGER_CLASS = FILTER_TRIGGER_CLASS;
 const LABEL_CLASS = FILTER_LABEL_CLASS;
-
-export type FilterSelectOption = {
-  value: string;
-  label: string;
-};
-
-export type FilterSelectProps = {
-  label: string;
-  value: string;
-  onValueChange: (val: string) => void;
-  placeholder: string;
-  options: FilterSelectOption[];
-  disabled?: boolean;
-};
-
-// Compact native <select> dropdown styled to match the packages/ui select triggers
-export function FilterSelect({ label, value, onValueChange, placeholder, options, disabled }: FilterSelectProps) {
-  return (
-    <div className="space-y-1">
-      <span className={LABEL_CLASS}>{label}</span>
-      <div className="relative flex items-center">
-        <select
-          value={value}
-          onChange={(e) => onValueChange(e.target.value)}
-          disabled={disabled}
-          className={PILL_TRIGGER_CLASS}
-        >
-          {placeholder && !value && (
-            <option value="" disabled>
-              {placeholder}
-            </option>
-          )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 size-3.5 text-c-80" />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Header operational filter bar for selecting the active election group

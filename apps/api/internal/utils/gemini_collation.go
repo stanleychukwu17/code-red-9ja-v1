@@ -274,14 +274,17 @@ func NeedsCollationFallbackEscalation(extracted *GeminiExtractedCollationResult)
 		return true
 	}
 
+	// Turn any negative numbers into 0
 	validVotes := max(0, extracted.ValidVotes)
 	rejectedVotes := max(0, extracted.RejectedVotes)
 	votesCast := max(0, extracted.VotesCast)
 
+	// Retry if valid + rejected do not match total
 	if validVotes+rejectedVotes != votesCast {
 		return true
 	}
 
+	// Retry if party votes do not add up
 	if len(extracted.Parties) > 0 {
 		partySum := 0
 		for _, p := range extracted.Parties {

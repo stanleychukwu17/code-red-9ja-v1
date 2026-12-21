@@ -239,6 +239,20 @@ func (s *Service) ListPollingUnitFinalResults(ctx context.Context, params querie
 	return s.queries.ListPollingUnitFinalResults(ctx, params)
 }
 
+// GetLatestResultForFigures fetches the latest EC8A result for an election, party, and polling unit.
+func (s *Service) GetLatestResultForFigures(ctx context.Context, electionID int32, partyID int16, pollingUnitID int32) (queries.PollingUnitResult, error) {
+	return s.queries.GetLatestPollingUnitResultForFigures(ctx, queries.GetLatestPollingUnitResultForFiguresParams{
+		ElectionID:    electionID,
+		PartyID:       partyID,
+		PollingUnitID: pollingUnitID,
+	})
+}
+
+// GetResultScoresByResultIDs returns normalized per-party scores for the given polling unit result IDs.
+func (s *Service) GetResultScoresByResultIDs(ctx context.Context, resultIDs []int64) ([]queries.PollingUnitResultScore, error) {
+	return s.queries.GetPollingUnitResultScoresByResultIDs(ctx, resultIDs)
+}
+
 // ApplyAIVerification is called by the async Gemini job after scanning the result sheet image.
 func (s *Service) ApplyAIVerification(ctx context.Context, input AIVerificationInput) (queries.PollingUnitResult, error) {
 	var extractedData []byte

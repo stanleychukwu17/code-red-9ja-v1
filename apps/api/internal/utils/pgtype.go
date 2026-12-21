@@ -311,4 +311,34 @@ func PgTimestamptzNull() pgtype.Timestamptz {
 	return pgtype.Timestamptz{}
 }
 
+// PtrFromPgNumeric converts a pgtype.Numeric to an optional float64 pointer.
+func PtrFromPgNumeric(n pgtype.Numeric) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	f, err := n.Float64Value()
+	if err != nil || !f.Valid {
+		return nil
+	}
+	v := f.Float64
+	return &v
+}
+
+// PtrFromPgBool converts a pgtype.Bool to an optional bool pointer.
+func PtrFromPgBool(b pgtype.Bool) *bool {
+	if !b.Valid {
+		return nil
+	}
+	v := b.Bool
+	return &v
+}
+
+// PgDateToString formats a pgtype.Date as YYYY-MM-DD, or empty string if null.
+func PgDateToString(d pgtype.Date) string {
+	if !d.Valid {
+		return ""
+	}
+	return d.Time.Format("2006-01-02")
+}
+
 

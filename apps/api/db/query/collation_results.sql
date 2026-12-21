@@ -117,3 +117,39 @@ SET
   updated_at      = NOW()
 WHERE id = $1
 RETURNING *;
+
+-- name: GetLatestCollationResultForFigures :one
+SELECT *
+FROM collation_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND form_type = sqlc.arg('form_type')
+  AND state_id = sqlc.arg('state_id')
+  AND (sqlc.narg('lga_id')::int IS NULL OR lga_id = sqlc.narg('lga_id'))
+  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id'))
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: ListCollationResultsForReconciliation :many
+SELECT id, form_type, state_id, lga_id, ward_id, candidate_results, matches_agent, matches_inec
+FROM collation_results
+WHERE election_id = sqlc.arg('election_id')::int
+  AND (sqlc.narg('party_id')::smallint IS NULL OR party_id = sqlc.narg('party_id')::smallint);
+
+-- name: ListPartyVoteRollupsForCollationScopes :many
+SELECT scope_type, scope_id, party_short_name, vote_count
+FROM election_party_vote_rollups
+WHERE election_id = sqlc.arg('election_id')::int
+  AND source = sqlc.arg('source')::varchar
+  AND party_id = sqlc.arg('party_id')::smallint
+  AND scope_type IN ('ward', 'lga', 'state');
+
+-- name: UpdateCollationResultMatchesAgent :exec
+UPDATE collation_results
+SET matches_agent = $2, updated_at = NOW()
+WHERE id = $1;
+
+-- name: UpdateCollationResultMatchesInec :exec
+UPDATE collation_results
+SET matches_inec = $2, updated_at = NOW()
+WHERE id = $1;

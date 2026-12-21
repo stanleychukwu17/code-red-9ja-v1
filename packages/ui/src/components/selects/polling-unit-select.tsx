@@ -70,7 +70,8 @@ export const SelectPollingUnit = ({
       throw new Error(res?.message || "Failed to fetch Polling Units");
     },
     staleTime: Infinity,
-    enabled: !disabled && !!ward_id,
+    // Still fetch when disabled if selectedId is provided so locked agents see their assigned PU name
+    enabled: !!ward_id && (!disabled || !!selectedId),
     retry: false,
   });
 

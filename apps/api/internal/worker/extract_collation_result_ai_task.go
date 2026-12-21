@@ -12,6 +12,7 @@ import (
 	"free9ja/api/internal/config"
 	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/service/election_rollups"
 	"free9ja/api/internal/utils"
 
 	"github.com/hibiken/asynq"
@@ -146,7 +147,8 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskExtractCollationResultA
 		disputeCodes = []string{}
 	}
 
-	_, err = redisTaskProcessor.queries.UpdateCollationResultAIExtraction(ctx, queries.UpdateCollationResultAIExtractionParams{
+	// Save what Gemini read to the database
+	updated, err := redisTaskProcessor.queries.UpdateCollationResultAIExtraction(ctx, queries.UpdateCollationResultAIExtractionParams{
 		ID:                           payload.ResultID,
 		RegisteredVoters:             registeredVoters,
 		AccreditedVoters:             accreditedVoters,
@@ -168,6 +170,16 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskExtractCollationResultA
 	})
 	if err != nil {
 		return fmt.Errorf("failed to save AI extracted data for collation result #%d: %w", payload.ResultID, err)
+	}
+
+	// Check if this sheet matches our agent totals
+	if rErr := election_rollups.ReconcileCollationResults(ctx, redisTaskProcessor.queries, updated.ElectionID, updated.PartyID, election_rollups.SourceAgent); rErr != nil {
+		slog.Warn("failed to reconcile collation result against agent rollups", "result_id", payload.ResultID, "err", rErr)
+	}
+
+	// Check if this sheet matches INEC totals
+	if rErr := election_rollups.ReconcileCollationResults(ctx, redisTaskProcessor.queries, updated.ElectionID, 0, election_rollups.SourceINEC); rErr != nil {
+		slog.Warn("failed to reconcile collation result against inec rollups", "result_id", payload.ResultID, "err", rErr)
 	}
 
 	slog.Info("successfully extracted and saved collation AI result", "result_id", payload.ResultID, "form_type", payload.FormType, "status", validation.Status)

@@ -32,15 +32,15 @@ export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onW
   const triggerClass =
     "w-full h-10 px-4 rounded-lg bg-sidebar-softer text-sm font-semibold text-foreground border-0 ring-0 shadow-none hover:bg-hover-10 justify-between";
 
-  const isPollingAgent = roleType === "polling_agent";
   const isWardSupervisor = roleType === "ward_election_supervisor";
   const isLgaSupervisor = roleType === "lga_election_supervisor";
   const isStateSupervisor = roleType === "state_election_supervisor";
 
-  const isStateDisabled = isPollingAgent || isWardSupervisor || isLgaSupervisor || isStateSupervisor;
-  const isLgaDisabled = isPollingAgent || isWardSupervisor || isLgaSupervisor || !filters.stateId;
-  const isWardDisabled = isPollingAgent || isWardSupervisor || !filters.lgaId;
-  const isPuDisabled = isPollingAgent || !filters.wardId;
+  // Strict allow-list: only supervisors can change tiers below their assignment; polling agents and unassigned users are fully locked
+  const isStateDisabled = true;
+  const isLgaDisabled = !isStateSupervisor || !filters.stateId;
+  const isWardDisabled = !(isStateSupervisor || isLgaSupervisor) || !filters.lgaId;
+  const isPuDisabled = !(isStateSupervisor || isLgaSupervisor || isWardSupervisor) || !filters.wardId;
 
   return (
     <div className="grid grid-cols-2 gap-3 mt-4">

@@ -211,3 +211,12 @@ SELECT *
 FROM polling_unit_result_scores
 WHERE result_id = ANY(sqlc.arg('result_ids')::bigint[])
 ORDER BY result_id, party_short_name;
+
+-- name: GetLatestPollingUnitResultForFigures :one
+SELECT *
+FROM polling_unit_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND polling_unit_id = $3
+ORDER BY created_at DESC
+LIMIT 1;

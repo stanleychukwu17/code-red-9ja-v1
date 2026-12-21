@@ -249,6 +249,8 @@ type Querier interface {
 	GetLGAChapter(ctx context.Context, arg GetLGAChapterParams) (int32, error)
 	GetLGASupervisorCount(ctx context.Context, arg GetLGASupervisorCountParams) (int32, error)
 	GetLGAs(ctx context.Context, stateID int32) ([]Lga, error)
+	GetLatestCollationResultForFigures(ctx context.Context, arg GetLatestCollationResultForFiguresParams) (CollationResult, error)
+	GetLatestPollingUnitResultForFigures(ctx context.Context, arg GetLatestPollingUnitResultForFiguresParams) (PollingUnitResult, error)
 	GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (LgaElectionSupervisor, error)
 	GetMediaAssetByID(ctx context.Context, id int32) (MediaAsset, error)
 	GetMediaAssetByKey(ctx context.Context, r2Key string) (MediaAsset, error)
@@ -421,6 +423,7 @@ type Querier interface {
 	ListCampaignGroupMembers(ctx context.Context, groupID int64) ([]ListCampaignGroupMembersRow, error)
 	ListCampaignGroupOfficials(ctx context.Context, groupID int64) ([]int64, error)
 	ListCollationResultsByScope(ctx context.Context, arg ListCollationResultsByScopeParams) ([]CollationResult, error)
+	ListCollationResultsForReconciliation(ctx context.Context, arg ListCollationResultsForReconciliationParams) ([]ListCollationResultsForReconciliationRow, error)
 	ListContestedOffices(ctx context.Context) ([]Office, error)
 	ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error)
 	ListControlCenterIncidents(ctx context.Context, arg ListControlCenterIncidentsParams) ([]ListControlCenterIncidentsRow, error)
@@ -465,6 +468,7 @@ type Querier interface {
 	// Returns party notifications relevant to the user's active chapter positions
 	ListPartyNotificationsForUser(ctx context.Context, arg ListPartyNotificationsForUserParams) ([]ListPartyNotificationsForUserRow, error)
 	ListPartyOfficials(ctx context.Context, arg ListPartyOfficialsParams) ([]ListPartyOfficialsRow, error)
+	ListPartyVoteRollupsForCollationScopes(ctx context.Context, arg ListPartyVoteRollupsForCollationScopesParams) ([]ListPartyVoteRollupsForCollationScopesRow, error)
 	ListPendingApplicationsForBatchApproval(ctx context.Context, arg ListPendingApplicationsForBatchApprovalParams) ([]ListPendingApplicationsForBatchApprovalRow, error)
 	ListPollingAgentPerformanceStats(ctx context.Context, arg ListPollingAgentPerformanceStatsParams) ([]ListPollingAgentPerformanceStatsRow, error)
 	ListPollingUnitFinalResults(ctx context.Context, arg ListPollingUnitFinalResultsParams) ([]ListPollingUnitFinalResultsRow, error)
@@ -561,6 +565,8 @@ type Querier interface {
 	UpdateAssetFolder(ctx context.Context, arg UpdateAssetFolderParams) (AssetFolder, error)
 	UpdateAssignmentTracking(ctx context.Context, arg UpdateAssignmentTrackingParams) (UpdateAssignmentTrackingRow, error)
 	UpdateCollationResultAIExtraction(ctx context.Context, arg UpdateCollationResultAIExtractionParams) (CollationResult, error)
+	UpdateCollationResultMatchesAgent(ctx context.Context, arg UpdateCollationResultMatchesAgentParams) error
+	UpdateCollationResultMatchesInec(ctx context.Context, arg UpdateCollationResultMatchesInecParams) error
 	UpdateCollationResultStatus(ctx context.Context, arg UpdateCollationResultStatusParams) (CollationResult, error)
 	UpdateElectionCandidatePrincipal(ctx context.Context, arg UpdateElectionCandidatePrincipalParams) (ElectionCandidate, error)
 	UpdateElectionCandidateRunningMate(ctx context.Context, arg UpdateElectionCandidateRunningMateParams) (ElectionCandidate, error)

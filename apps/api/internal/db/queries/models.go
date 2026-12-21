@@ -238,6 +238,8 @@ type CollationResult struct {
 	IsValidResultSheet           pgtype.Bool        `json:"is_valid_result_sheet"`
 	ResultIsAiGenerated          pgtype.Bool        `json:"result_is_ai_generated"`
 	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
+	MatchesAgent                 pgtype.Bool        `json:"matches_agent"`
+	MatchesInec                  pgtype.Bool        `json:"matches_inec"`
 	DisputeCodes                 []string           `json:"dispute_codes"`
 	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
