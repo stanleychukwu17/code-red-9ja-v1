@@ -1,19 +1,29 @@
 import { Camera, ShieldAlert, Video } from "lucide-react";
 import { DescriptiveText, TitleText } from "@repo/ui/components/custom/Texts";
+import type { ResultFormType } from "#/lib/outbox-db";
 
 const EXAMPLE_RESULT_SHEET_URL =
   "https://res.cloudinary.com/dhtcwqsx4/image/upload/v1784365430/Free9ja/pictures/Example_-_Election_Result_zcloos.webp";
 
+const SCOPE_LABEL_BY_FORM: Record<ResultFormType, { location: string; sheet: string }> = {
+  EC8A: { location: "polling unit environment", sheet: "EC8A result sheet" },
+  EC8B: { location: "ward collation center", sheet: "EC8B ward collation sheet" },
+  EC8C: { location: "LGA collation center", sheet: "EC8C LGA collation sheet" },
+  EC8D: { location: "state collation center", sheet: "EC8D state collation sheet" },
+};
+
 /**
- * Step 1 of the result upload flow: guides agents to capture clear photos and a 15+ second
- * video outside the app before returning to upload (one-time submission), with an example sheet.
+ * Step 1 of the result upload flow: guides agents and supervisors to capture clear photos
+ * and a 15+ second video outside the app before returning to upload (one-time submission).
  */
-export function UploadResultGuidanceStep() {
+export function UploadResultGuidanceStep({ formType = "EC8A" }: { formType?: ResultFormType }) {
+  const { location, sheet } = SCOPE_LABEL_BY_FORM[formType];
+
   return (
     <div className="px-4 flex flex-col gap-6 max-w-160 mx-auto">
       <div className="space-y-3 mt-2">
         <TitleText
-          text="Capture clear photos & video before uploading"
+          text={`Capture your ${formType} photo & video first`}
           size="lg"
           className="text-c-90"
         />
@@ -29,7 +39,7 @@ export function UploadResultGuidanceStep() {
                 <Camera className="size-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-c-90">Clear photo of the Result Sheet</p>
+                <p className="text-sm font-semibold text-c-90">Clear photo of the {sheet}</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Capture a sharp, well-lit photo matching the perfect example below.
                 </p>
@@ -43,7 +53,7 @@ export function UploadResultGuidanceStep() {
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-c-90">At least 15-second video</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Show both the polling unit environment and the result sheet as evidence in case of any issues from INEC.
+                  Show both the {location} and the signed sheet as evidence in case of any issues from INEC.
                 </p>
               </div>
             </div>
@@ -63,7 +73,7 @@ export function UploadResultGuidanceStep() {
         </div>
       </div>
 
-      {/* Visual reference showing an ideal INEC Form EC8A capture */}
+      {/* Visual reference showing an ideal signed INEC result sheet capture */}
       <div className="space-y-3">
         <p className="text-[15px] font-bold text-c-80">
           Perfect Example:

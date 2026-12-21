@@ -11,8 +11,8 @@ import { OfflineSyncBanner } from "#/components/OfflineSyncBanner";
 import { Button } from "@repo/ui/components/button";
 import { StickyFooter } from "#/components/Footers";
 import { PageWrapper } from "#/components/Wrappers";
-import { getPollingUnitResults } from "#/lib/server/polling_unit_results";
-import { saveResultToOutbox, type OutboxResultItem } from "#/lib/outbox-db";
+import { getMyCollationResults, getPollingUnitResults } from "#/lib/server/polling_unit_results";
+import { saveResultToOutbox, type OutboxResultItem, type ResultFormType } from "#/lib/outbox-db";
 import { extractImageMetadata, extractVideoMetadata, type ExtractedMediaMetadata } from "#/lib/media-metadata";
 import { useOfflineResultOutbox } from "#/lib/use-offline-result-outbox";
 import { QUERY_KEYS } from "#/lib/config";
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/_authenticated/upload-result/")({
 });
 
 // Maps each agent/supervisor role to the INEC result form they upload
-const FORM_BY_ROLE: Record<string, string> = {
+const FORM_BY_ROLE: Record<string, ResultFormType> = {
   polling_agent: "EC8A",
   ward_election_supervisor: "EC8B",
   lga_election_supervisor: "EC8C",
@@ -47,14 +47,16 @@ function UploadResultFlow() {
   const navigate = useNavigate();
 
   const { selectedElectionGroup, electionDay } = useElection();
-  const { pollingUnitAssignment, pollingUnitId, elections, role_type, isLoading: assignmentsLoading } = useAssignments();
+  const { pollingUnitAssignment, supervisorAssignment, pollingUnitId, elections, role_type, isLoading: assignmentsLoading } = useAssignments();
   const { pendingCount, pendingElectionIds, isOnline, refreshCount, triggerSync } = useOfflineResultOutbox();
-  // Pick the form code (EC8A-EC8D) and page title based on the user's role
-  const expectedForm = role_type ? FORM_BY_ROLE[role_type] : undefined;
-  const uploadTitle = `${role_type && role_type !== "polling_agent" ? "Upload Collation Results" : "Upload Election Results"}${expectedForm ? ` (${expectedForm})` : ""}`;
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState<1 | 2>(1);
+  // Pick the form code (EC8A-EC8D) and page title based on the user's role
+  const expectedForm: ResultFormType = (role_type && FORM_BY_ROLE[role_type]) || "EC8A";
+  const isPollingUnitForm = expectedForm === "EC8A";
+  const uploadTitle = `${!isPollingUnitForm ? "Upload Collation Results" : "Upload Election Results"} (${expectedForm})`;
+
+  const scrollRef = useRef<HTMLDivElement>(null); // Lets us scroll back to the top
+  const [step, setStep] = useState<1 | 2>(1); // 1 shows the guide, 2 shows the upload form
 
   // Per-election selected image/video files keyed by election ID
   const [mediaByElection, setMediaByElection] = useState<
@@ -73,10 +75,10 @@ function UploadResultFlow() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch already-submitted results for this polling unit & election group
-  const { data: existingResultsRes } = useQuery({
-    queryKey: QUERY_KEYS.pollingUnitResults(selectedElectionGroup?.id, pollingUnitId),
-    enabled: !!selectedElectionGroup?.id && !!pollingUnitId,
+  // Fetch already-submitted EC8A results for polling unit agents
+  const { data: existingPUResultsRes } = useQuery({
+    queryKey: QUERY_KEYS.pollingUnitResults(selectedElectionGroup?.id ?? 0, pollingUnitId ?? 0),
+    enabled: isPollingUnitForm && !!selectedElectionGroup?.id && !!pollingUnitId,
     queryFn: () => getPollingUnitResults({
       data: {
         election_group_id: selectedElectionGroup!.id,
@@ -87,17 +89,28 @@ function UploadResultFlow() {
     staleTime: Infinity,
   });
 
-  // Track election IDs that already have submitted results for this polling unit
+  // Fetch already-submitted EC8B-EC8D collation results for supervisors
+  const { data: existingCollationResultsRes } = useQuery({
+    queryKey: QUERY_KEYS.myCollationResults(selectedElectionGroup?.id ?? 0),
+    enabled: !isPollingUnitForm && !!selectedElectionGroup?.id,
+    queryFn: () => getMyCollationResults({
+      data: { election_group_id: selectedElectionGroup!.id },
+    }),
+    staleTime: Infinity,
+  });
+
+  // Track election IDs that already have submitted results for this role/scope
   const submittedElectionIds = useMemo(() => {
     const ids = new Set<number>();
-    const list = existingResultsRes?.data?.results || existingResultsRes?.data;
+    const activeRes = isPollingUnitForm ? existingPUResultsRes : existingCollationResultsRes;
+    const list = activeRes?.data?.results || activeRes?.data;
     if (Array.isArray(list)) {
       for (const item of list) {
         if (item?.election_id) ids.add(Number(item.election_id));
       }
     }
     return ids;
-  }, [existingResultsRes]);
+  }, [isPollingUnitForm, existingPUResultsRes, existingCollationResultsRes]);
 
   // Reset scroll position when switching steps
   useEffect(() => {
@@ -185,13 +198,20 @@ function UploadResultFlow() {
   const submitMutation = useMutation({
     mutationFn: async (electionId: number) => {
       if (!selectedElectionGroup?.id) throw new Error("No active election group.");
-      if (!pollingUnitAssignment?.id) throw new Error("No active polling unit assignment.");
 
-      const isDisrupted = Boolean(disruptedByElection[electionId]);
+      if (isPollingUnitForm && !pollingUnitAssignment?.id) {
+        throw new Error("No active polling unit assignment.");
+      }
+      if (!isPollingUnitForm && !supervisorAssignment?.data) {
+        throw new Error("No active supervisor assignment.");
+      }
+
+      const isDisrupted = isPollingUnitForm && Boolean(disruptedByElection[electionId]);
       const disruptionCode = disruptionCodeByElection[electionId] ?? "";
       const disruptionReason = (disruptionReasonByElection[electionId] ?? "").trim();
       const media = mediaByElection[electionId]; // grabs the object of image and video uploaded
 
+      // Require at least one piece of disruption info/media when disrupted, otherwise require the result sheet photo
       if (isDisrupted) {
         if (!disruptionCode && !disruptionReason && !media?.image && !media?.video) {
           throw new Error("Please select a disruption reason or attach details/media.");
@@ -229,16 +249,21 @@ function UploadResultFlow() {
         ? await extractVideoMetadata(media.video.file)
         : undefined;
 
-      // Build offline outbox record with optional compressed image, video, forensic metadata, and disruption info
+      // Build offline outbox record with form type, media, forensic metadata, and PU disruption info
       const outboxItem: OutboxResultItem = {
-        id: `result_${electionId}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+        id: `result_${expectedForm}_${electionId}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+        formType: expectedForm,
         electionId,
         electionGroupId: selectedElectionGroup.id,
-        pollingUnitId: pollingUnitId ?? 0,
-        assignmentId: pollingUnitAssignment.id,
-        puOutcome: isDisrupted ? "disrupted" : "concluded",
-        disruptionCode: isDisrupted && disruptionCode ? disruptionCode : undefined,
-        disruptionReason: isDisrupted && disruptionReason ? disruptionReason : undefined,
+        ...(isPollingUnitForm
+          ? {
+            pollingUnitId: pollingUnitId ?? 0,
+            assignmentId: pollingUnitAssignment!.id,
+            puOutcome: isDisrupted ? "disrupted" : "concluded",
+            disruptionCode: isDisrupted && disruptionCode ? disruptionCode : undefined,
+            disruptionReason: isDisrupted && disruptionReason ? disruptionReason : undefined,
+          }
+          : {}),
         image: imageEntry,
         video: media?.video ? { name: media.video.file.name, blob: media.video.file } : undefined,
         imageMetadata,
@@ -260,6 +285,7 @@ function UploadResultFlow() {
     onSuccess: ({ electionId, synced, isDisrupted }) => {
       removeMedia(electionId, "image");
       removeMedia(electionId, "video");
+      // Reset disruption form fields after submitting a disrupted PU report
       if (isDisrupted) {
         setDisruptedByElection((prev) => ({ ...prev, [electionId]: false }));
         setDisruptionCodeByElection((prev) => ({ ...prev, [electionId]: "" }));
@@ -295,7 +321,7 @@ function UploadResultFlow() {
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto pb-32">
         {/* STEP 1: Visual Guidance & Reference Example */}
-        {step === 1 && <UploadResultGuidanceStep />}
+        {step === 1 && <UploadResultGuidanceStep formType={expectedForm} />}
 
         {/* STEP 2: Elections Under Watch with Image & Video Upload Actions */}
         {step === 2 && (
@@ -325,6 +351,7 @@ function UploadResultFlow() {
                 <ElectionResultCard
                   key={election.id}
                   election={election}
+                  formType={expectedForm}
                   media={mediaByElection[election.id]}
                   isSubmitted={submittedElectionIds.has(Number(election.id))}
                   isQueuedOffline={pendingElectionIds.has(Number(election.id))}
@@ -338,24 +365,28 @@ function UploadResultFlow() {
                   isSubmitDisabled={submitMutation.isPending}
                   onTriggerMedia={(type) => triggerMediaPicker(election.id, type)}
                   onRemoveMedia={(type) => removeMedia(election.id, type)}
+
                   onToggleDisrupted={() =>
                     setDisruptedByElection((prev) => ({
                       ...prev,
                       [election.id]: !prev[election.id],
                     }))
                   }
+
                   onDisruptionCodeChange={(code) =>
                     setDisruptionCodeByElection((prev) => ({
                       ...prev,
                       [election.id]: code,
                     }))
                   }
+
                   onDisruptionReasonChange={(reason) =>
                     setDisruptionReasonByElection((prev) => ({
                       ...prev,
                       [election.id]: reason,
                     }))
                   }
+
                   onSubmit={() => {
                     if (!mediaByElection[election.id]?.video) {
                       setVideoWarningElectionId(election.id);

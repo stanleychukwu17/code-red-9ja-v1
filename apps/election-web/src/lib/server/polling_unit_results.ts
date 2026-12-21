@@ -15,7 +15,7 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
       assignment_id?: number;
       election_id: number;
       election_group_id: number;
-      polling_unit_id: number;
+      polling_unit_id?: number;
       result_sheet_image_url?: string;
       result_sheet_video_url?: string;
       result_sheet_image_file_id?: number;
@@ -43,6 +43,19 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
         success: false,
         message: error.message || "Failed to submit result",
       };
+    }
+  });
+
+export const getMyCollationResults = createServerFn({ method: "GET" })
+  .inputValidator((data: { election_group_id: number }) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({ election_group_id: String(data.election_group_id) });
+      const response = await apiFetch(`${API_URL.myCollationResults}?${params.toString()}`);
+      const resData = await response.json();
+      return { ...resData, status: response.status };
+    } catch (error: any) {
+      return { success: false, message: error.message || "Failed to fetch collation results" };
     }
   });
 

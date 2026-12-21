@@ -8,9 +8,13 @@ import (
 	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db/queries"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// ErrDuplicateCollationResult is returned when a supervisor already submitted this form for the election.
+var ErrDuplicateCollationResult = errors.New("you have already submitted this collation result for this election")
 
 type Service struct {
 	queries *queries.Queries
@@ -85,6 +89,17 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 		return queries.CollationResult{}, fmt.Errorf("invalid supervisor role type: %s", input.RoleType)
 	}
 
+	// Reject duplicate submissions for the same (election_id, submitted_by, form_type)
+	if _, err := s.queries.GetCollationResultBySupervisorSubmission(ctx, queries.GetCollationResultBySupervisorSubmissionParams{
+		ElectionID:  input.ElectionID,
+		SubmittedBy: pgtype.Int8{Int64: input.UserID, Valid: true},
+		FormType:    formType,
+	}); err == nil {
+		return queries.CollationResult{}, ErrDuplicateCollationResult
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return queries.CollationResult{}, fmt.Errorf("check duplicate collation result: %w", err)
+	}
+
 	// 3. Prepare parameters
 	var videoURL pgtype.Text
 	if input.ResultSheetVideoURL != "" {
@@ -119,4 +134,12 @@ func (s *Service) GetCollationResultByID(ctx context.Context, id int64) (queries
 // ListCollationResults returns collation results scoped by geography and election.
 func (s *Service) ListCollationResults(ctx context.Context, params queries.ListCollationResultsByScopeParams) ([]queries.CollationResult, error) {
 	return s.queries.ListCollationResultsByScope(ctx, params)
+}
+
+// ListMyCollationResults returns all collation results submitted by the given supervisor for an election group.
+func (s *Service) ListMyCollationResults(ctx context.Context, userID int64, electionGroupID int32) ([]queries.CollationResult, error) {
+	return s.queries.ListMyCollationResultsByElectionGroup(ctx, queries.ListMyCollationResultsByElectionGroupParams{
+		ElectionGroupID: electionGroupID,
+		SubmittedBy:     pgtype.Int8{Int64: userID, Valid: true},
+	})
 }

@@ -276,6 +276,7 @@ export const API_URL = {
   teamMembers: `${api}/team/members`,
 
   pollingUnitResults: `${api}/polling-unit-results`,
+  myCollationResults: `${api}/collation-results/mine`,
   pollingUnitResultById: (id: string | number) =>
     `${api}/polling-unit-results/${id}`,
   voteOnResult: (id: string | number) =>
@@ -387,8 +388,10 @@ export const QUERY_KEYS = {
   userPhoneNumbers: (userId?: string | number) =>
     userId !== undefined ? ["user-phonenumbers", userId] : ["user-phonenumbers"],
   myLatestUpdateTime: (electionGroupId: number) => ["MyLatestUpdateTime", electionGroupId],
-  pollingUnitResults: (electionGroupId?: number, pollingUnitId?: number | null) =>
-    electionGroupId !== undefined && pollingUnitId !== undefined
-      ? ["pollingUnitResults", electionGroupId, pollingUnitId]
-      : ["pollingUnitResults"],
+  pollingUnitResultsAll: ["pollingUnitResults"],
+  pollingUnitResults: (electionGroupId: number, pollingUnitId: number) =>
+    ["pollingUnitResults", electionGroupId, pollingUnitId],
+  myCollationResultsAll: ["myCollationResults"],
+  myCollationResults: (electionGroupId: number) =>
+    ["myCollationResults", electionGroupId],
 };

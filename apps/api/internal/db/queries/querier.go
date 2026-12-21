@@ -453,6 +453,7 @@ type Querier interface {
 	ListMediaAssetsByFolder(ctx context.Context, arg ListMediaAssetsByFolderParams) ([]MediaAsset, error)
 	ListMediaByUpdateIDs(ctx context.Context, updateIds []int64) ([]PollingUnitUpdateMedium, error)
 	ListMemberPositionAssignments(ctx context.Context, arg ListMemberPositionAssignmentsParams) ([]ListMemberPositionAssignmentsRow, error)
+	ListMyCollationResultsByElectionGroup(ctx context.Context, arg ListMyCollationResultsByElectionGroupParams) ([]CollationResult, error)
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]ListNotificationsForUserRow, error)
 	ListOffices(ctx context.Context) ([]Office, error)
 	ListOfficesByCategory(ctx context.Context, category string) ([]Office, error)

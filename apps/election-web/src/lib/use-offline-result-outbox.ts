@@ -34,15 +34,22 @@ async function syncSingleResultItem(item: OutboxResultItem): Promise<boolean> {
       })
       : undefined;
 
-    // Submit result record to API with uploaded media URLs and file IDs
+    // EC8A (polling unit agent) includes assignment_id, polling_unit_id, and disruption fields;
+    // EC8B-EC8D (supervisor collation) omits assignment_id so the backend routes it to collation_results.
+    const isPollingUnitForm = !item.formType || item.formType === "EC8A";
     const payload: Parameters<typeof submitPollingUnitResult>[0]["data"] = {
-      assignment_id: item.assignmentId,
       election_id: item.electionId,
       election_group_id: item.electionGroupId,
-      polling_unit_id: item.pollingUnitId,
-      pu_outcome: item.puOutcome,
-      disruption_code: item.disruptionCode,
-      disruption_reason: item.disruptionReason,
+
+      ...(isPollingUnitForm
+        ? {
+          assignment_id: item.assignmentId,
+          polling_unit_id: item.pollingUnitId,
+          pu_outcome: item.puOutcome,
+          disruption_code: item.disruptionCode,
+          disruption_reason: item.disruptionReason,
+        }
+        : {}),
     };
 
     // Attach the uploaded photo URL and file ID if we have one
@@ -144,7 +151,8 @@ export function useOfflineResultOutbox() {
 
       if (synced > 0) {
         toast.success(`Synced ${synced} result${synced > 1 ? "s" : ""}!`);
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResults() });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResultsAll });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myCollationResultsAll });
       }
 
       refreshCount();
@@ -164,7 +172,8 @@ export function useOfflineResultOutbox() {
       if (navigator.onLine) {
         flushResultOutboxQueue().then((synced) => {
           if (synced > 0) {
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResults() });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResultsAll });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myCollationResultsAll });
           }
           refreshCount();
         });
@@ -188,7 +197,8 @@ export function useOfflineResultOutbox() {
     triggerSync: async () => {
       const synced = await flushResultOutboxQueue();
       if (synced > 0) {
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResults() });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.pollingUnitResultsAll });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myCollationResultsAll });
       }
       await refreshCount();
       return synced;

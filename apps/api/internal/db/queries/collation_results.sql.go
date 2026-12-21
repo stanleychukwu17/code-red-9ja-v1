@@ -201,6 +201,72 @@ func (q *Queries) ListCollationResultsByScope(ctx context.Context, arg ListColla
 	return items, nil
 }
 
+const listMyCollationResultsByElectionGroup = `-- name: ListMyCollationResultsByElectionGroup :many
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+WHERE election_group_id = $1
+  AND submitted_by = $2
+`
+
+type ListMyCollationResultsByElectionGroupParams struct {
+	ElectionGroupID int32       `json:"election_group_id"`
+	SubmittedBy     pgtype.Int8 `json:"submitted_by"`
+}
+
+func (q *Queries) ListMyCollationResultsByElectionGroup(ctx context.Context, arg ListMyCollationResultsByElectionGroupParams) ([]CollationResult, error) {
+	rows, err := q.db.Query(ctx, listMyCollationResultsByElectionGroup, arg.ElectionGroupID, arg.SubmittedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollationResult
+	for rows.Next() {
+		var i CollationResult
+		if err := rows.Scan(
+			&i.ID,
+			&i.ElectionID,
+			&i.ElectionGroupID,
+			&i.SubmittedBy,
+			&i.PartyID,
+			&i.FormType,
+			&i.RoleType,
+			&i.StateID,
+			&i.SenatorialDistrictID,
+			&i.FederalConstituencyID,
+			&i.StateConstituencyID,
+			&i.LgaID,
+			&i.WardID,
+			&i.RegisteredVoters,
+			&i.AccreditedVoters,
+			&i.VotesCast,
+			&i.ValidVotes,
+			&i.RejectedVotes,
+			&i.CandidateResults,
+			&i.ResultSheetImageUrl,
+			&i.ResultSheetVideoUrl,
+			&i.SerialNumber,
+			&i.SheetDate,
+			&i.CollationOfficerName,
+			&i.HasCollationOfficerSignature,
+			&i.Status,
+			&i.AiExtractedData,
+			&i.IsValidResultSheet,
+			&i.ResultIsAiGenerated,
+			&i.AiConfidenceScore,
+			&i.DisputeCodes,
+			&i.DisputedReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const submitCollationResult = `-- name: SubmitCollationResult :one
 INSERT INTO collation_results (
   election_id,

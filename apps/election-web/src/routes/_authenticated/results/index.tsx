@@ -7,7 +7,7 @@ import { HeaderAccent } from "@repo/ui/components/header-accent";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FileCheck, Landmark, Map, MapPin } from "lucide-react";
-import { TeamFilters, type TeamFilterValues } from "../team";
+import { TeamFilters, type TeamFilterValues } from "#/components/TeamFilters";
 
 export const Route = createFileRoute("/_authenticated/results/")({
   head: () => getPageHeader({ title: "Results Uploaded" }),

@@ -68,6 +68,11 @@ WHERE election_id = $1
   AND form_type = $3
 LIMIT 1;
 
+-- name: ListMyCollationResultsByElectionGroup :many
+SELECT * FROM collation_results
+WHERE election_group_id = $1
+  AND submitted_by = $2;
+
 -- name: ListCollationResultsByScope :many
 SELECT * FROM collation_results
 WHERE election_group_id = sqlc.arg('election_group_id')

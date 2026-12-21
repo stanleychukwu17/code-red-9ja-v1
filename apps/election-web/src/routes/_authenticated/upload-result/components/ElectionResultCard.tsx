@@ -1,13 +1,6 @@
 import { Button } from "@repo/ui/components/button";
-import {
-  AlertTriangle,
-  Camera,
-  CheckCircle2,
-  CloudUpload,
-  Loader2,
-  Video,
-  X,
-} from "lucide-react";
+import type { ResultFormType } from "#/lib/outbox-db";
+import { AlertTriangle, Camera, CheckCircle2, CloudUpload, Loader2, Video, X } from "lucide-react";
 
 /** Represents a captured media file and its preview blob URL */
 export type MediaFile = {
@@ -32,6 +25,7 @@ const DISRUPTION_OPTIONS = [
 
 type ElectionResultCardProps = {
   election: { id: number; name: string };
+  formType?: ResultFormType;
   media?: ElectionMediaState;
   isSubmitted: boolean;
   isQueuedOffline: boolean;
@@ -50,6 +44,7 @@ type ElectionResultCardProps = {
 
 export function ElectionResultCard({
   election,
+  formType = "EC8A",
   media,
   isSubmitted,
   isQueuedOffline,
@@ -65,7 +60,9 @@ export function ElectionResultCard({
   onDisruptionReasonChange,
   onSubmit,
 }: ElectionResultCardProps) {
-  const canSubmit = isDisrupted
+  const isPollingUnitForm = formType === "EC8A";
+  const effectiveDisrupted = isPollingUnitForm && isDisrupted;
+  const canSubmit = effectiveDisrupted
     ? Boolean(disruptionCode) || disruptionReason.trim().length > 0 || Boolean(media?.image || media?.video)
     : Boolean(media?.image);
 
@@ -139,44 +136,45 @@ export function ElectionResultCard({
           )}
 
           {/* Tip or disruption reason */}
-          {isDisrupted ? (
-            <div className="flex flex-col gap-2.5 rounded-xl border border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20 p-3">
-              <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
-                Select why voting/counting did not conclude (photo or video is optional):
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {DISRUPTION_OPTIONS.map((opt) => {
-                  const selected = disruptionCode === opt.code;
-                  return (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      disabled={isSubmittingThis}
-                      onClick={() => onDisruptionCodeChange(selected ? "" : opt.code)}
-                      className={`rounded-full px-3 py-1 text-xs font-medium border transition ${selected
-                        ? "bg-rose-600 text-white border-rose-600"
-                        : "bg-white dark:bg-neutral-900 text-c-80 border-rose-200 dark:border-rose-800 hover:border-rose-400"
-                        }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+          {
+            effectiveDisrupted ? (
+              <div className="flex flex-col gap-2.5 rounded-xl border border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20 p-3" >
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                  Select why voting/counting did not conclude (photo or video is optional):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {DISRUPTION_OPTIONS.map((opt) => {
+                    const selected = disruptionCode === opt.code;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        disabled={isSubmittingThis}
+                        onClick={() => onDisruptionCodeChange(selected ? "" : opt.code)}
+                        className={`rounded-full px-3 py-1 text-xs font-medium border transition ${selected
+                          ? "bg-rose-600 text-white border-rose-600"
+                          : "bg-white dark:bg-neutral-900 text-c-80 border-rose-200 dark:border-rose-800 hover:border-rose-400"
+                          }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <textarea
+                  rows={2}
+                  value={disruptionReason}
+                  onChange={(e) => onDisruptionReasonChange(e.target.value)}
+                  placeholder="Optional details..."
+                  disabled={isSubmittingThis}
+                  className="w-full rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-neutral-900 px-3 py-2 text-sm text-c-90 placeholder:text-c-50 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                />
               </div>
-              <textarea
-                rows={2}
-                value={disruptionReason}
-                onChange={(e) => onDisruptionReasonChange(e.target.value)}
-                placeholder="Optional details..."
-                disabled={isSubmittingThis}
-                className="w-full rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-neutral-900 px-3 py-2 text-sm text-c-90 placeholder:text-c-50 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-              />
-            </div>
-          ) : (
-            <p className="text-xs text-c-60">
-              Tip: Record a short 5-10s video of the signed sheet for faster upload, verification &amp; reward.
-            </p>
-          )}
+            ) : (
+              <p className="text-xs text-c-60">
+                Tip: Record at least a 15s video of the signed {formType} sheet for faster upload, verification &amp; reward.
+              </p>
+            )}
 
           {/* Upload Image & Upload Video buttons */}
           <div className="grid grid-cols-2 gap-3">
@@ -188,7 +186,7 @@ export function ElectionResultCard({
               onClick={() => onTriggerMedia("image")}
             >
               <Camera className="size-4" />
-              {media?.image ? "Change Image" : isDisrupted ? "Scene Photo" : "Upload Image"}
+              {media?.image ? "Change Image" : effectiveDisrupted ? "Scene Photo" : "Upload Image"}
             </Button>
 
             <Button
@@ -199,33 +197,35 @@ export function ElectionResultCard({
               onClick={() => onTriggerMedia("video")}
             >
               <Video className="size-4 text-emerald-500! fill-emerald-500" />
-              {media?.video ? "Change Video" : isDisrupted ? "Scene Video" : "Upload Video"}
+              {media?.video ? "Change Video" : effectiveDisrupted ? "Scene Video" : "Upload Video"}
             </Button>
           </div>
 
-          {/* Toggle to report disrupted / unfinished election */}
-          <button
-            type="button"
-            disabled={isSubmittingThis}
-            onClick={onToggleDisrupted}
-            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
-          >
-            <AlertTriangle className="size-3.5" />
-            {isDisrupted ? "Back to normal EC8A upload" : "Election did not end / Disrupted"}
-          </button>
+          {/* Toggle to report disrupted / unfinished election (PU EC8A only) */}
+          {isPollingUnitForm && (
+            <button
+              type="button"
+              disabled={isSubmittingThis}
+              onClick={onToggleDisrupted}
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
+            >
+              <AlertTriangle className="size-3.5" />
+              {effectiveDisrupted ? "Back to normal EC8A upload" : "Election did not end / Disrupted"}
+            </button>
+          )}
 
           {/* Submit button */}
           {canSubmit && (
             <Button
               type="button"
-              variant={isDisrupted ? "destructive" : "black"}
+              variant={effectiveDisrupted ? "destructive" : "black"}
               className="w-full rounded-full h-11 font-semibold"
               disabled={isSubmitDisabled}
               onClick={onSubmit}
             >
               {isSubmittingThis ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isDisrupted ? (
+              ) : effectiveDisrupted ? (
                 `Submit Disruption Report`
               ) : (
                 `Submit ${election.name}`
@@ -233,7 +233,8 @@ export function ElectionResultCard({
             </Button>
           )}
         </>
-      )}
-    </div>
+      )
+      }
+    </div >
   );
 }

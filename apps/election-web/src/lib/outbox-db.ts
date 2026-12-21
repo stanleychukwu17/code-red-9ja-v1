@@ -36,12 +36,15 @@ export type OutboxUpdateItem = {
   lastError?: string;
 };
 
+export type ResultFormType = "EC8A" | "EC8B" | "EC8C" | "EC8D";
+
 export type OutboxResultItem = {
   id: string;
+  formType?: ResultFormType; // Defaults to EC8A for legacy queued items
   electionId: number;
   electionGroupId: number;
-  pollingUnitId: number;
-  assignmentId: number;
+  pollingUnitId?: number;
+  assignmentId?: number;
   puOutcome?: "concluded" | "disrupted";
   disruptionCode?: string;
   disruptionReason?: string;

@@ -3,6 +3,7 @@ package polling_unit_results
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"strconv"
@@ -32,6 +33,7 @@ type CollationResultsService interface {
 	SubmitCollationResult(ctx context.Context, input collation_results.SubmitCollationResultInput) (queries.CollationResult, error)
 	GetCollationResultByID(ctx context.Context, id int64) (queries.CollationResult, error)
 	ListCollationResults(ctx context.Context, params queries.ListCollationResultsByScopeParams) ([]queries.CollationResult, error)
+	ListMyCollationResults(ctx context.Context, userID int64, electionGroupID int32) ([]queries.CollationResult, error)
 }
 
 type PollingUnitAssignmentsService interface {
@@ -379,12 +381,41 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 		ResultSheetVideoURL:   req.ResultSheetVideoURL,
 	})
 	if err != nil {
+		if errors.Is(err, collation_results.ErrDuplicateCollationResult) {
+			h.utils.RespondError(w, http.StatusConflict, err.Error())
+			return
+		}
 		h.utils.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	h.utils.RespondSuccess(w, http.StatusCreated, "Collation result submitted successfully", map[string]interface{}{
 		"result": collationResult,
+	})
+}
+
+// ListMyCollationResults returns the logged-in supervisor's submitted collation results (EC8B/EC8C/EC8D) for an election group.
+func (h *Handler) ListMyCollationResults(w http.ResponseWriter, r *http.Request) {
+	claims, ok := apimiddleware.GetClaims(r)
+	if !ok {
+		h.utils.RespondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	egID := utils.ParsePositiveQueryIntPtr[int32](r.URL.Query(), "election_group_id")
+	if egID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+		return
+	}
+
+	results, err := h.collationService.ListMyCollationResults(r.Context(), claims.UserID, *egID)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch collation results: "+err.Error())
+		return
+	}
+
+	h.utils.RespondSuccess(w, http.StatusOK, "Collation results fetched successfully", map[string]interface{}{
+		"results": results,
 	})
 }
 

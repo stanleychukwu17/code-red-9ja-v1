@@ -328,6 +328,9 @@ CREATE UNIQUE INDEX uq_collation_ward_submission ON collation_results (election_
 CREATE UNIQUE INDEX uq_collation_lga_submission ON collation_results (election_id, lga_id, submitted_by) WHERE form_type = 'EC8C';
 CREATE UNIQUE INDEX uq_collation_state_submission ON collation_results (election_id, state_id, submitted_by) WHERE form_type = 'EC8D';
 
+-- Fast lookup for a supervisor's own submissions within an election group (GET /api/v1/collation-results/mine)
+CREATE INDEX IF NOT EXISTS idx_collation_results_eg_submitted_by ON collation_results (election_group_id, submitted_by);
+
 
 
 CREATE TABLE IF NOT EXISTS inec_polling_unit_results (

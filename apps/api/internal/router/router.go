@@ -675,6 +675,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Post("/api/v1/polling-unit-results", pollingUnitResultsHandler.SubmitResult)
 		r.Get("/api/v1/polling-unit-results", pollingUnitResultsHandler.ListResults)
 		r.Get("/api/v1/polling-unit-final-results", pollingUnitResultsHandler.ListFinalResults)
+		r.Get("/api/v1/collation-results/mine", pollingUnitResultsHandler.ListMyCollationResults)
 
 		// Notifications routes (User)
 		r.Get("/api/v1/notifications", notificationsHandler.ListUserNotifications)
