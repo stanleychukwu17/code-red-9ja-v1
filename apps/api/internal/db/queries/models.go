@@ -245,17 +245,18 @@ type CollationResult struct {
 }
 
 type ControlCenterAccess struct {
-	ID              int64              `json:"id"`
-	UserID          int64              `json:"user_id"`
-	PartyID         int16              `json:"party_id"`
-	ElectionGroupID int32              `json:"election_group_id"`
-	Scope           string             `json:"scope"`
-	StateID         pgtype.Int2        `json:"state_id"`
-	IsActive        bool               `json:"is_active"`
-	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
-	GrantedBy       pgtype.Int8        `json:"granted_by"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                int64              `json:"id"`
+	UserID            int64              `json:"user_id"`
+	PartyID           int16              `json:"party_id"`
+	ElectionGroupID   int32              `json:"election_group_id"`
+	Scope             string             `json:"scope"`
+	StateID           pgtype.Int2        `json:"state_id"`
+	IsActive          bool               `json:"is_active"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	GrantedBy         pgtype.Int8        `json:"granted_by"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	DataSourcePartyID pgtype.Int2        `json:"data_source_party_id"`
 }
 
 type Election struct {
@@ -730,6 +731,7 @@ type Party struct {
 	DateFounded                pgtype.Date        `json:"date_founded"`
 	CreatedAt                  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                  pgtype.Timestamptz `json:"updated_at"`
+	IsSharedPool               bool               `json:"is_shared_pool"`
 }
 
 type PartyAgentApplication struct {

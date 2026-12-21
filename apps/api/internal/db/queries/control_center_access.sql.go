@@ -16,6 +16,7 @@ SELECT
   id,
   user_id,
   party_id,
+  data_source_party_id,
   election_group_id,
   scope,
   state_id,
@@ -36,14 +37,15 @@ type GetControlCenterAccessByUserPartyAndElectionGroupParams struct {
 }
 
 type GetControlCenterAccessByUserPartyAndElectionGroupRow struct {
-	ID              int64              `json:"id"`
-	UserID          int64              `json:"user_id"`
-	PartyID         int16              `json:"party_id"`
-	ElectionGroupID int32              `json:"election_group_id"`
-	Scope           string             `json:"scope"`
-	StateID         pgtype.Int2        `json:"state_id"`
-	IsActive        bool               `json:"is_active"`
-	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	ID                int64              `json:"id"`
+	UserID            int64              `json:"user_id"`
+	PartyID           int16              `json:"party_id"`
+	DataSourcePartyID pgtype.Int2        `json:"data_source_party_id"`
+	ElectionGroupID   int32              `json:"election_group_id"`
+	Scope             string             `json:"scope"`
+	StateID           pgtype.Int2        `json:"state_id"`
+	IsActive          bool               `json:"is_active"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
 }
 
 func (q *Queries) GetControlCenterAccessByUserPartyAndElectionGroup(ctx context.Context, arg GetControlCenterAccessByUserPartyAndElectionGroupParams) (GetControlCenterAccessByUserPartyAndElectionGroupRow, error) {
@@ -53,6 +55,7 @@ func (q *Queries) GetControlCenterAccessByUserPartyAndElectionGroup(ctx context.
 		&i.ID,
 		&i.UserID,
 		&i.PartyID,
+		&i.DataSourcePartyID,
 		&i.ElectionGroupID,
 		&i.Scope,
 		&i.StateID,

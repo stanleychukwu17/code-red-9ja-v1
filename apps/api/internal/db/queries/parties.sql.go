@@ -73,7 +73,7 @@ func (q *Queries) CreateNationalChapter(ctx context.Context, arg CreateNationalC
 const createParty = `-- name: CreateParty :one
 INSERT INTO parties (short_name, name, logo, logo_file_id, display_order, color_hex, dark_color_hex, cover_image, cover_image_file_id, cover_position_y, date_founded)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at
+RETURNING id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at, is_shared_pool
 `
 
 type CreatePartyParams struct {
@@ -128,6 +128,7 @@ func (q *Queries) CreateParty(ctx context.Context, arg CreatePartyParams) (Party
 		&i.DateFounded,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsSharedPool,
 	)
 	return i, err
 }
@@ -663,7 +664,7 @@ func (q *Queries) GetPartyBasicInfo(ctx context.Context, id int16) (GetPartyBasi
 }
 
 const getPartyByID = `-- name: GetPartyByID :one
-SELECT id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at FROM parties WHERE id = $1
+SELECT id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at, is_shared_pool FROM parties WHERE id = $1
 `
 
 func (q *Queries) GetPartyByID(ctx context.Context, id int16) (Party, error) {
@@ -692,6 +693,7 @@ func (q *Queries) GetPartyByID(ctx context.Context, id int16) (Party, error) {
 		&i.DateFounded,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsSharedPool,
 	)
 	return i, err
 }
@@ -1118,6 +1120,7 @@ func (q *Queries) ListAcceptingParties(ctx context.Context) ([]ListAcceptingPart
 const listActivePartyIDs = `-- name: ListActivePartyIDs :many
 SELECT id FROM parties
 WHERE status = 'active'
+  AND is_shared_pool = FALSE
 ORDER BY display_order ASC, name ASC
 `
 
@@ -1162,6 +1165,7 @@ SELECT
   updated_at
 FROM parties
 WHERE status = 'active'
+  AND is_shared_pool = FALSE
 ORDER BY display_order ASC, name ASC
 `
 
@@ -1563,7 +1567,7 @@ UPDATE parties
 SET short_name = $1, name = $2, logo = $3, logo_file_id = $4, display_order = $5, color_hex = $6, dark_color_hex = $7,
     cover_image = $8, cover_image_file_id = $9, cover_position_y = $10, date_founded = $11, updated_at = NOW()
 WHERE id = $12
-RETURNING id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at
+RETURNING id, short_name, name, logo, logo_file_id, cover_image, cover_image_file_id, cover_position_y, display_order, status, slots, is_verified, discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets, auto_accept_applications, color_hex, dark_color_hex, date_founded, created_at, updated_at, is_shared_pool
 `
 
 type UpdatePartyParams struct {
@@ -1620,6 +1624,7 @@ func (q *Queries) UpdateParty(ctx context.Context, arg UpdatePartyParams) (Party
 		&i.DateFounded,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsSharedPool,
 	)
 	return i, err
 }

@@ -3,6 +3,7 @@ SELECT
   id,
   user_id,
   party_id,
+  data_source_party_id,
   election_group_id,
   scope,
   state_id,

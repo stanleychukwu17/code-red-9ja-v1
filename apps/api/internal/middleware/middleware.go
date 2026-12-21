@@ -23,10 +23,21 @@ const ControlCenterAccessKey contextKey = "control_center_access"
 
 // ControlCenterAccess holds the verified party and geographic scope for a control-center request.
 type ControlCenterAccess struct {
-	PartyID         int16
-	ElectionGroupID int32
-	Scope           string // "national" or "state"
-	StateID         *int16
+	PartyID           int16
+	DataSourcePartyID *int16 // When set, field data (agents, updates, results, rollups) is read from this shared pool party
+	ElectionGroupID   int32
+	Scope             string // "national" or "state"
+	StateID           *int16
+}
+
+// EffectiveDataPartyID returns the party ID whose field data should be queried.
+// Falls back to the subscriber's own PartyID when no shared data source is configured.
+func (a ControlCenterAccess) EffectiveDataPartyID() int16 {
+	if a.DataSourcePartyID != nil && *a.DataSourcePartyID > 0 {
+		return *a.DataSourcePartyID
+	}
+
+	return a.PartyID
 }
 
 // ControlCenterPartyChecker resolves party existence by ID.
@@ -317,10 +328,20 @@ func RequireControlCenterAccess(
 						ElectionGroupID: electionGroupID,
 						Scope:           row.Scope,
 					}
+
+					// Override field-data reads to the shared observer pool party (e.g. IND) when assigned.
+					if row.DataSourcePartyID.Valid && row.DataSourcePartyID.Int16 > 0 {
+						v := row.DataSourcePartyID.Int16
+						access.DataSourcePartyID = &v
+					}
+
+					// Lock state-scoped users to their assigned state.
 					if row.StateID.Valid && row.StateID.Int16 > 0 {
 						v := row.StateID.Int16
 						access.StateID = &v
 					}
+
+					// Grant access and let the request proceed.
 					authorized = true
 				}
 			}

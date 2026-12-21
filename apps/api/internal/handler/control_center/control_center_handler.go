@@ -93,8 +93,8 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 	//====================
 	// fetch the parties stats for their agents
 	//====================
-	// Count total party agents assigned for this election group, party, and geo filter.
-	totalPartyAgents, err := h.service.CountPartyAgents(r.Context(), access.ElectionGroupID, access.PartyID, geo)
+	// Count total party agents assigned for this election group, party (or shared pool), and geo filter.
+	totalPartyAgents, err := h.service.CountPartyAgents(r.Context(), access.ElectionGroupID, access.EffectiveDataPartyID(), geo)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to count party agents")
 		return
@@ -103,7 +103,7 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 	// Count polling units with uploaded, disrupted, and INEC-mismatched results.
 	summaryCounts, err := h.service.GetPartyResultUploadSummary(r.Context(), controlcenterservice.PartyResultUploadSummaryParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Geo:        geo,
 	})
 	if err != nil {
@@ -200,7 +200,7 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 	// Get this page of final uploaded results
 	page, err := h.service.ListFinalResults(r.Context(), controlcenterservice.ListFinalResultsParams{
 		ElectionID:   *electionID,
-		PartyID:      access.PartyID,
+		PartyID:      access.EffectiveDataPartyID(),
 		Geo:          geo,
 		MatchesINEC:  matchesINEC,
 		ResultStatus: resultStatus,
@@ -245,7 +245,7 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 	// Get this page of INEC uploaded results
 	page, err := h.service.ListInecUploadedResults(r.Context(), controlcenterservice.ListInecUploadedResultsParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Geo:        geo,
 		Statuses:   statuses,
 		Cursor:     cursor,
@@ -283,7 +283,7 @@ func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.
 
 	page, err := h.service.ListInecNotUploadedPollingUnits(r.Context(), controlcenterservice.ListInecNotUploadedPollingUnitsParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Geo:        geo,
 		Cursor:     cursor,
 		Limit:      limit,
@@ -319,7 +319,7 @@ func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
 
 	page, err := h.service.ListAgentsNotUploaded(r.Context(), controlcenterservice.ListAgentsNotUploadedParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Geo:        geo,
 		Cursor:     cursor,
 		Limit:      limit,
@@ -355,7 +355,7 @@ func (h *Handler) GetPollingUnitResultDetails(w http.ResponseWriter, r *http.Req
 	details, err := h.service.GetPollingUnitDetails(r.Context(), controlcenterservice.GetPollingUnitDetailsParams{
 		ElectionID:      *electionID,
 		ElectionGroupID: *electionGroupID,
-		PartyID:         access.PartyID,
+		PartyID:         access.EffectiveDataPartyID(),
 		PollingUnitID:   *pollingUnitID,
 		IncludeINEC:     includeINEC,
 		IncludeFinal:    includeFinal,
@@ -383,7 +383,7 @@ func (h *Handler) GetPollingUnitAgents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Load the agents and ward supervisors for this polling unit
-	data, err := h.service.GetPUAgentsAndWardSupervisors(r.Context(), *electionGroupID, access.PartyID, *pollingUnitID)
+	data, err := h.service.GetPUAgentsAndWardSupervisors(r.Context(), *electionGroupID, access.EffectiveDataPartyID(), *pollingUnitID)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch polling unit agents")
 		return
@@ -443,7 +443,7 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 
 	page, err := h.service.ListPollingUnitUpdatesFeed(r.Context(), controlcenterservice.ListPollingUnitUpdatesFeedParams{
 		ElectionGroupID: *electionGroupID,
-		PartyID:         access.PartyID,
+		PartyID:         access.EffectiveDataPartyID(),
 		Geo:             geo,
 		RoleType:        roleType,
 		UserID:          userID,
@@ -509,7 +509,7 @@ func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
 
 	page, err := h.service.ListIncidents(r.Context(), controlcenterservice.ListIncidentsParams{
 		ElectionGroupID: *electionGroupID,
-		PartyID:         access.PartyID,
+		PartyID:         access.EffectiveDataPartyID(),
 		Geo:             geo,
 		IsActive:        isActive,
 		Severity:        severity,
@@ -557,7 +557,7 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 	// Fetch the total votes per party from the database
 	res, err := h.service.GetResultsUploadedPartyTotals(r.Context(), controlcenterservice.PartyVoteTotalsParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Source:     source,
 		Geo:        geo,
 		Limit:      limit,
@@ -599,7 +599,7 @@ func (h *Handler) GetResultFiguresOverview(w http.ResponseWriter, r *http.Reques
 	// Fetch pre-aggregated race overview totals from the rollup table
 	res, err := h.service.GetResultFiguresOverview(r.Context(), controlcenterservice.ResultFiguresOverviewParams{
 		ElectionID: *electionID,
-		PartyID:    access.PartyID,
+		PartyID:    access.EffectiveDataPartyID(),
 		Source:     source,
 		Geo:        geo,
 	})

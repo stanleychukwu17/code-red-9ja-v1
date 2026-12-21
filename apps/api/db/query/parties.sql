@@ -30,11 +30,13 @@ SELECT
   updated_at
 FROM parties
 WHERE status = 'active'
+  AND is_shared_pool = FALSE
 ORDER BY display_order ASC, name ASC;
 
 -- name: ListActivePartyIDs :many
 SELECT id FROM parties
 WHERE status = 'active'
+  AND is_shared_pool = FALSE
 ORDER BY display_order ASC, name ASC;
 
 -- name: GetAcceptingPartyIDs :many
