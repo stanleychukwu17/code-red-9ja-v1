@@ -133,12 +133,14 @@ func (s *ElectionsService) invalidateBulkCache(ctx context.Context, electionIDs 
 	s.rdb.Del(ctx, keys...)
 }
 
+// Gets the current version number for cached elections in this group
 func (s *ElectionsService) getScopeElectionsVersion(ctx context.Context, electionGroupID int32) int64 {
 	v, err := s.rdb.Get(ctx, fmt.Sprintf("%s%d", db.RedisElectionGroupScopeElectionsVersion, electionGroupID)).Int64()
 	if err != nil {
 		return 0
 	}
-	return v
+
+	return v // Send back the saved version
 }
 
 // invalidateScopeElectionsCache bumps the per-election-group version key in O(1),

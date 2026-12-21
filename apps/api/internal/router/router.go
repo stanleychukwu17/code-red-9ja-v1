@@ -176,7 +176,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 	partiesService := partiesservice.NewPartiesService(q, pool, rdb, utilsInstance, notificationsService, blocksService, auditService, bodiesService, usersService)
 	partyApplicationsService := partyapplications.NewService(q, pool, rdb, usersService, pollingUnitsService, partiesService)
 	pollingUnitResultsService := puresults.NewService(q, pool, rdb, distributor, earningsService)
-	collationResultsService := collationresults.NewService(q, pool)
+	collationResultsService := collationresults.NewService(q, pool, distributor)
 	supervisorAssignmentsService := supervisorassignmentsservice.NewService(q, rdb)
 	pollingUnitAssignmentsService := puassignments.NewService(q, rdb, distributor, partyApplicationsService)
 	partiesWalletService := partiesservice.NewPartiesWalletService(q, pool, rdb, utilsInstance, partiesService)

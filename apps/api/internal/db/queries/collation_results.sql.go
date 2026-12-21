@@ -426,3 +426,175 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 	)
 	return i, err
 }
+
+const updateCollationResultAIExtraction = `-- name: UpdateCollationResultAIExtraction :one
+UPDATE collation_results
+SET
+  registered_voters               = $2,
+  accredited_voters               = $3,
+  votes_cast                      = $4,
+  valid_votes                     = $5,
+  rejected_votes                  = $6,
+  candidate_results               = $7,
+  serial_number                   = $8,
+  sheet_date                      = $9,
+  collation_officer_name          = $10,
+  has_collation_officer_signature = $11,
+  status                          = $12,
+  ai_extracted_data               = $13,
+  is_valid_result_sheet           = $14,
+  result_is_ai_generated          = $15,
+  ai_confidence_score             = $16,
+  dispute_codes                   = $17,
+  disputed_reason                 = $18,
+  updated_at                      = NOW()
+WHERE id = $1
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+`
+
+type UpdateCollationResultAIExtractionParams struct {
+	ID                           int64          `json:"id"`
+	RegisteredVoters             int32          `json:"registered_voters"`
+	AccreditedVoters             int32          `json:"accredited_voters"`
+	VotesCast                    int32          `json:"votes_cast"`
+	ValidVotes                   int32          `json:"valid_votes"`
+	RejectedVotes                int32          `json:"rejected_votes"`
+	CandidateResults             []byte         `json:"candidate_results"`
+	SerialNumber                 pgtype.Text    `json:"serial_number"`
+	SheetDate                    pgtype.Date    `json:"sheet_date"`
+	CollationOfficerName         pgtype.Text    `json:"collation_officer_name"`
+	HasCollationOfficerSignature bool           `json:"has_collation_officer_signature"`
+	Status                       string         `json:"status"`
+	AiExtractedData              []byte         `json:"ai_extracted_data"`
+	IsValidResultSheet           pgtype.Bool    `json:"is_valid_result_sheet"`
+	ResultIsAiGenerated          pgtype.Bool    `json:"result_is_ai_generated"`
+	AiConfidenceScore            pgtype.Numeric `json:"ai_confidence_score"`
+	DisputeCodes                 []string       `json:"dispute_codes"`
+	DisputedReason               pgtype.Text    `json:"disputed_reason"`
+}
+
+func (q *Queries) UpdateCollationResultAIExtraction(ctx context.Context, arg UpdateCollationResultAIExtractionParams) (CollationResult, error) {
+	row := q.db.QueryRow(ctx, updateCollationResultAIExtraction,
+		arg.ID,
+		arg.RegisteredVoters,
+		arg.AccreditedVoters,
+		arg.VotesCast,
+		arg.ValidVotes,
+		arg.RejectedVotes,
+		arg.CandidateResults,
+		arg.SerialNumber,
+		arg.SheetDate,
+		arg.CollationOfficerName,
+		arg.HasCollationOfficerSignature,
+		arg.Status,
+		arg.AiExtractedData,
+		arg.IsValidResultSheet,
+		arg.ResultIsAiGenerated,
+		arg.AiConfidenceScore,
+		arg.DisputeCodes,
+		arg.DisputedReason,
+	)
+	var i CollationResult
+	err := row.Scan(
+		&i.ID,
+		&i.ElectionID,
+		&i.ElectionGroupID,
+		&i.SubmittedBy,
+		&i.PartyID,
+		&i.FormType,
+		&i.RoleType,
+		&i.StateID,
+		&i.SenatorialDistrictID,
+		&i.FederalConstituencyID,
+		&i.StateConstituencyID,
+		&i.LgaID,
+		&i.WardID,
+		&i.RegisteredVoters,
+		&i.AccreditedVoters,
+		&i.VotesCast,
+		&i.ValidVotes,
+		&i.RejectedVotes,
+		&i.CandidateResults,
+		&i.ResultSheetImageUrl,
+		&i.ResultSheetVideoUrl,
+		&i.SerialNumber,
+		&i.SheetDate,
+		&i.CollationOfficerName,
+		&i.HasCollationOfficerSignature,
+		&i.Status,
+		&i.AiExtractedData,
+		&i.IsValidResultSheet,
+		&i.ResultIsAiGenerated,
+		&i.AiConfidenceScore,
+		&i.DisputeCodes,
+		&i.DisputedReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateCollationResultStatus = `-- name: UpdateCollationResultStatus :one
+UPDATE collation_results
+SET
+  status          = $2,
+  dispute_codes   = $3,
+  disputed_reason = $4,
+  updated_at      = NOW()
+WHERE id = $1
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, dispute_codes, disputed_reason, created_at, updated_at
+`
+
+type UpdateCollationResultStatusParams struct {
+	ID             int64       `json:"id"`
+	Status         string      `json:"status"`
+	DisputeCodes   []string    `json:"dispute_codes"`
+	DisputedReason pgtype.Text `json:"disputed_reason"`
+}
+
+func (q *Queries) UpdateCollationResultStatus(ctx context.Context, arg UpdateCollationResultStatusParams) (CollationResult, error) {
+	row := q.db.QueryRow(ctx, updateCollationResultStatus,
+		arg.ID,
+		arg.Status,
+		arg.DisputeCodes,
+		arg.DisputedReason,
+	)
+	var i CollationResult
+	err := row.Scan(
+		&i.ID,
+		&i.ElectionID,
+		&i.ElectionGroupID,
+		&i.SubmittedBy,
+		&i.PartyID,
+		&i.FormType,
+		&i.RoleType,
+		&i.StateID,
+		&i.SenatorialDistrictID,
+		&i.FederalConstituencyID,
+		&i.StateConstituencyID,
+		&i.LgaID,
+		&i.WardID,
+		&i.RegisteredVoters,
+		&i.AccreditedVoters,
+		&i.VotesCast,
+		&i.ValidVotes,
+		&i.RejectedVotes,
+		&i.CandidateResults,
+		&i.ResultSheetImageUrl,
+		&i.ResultSheetVideoUrl,
+		&i.SerialNumber,
+		&i.SheetDate,
+		&i.CollationOfficerName,
+		&i.HasCollationOfficerSignature,
+		&i.Status,
+		&i.AiExtractedData,
+		&i.IsValidResultSheet,
+		&i.ResultIsAiGenerated,
+		&i.AiConfidenceScore,
+		&i.DisputeCodes,
+		&i.DisputedReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

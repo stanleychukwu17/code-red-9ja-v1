@@ -41,7 +41,13 @@ export function UploadResultGuidanceStep({ formType = "EC8A" }: { formType?: Res
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-c-90">Clear photo of the {sheet}</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Capture a sharp, well-lit photo matching the perfect example below.
+                  {formType === "EC8A" ? (
+                    "Capture a sharp, well-lit photo matching the perfect example below."
+                  ) : (
+                    <>
+                      Capture the page showing the <span className="font-semibold text-c-90">TOTAL NO. OF VOTES</span> row and the collation officer&apos;s stamp/signature.
+                    </>
+                  )}
                 </p>
               </div>
             </div>

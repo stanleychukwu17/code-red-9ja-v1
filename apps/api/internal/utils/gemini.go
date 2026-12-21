@@ -112,6 +112,50 @@ var resultExtractionSchema = &genai.Schema{
 	},
 }
 
+// downloadResultSheetImage fetches image bytes and MIME type from a URL, respecting context cancellation.
+func downloadResultSheetImage(ctx context.Context, imageURL string) ([]byte, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to create image request: %w", err)
+	}
+
+	imgResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to download result sheet image: %w", err)
+	}
+	defer imgResp.Body.Close()
+
+	if imgResp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("failed to fetch image, status code: %d", imgResp.StatusCode)
+	}
+
+	imgBytes, err := io.ReadAll(imgResp.Body)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to read image body: %w", err)
+	}
+
+	// Extract MIME type without parameters
+	mimeType := strings.TrimSpace(strings.Split(imgResp.Header.Get("Content-Type"), ";")[0])
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		mimeType = http.DetectContentType(imgBytes)
+	}
+
+	return imgBytes, mimeType, nil
+}
+
+// stripMarkdownJSONFence removes optional ```json / ``` wrappers returned by Gemini.
+func stripMarkdownJSONFence(raw string) string {
+	raw = strings.TrimSpace(raw)
+
+	if trimmed, ok := strings.CutPrefix(raw, "```json"); ok {
+		raw = strings.TrimSuffix(trimmed, "```")
+	} else if trimmed, ok := strings.CutPrefix(raw, "```"); ok {
+		raw = strings.TrimSuffix(trimmed, "```")
+	}
+
+	return strings.TrimSpace(raw)
+}
+
 // ExtractPollingUnitResultFromImage downloads an image from a URL and uses Gemini to extract the vote counts.
 // If modelName is empty, it falls back to "gemini-3.8-flash".
 func ExtractPollingUnitResultFromImage(ctx context.Context, apiKey, modelName, imageURL string, lowThinking bool) (*GeminiExtractedResult, []byte, error) {
@@ -120,33 +164,9 @@ func ExtractPollingUnitResultFromImage(ctx context.Context, apiKey, modelName, i
 	}
 
 	// 1. Download the image bytes (respecting context deadline/cancellation)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	imgBytes, mimeType, err := downloadResultSheetImage(ctx, imageURL)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create image request: %w", err)
-	}
-
-	// Fetch image from URL
-	imgResp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to download result sheet image: %w", err)
-	}
-	defer imgResp.Body.Close()
-
-	// Ensure the image request succeeded
-	if imgResp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("failed to fetch image, status code: %d", imgResp.StatusCode)
-	}
-
-	// Read raw image bytes into memory
-	imgBytes, err := io.ReadAll(imgResp.Body)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to read image body: %w", err)
-	}
-
-	// Extract MIME type without parameters
-	mimeType := strings.TrimSpace(strings.Split(imgResp.Header.Get("Content-Type"), ";")[0])
-	if mimeType == "" || mimeType == "application/octet-stream" {
-		mimeType = http.DetectContentType(imgBytes)
+		return nil, nil, err
 	}
 
 	// 2. Initialize Gemini Client
@@ -194,14 +214,7 @@ func ExtractPollingUnitResultFromImage(ctx context.Context, apiKey, modelName, i
 		return nil, nil, errors.New("gemini returned an empty response")
 	}
 
-	// Sometimes Gemini wraps JSON in markdown blocks even with JSON mime type
-	rawJSON = strings.TrimSpace(rawJSON)
-	if trimmed, ok := strings.CutPrefix(rawJSON, "```json"); ok {
-		rawJSON = strings.TrimSuffix(trimmed, "```")
-	} else if trimmed, ok := strings.CutPrefix(rawJSON, "```"); ok {
-		rawJSON = strings.TrimSuffix(trimmed, "```")
-	}
-	rawJSON = strings.TrimSpace(rawJSON)
+	rawJSON = stripMarkdownJSONFence(rawJSON)
 
 	var extractedData GeminiExtractedResult
 	if err := json.Unmarshal([]byte(rawJSON), &extractedData); err != nil {

@@ -83,3 +83,37 @@ WHERE election_group_id = sqlc.arg('election_group_id')
   AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id'))
 ORDER BY created_at DESC
 LIMIT sqlc.arg('limit_count') OFFSET sqlc.arg('offset_count');
+
+-- name: UpdateCollationResultAIExtraction :one
+UPDATE collation_results
+SET
+  registered_voters               = $2,
+  accredited_voters               = $3,
+  votes_cast                      = $4,
+  valid_votes                     = $5,
+  rejected_votes                  = $6,
+  candidate_results               = $7,
+  serial_number                   = $8,
+  sheet_date                      = $9,
+  collation_officer_name          = $10,
+  has_collation_officer_signature = $11,
+  status                          = $12,
+  ai_extracted_data               = $13,
+  is_valid_result_sheet           = $14,
+  result_is_ai_generated          = $15,
+  ai_confidence_score             = $16,
+  dispute_codes                   = $17,
+  disputed_reason                 = $18,
+  updated_at                      = NOW()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateCollationResultStatus :one
+UPDATE collation_results
+SET
+  status          = $2,
+  dispute_codes   = $3,
+  disputed_reason = $4,
+  updated_at      = NOW()
+WHERE id = $1
+RETURNING *;

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db/queries"
+	"free9ja/api/internal/utils"
+	"free9ja/api/internal/worker"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,14 +20,16 @@ import (
 var ErrDuplicateCollationResult = errors.New("you have already submitted this collation result for this election")
 
 type Service struct {
-	queries *queries.Queries
-	pool    *pgxpool.Pool
+	queries     *queries.Queries
+	pool        *pgxpool.Pool
+	distributor worker.TaskDistributor
 }
 
-func NewService(q *queries.Queries, pool *pgxpool.Pool) *Service {
+func NewService(q *queries.Queries, pool *pgxpool.Pool, distributor worker.TaskDistributor) *Service {
 	return &Service{
-		queries: q,
-		pool:    pool,
+		queries:     q,
+		pool:        pool,
+		distributor: distributor,
 	}
 }
 
@@ -69,21 +74,21 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 		if input.WardID == nil || *input.WardID <= 0 || input.LgaID == nil || *input.LgaID <= 0 {
 			return queries.CollationResult{}, errors.New("ward_id and lga_id are required for ward collation results (EC8B)")
 		}
-		wardID = pgtype.Int4{Int32: *input.WardID, Valid: true}
-		lgaID = pgtype.Int4{Int32: *input.LgaID, Valid: true}
+		wardID = utils.PgInt4FromPtr(input.WardID)
+		lgaID = utils.PgInt4FromPtr(input.LgaID)
 
 	case constants.RoleLgaElectionSupervisor:
 		formType = "EC8C"
 		if input.LgaID == nil || *input.LgaID <= 0 {
 			return queries.CollationResult{}, errors.New("lga_id is required for LGA collation results (EC8C)")
 		}
-		lgaID = pgtype.Int4{Int32: *input.LgaID, Valid: true}
-		wardID = pgtype.Int4{Valid: false} // must be NULL per DB constraint
+		lgaID = utils.PgInt4FromPtr(input.LgaID)
+		wardID = utils.PgInt4Null() // must be NULL per DB constraint
 
 	case constants.RoleStateElectionSupervisor:
 		formType = "EC8D"
-		lgaID = pgtype.Int4{Valid: false}  // must be NULL per DB constraint
-		wardID = pgtype.Int4{Valid: false} // must be NULL per DB constraint
+		lgaID = utils.PgInt4Null()  // must be NULL per DB constraint
+		wardID = utils.PgInt4Null() // must be NULL per DB constraint
 
 	default:
 		return queries.CollationResult{}, fmt.Errorf("invalid supervisor role type: %s", input.RoleType)
@@ -123,7 +128,26 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 		ResultSheetVideoUrl:   videoURL,
 	}
 
-	return s.queries.SubmitCollationResult(ctx, params)
+	// Save the result to the database
+	result, err := s.queries.SubmitCollationResult(ctx, params)
+	if err != nil {
+		return queries.CollationResult{}, err
+	}
+
+	// Enqueue Phase 1 Gemini AI extraction (header, footer, and TOTAL NO. OF VOTES row only)
+	if err := s.distributor.DistributeTaskExtractCollationResultAI(context.Background(), &worker.ExtractCollationResultAIPayload{
+		ResultID:            result.ID,
+		ElectionID:          result.ElectionID,
+		FormType:            result.FormType,
+		StateID:             result.StateID,
+		LgaID:               result.LgaID.Int32,
+		WardID:              result.WardID.Int32,
+		ResultSheetImageURL: input.ResultSheetImageURL,
+	}); err != nil {
+		slog.Error("failed to enqueue collation AI extraction task", "result_id", result.ID, "form_type", result.FormType, "err", err)
+	}
+
+	return result, nil
 }
 
 // GetCollationResultByID fetches a single collation result by ID.

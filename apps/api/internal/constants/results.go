@@ -37,6 +37,7 @@ const (
 	DisputeCodeAIExtractionFailed          = "ai_extraction_failed"
 	DisputeCodeAIGeneratedImage            = "ai_generated_image"
 	DisputeCodeInvalidEC8AForm             = "invalid_ec8a_form"
+	DisputeCodeInvalidCollationForm        = "invalid_collation_form"
 	DisputeCodeVoteArithmeticMismatch      = "vote_arithmetic_mismatch"
 	DisputeCodeUsedBallotsMismatch         = "used_ballots_mismatch"
 	DisputeCodeNoPartyScores               = "no_party_scores"

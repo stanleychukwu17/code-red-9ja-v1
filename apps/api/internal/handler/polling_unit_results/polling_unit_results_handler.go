@@ -170,10 +170,10 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// =========================================================================
+	// 1. Polling Unit Agent Flow -> polling_unit_results (Form EC8A)
+	// =========================================================================
 	if req.AssignmentID != nil && *req.AssignmentID > 0 {
-		// =========================================================================
-		// 1. Polling Unit Agent Flow -> polling_unit_results (Form EC8A)
-		// =========================================================================
 		if req.PollingUnitID <= 0 {
 			h.utils.RespondError(w, http.StatusBadRequest, "polling_unit_id is required for polling unit agent results")
 			return
@@ -279,6 +279,7 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 	var wardID *int32
 	var partyID int16
 
+	// Pick the user's supervisor role and area
 	if supRes != nil {
 		if supRes.WardSupervisor != nil && supRes.WardSupervisor.ID > 0 {
 			roleType = constants.RoleWardElectionSupervisor
@@ -300,6 +301,8 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			stateID = supRes.StateSupervisor.StateID
 		}
 	}
+
+	// Stop if the user has no supervisor job
 	if roleType == "" {
 		h.utils.RespondError(w, http.StatusForbidden, "You do not have an active assignment for this election")
 		return
@@ -309,11 +312,14 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 	var electionAllowed bool
 	switch roleType {
 	case constants.RoleWardElectionSupervisor:
+		// Get elections for this ward
 		wardElections, wErr := h.electionsService.GetElectionsForWard(r.Context(), req.ElectionGroupID, *wardID)
 		if wErr != nil {
 			h.utils.RespondError(w, http.StatusInternalServerError, "Failed to verify eligible elections: "+wErr.Error())
 			return
 		}
+
+		// Check if this election is in the ward
 		for _, e := range wardElections {
 			if e.ID == req.ElectionID {
 				electionAllowed = true
@@ -321,11 +327,14 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case constants.RoleLgaElectionSupervisor:
+		// Get elections for this LGA
 		lgaElections, lErr := h.electionsService.GetElectionsForLGA(r.Context(), req.ElectionGroupID, *lgaID)
 		if lErr != nil {
 			h.utils.RespondError(w, http.StatusInternalServerError, "Failed to verify eligible elections: "+lErr.Error())
 			return
 		}
+
+		// Check if this election is in the LGA
 		for _, e := range lgaElections {
 			if e.ID == req.ElectionID {
 				electionAllowed = true
@@ -333,11 +342,14 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case constants.RoleStateElectionSupervisor:
+		// Get elections for this state
 		stateElections, sErr := h.electionsService.GetElectionsForState(r.Context(), req.ElectionGroupID, stateID)
 		if sErr != nil {
 			h.utils.RespondError(w, http.StatusInternalServerError, "Failed to verify eligible elections: "+sErr.Error())
 			return
 		}
+
+		// Check if this election is in the state
 		for _, e := range stateElections {
 			if e.ID == req.ElectionID {
 				electionAllowed = true
@@ -345,6 +357,8 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+
+	// Block if the election is not in their area
 	if !electionAllowed {
 		h.utils.RespondError(w, http.StatusForbidden, "This election does not apply to your assigned collation scope")
 		return
@@ -365,6 +379,7 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Save the supervisor's result
 	collationResult, err := h.collationService.SubmitCollationResult(r.Context(), collation_results.SubmitCollationResultInput{
 		UserID:                claims.UserID,
 		ElectionID:            req.ElectionID,

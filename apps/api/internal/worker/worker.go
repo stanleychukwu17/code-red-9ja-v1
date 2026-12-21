@@ -33,6 +33,7 @@ type TaskProcessor interface {
 	Shutdown()
 	ProcessTaskCalculateFinalResult(ctx context.Context, task *asynq.Task) error
 	ProcessTaskExtractPUResultAI(ctx context.Context, task *asynq.Task) error
+	ProcessTaskExtractCollationResultAI(ctx context.Context, task *asynq.Task) error
 	ProcessTaskDeleteAsset(ctx context.Context, task *asynq.Task) error
 	ProcessTaskEnrollAgentInCampaignGroup(ctx context.Context, task *asynq.Task) error
 	ProcessTaskRemoveAgentFromCampaignGroup(ctx context.Context, task *asynq.Task) error
@@ -127,6 +128,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(TaskCalculateFinalResult, redisTaskProcessor.ProcessTaskCalculateFinalResult)
 	mux.HandleFunc(TaskExtractPUResultAI, redisTaskProcessor.ProcessTaskExtractPUResultAI)
+	mux.HandleFunc(TaskExtractCollationResultAI, redisTaskProcessor.ProcessTaskExtractCollationResultAI)
 	mux.HandleFunc(TaskDeleteAsset, redisTaskProcessor.ProcessTaskDeleteAsset)
 	mux.HandleFunc(TaskCheckOrphanFile, redisTaskProcessor.ProcessTaskCheckOrphanFile)
 	mux.HandleFunc(TaskEnrollAgentInCampaignGroup, redisTaskProcessor.ProcessTaskEnrollAgentInCampaignGroup)

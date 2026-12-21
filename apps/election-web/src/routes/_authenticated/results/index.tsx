@@ -66,8 +66,6 @@ function ResultsPage() {
     onClick: () => setActiveTab(tab.id),
   }));
 
-  const activeLabel = RESULTS_TABS.find((t) => t.id === activeTab)?.label ?? "Results";
-
   return (
     <PageWrapper>
       <PageHeader onBackClick={() => navigate({ to: "/" })} />
@@ -129,18 +127,6 @@ function ResultsPage() {
             }));
           }}
         />
-
-        <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-3">
-          <div className="size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
-            <FileCheck className="size-6" />
-          </div>
-          <p className="text-sm font-semibold text-foreground">
-            {activeLabel} coming soon
-          </p>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Live polling unit tallies and collated election results will appear here.
-          </p>
-        </div>
       </div>
     </PageWrapper>
   );

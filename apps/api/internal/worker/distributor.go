@@ -13,6 +13,8 @@ type TaskDistributor interface {
 	DistributeTaskCalculateFinalResult(ctx context.Context, payload *CalculateFinalResultPayload, opts ...asynq.Option) error
 	// PU result AI extraction
 	DistributeTaskExtractPUResultAI(ctx context.Context, payload *ExtractPUResultAIPayload, opts ...asynq.Option) error
+	// Collation result (EC8B/EC8C/EC8D) Phase 1 AI extraction
+	DistributeTaskExtractCollationResultAI(ctx context.Context, payload *ExtractCollationResultAIPayload, opts ...asynq.Option) error
 	// Asset cleanup task
 	DistributeTaskDeleteAsset(ctx context.Context, payload *DeleteAssetPayload, opts ...asynq.Option) error
 	DistributeTaskCheckOrphanFile(ctx context.Context, payload *CheckOrphanFilePayload, opts ...asynq.Option) error

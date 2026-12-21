@@ -560,6 +560,8 @@ type Querier interface {
 	UpdateApplicationStatus(ctx context.Context, arg UpdateApplicationStatusParams) (PartyAgentApplication, error)
 	UpdateAssetFolder(ctx context.Context, arg UpdateAssetFolderParams) (AssetFolder, error)
 	UpdateAssignmentTracking(ctx context.Context, arg UpdateAssignmentTrackingParams) (UpdateAssignmentTrackingRow, error)
+	UpdateCollationResultAIExtraction(ctx context.Context, arg UpdateCollationResultAIExtractionParams) (CollationResult, error)
+	UpdateCollationResultStatus(ctx context.Context, arg UpdateCollationResultStatusParams) (CollationResult, error)
 	UpdateElectionCandidatePrincipal(ctx context.Context, arg UpdateElectionCandidatePrincipalParams) (ElectionCandidate, error)
 	UpdateElectionCandidateRunningMate(ctx context.Context, arg UpdateElectionCandidateRunningMateParams) (ElectionCandidate, error)
 	UpdateElectionGroup(ctx context.Context, arg UpdateElectionGroupParams) (ElectionGroup, error)
