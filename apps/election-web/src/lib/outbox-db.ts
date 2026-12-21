@@ -277,3 +277,54 @@ export async function removeResultFromOutbox(id: string): Promise<void> {
     request.onerror = () => reject(request.error);
   });
 }
+
+// Count unsynced situation updates and result uploads waiting in IndexedDB
+export async function getPendingOutboxCounts(): Promise<{ updates: number; results: number; total: number }> {
+  const db = await openDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([UPDATES_STORE_NAME, RESULTS_STORE_NAME], "readonly");
+    let updates = 0;
+    let results = 0;
+
+    const updatesReq = tx.objectStore(UPDATES_STORE_NAME).count();
+    const resultsReq = tx.objectStore(RESULTS_STORE_NAME).count();
+
+    updatesReq.onsuccess = () => {
+      updates = updatesReq.result;
+    };
+    resultsReq.onsuccess = () => {
+      results = resultsReq.result;
+    };
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve({ updates, results, total: updates + results });
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
+// Clear all offline outbox object stores cleanly without deleteDatabase blocking
+export async function clearOutbox(): Promise<void> {
+  const db = await openDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([UPDATES_STORE_NAME, RESULTS_STORE_NAME], "readwrite");
+    tx.objectStore(UPDATES_STORE_NAME).clear();
+    tx.objectStore(RESULTS_STORE_NAME).clear();
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}

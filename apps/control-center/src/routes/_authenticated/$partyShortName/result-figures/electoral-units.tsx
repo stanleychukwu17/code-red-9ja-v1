@@ -22,11 +22,7 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/result-fig
 function ResultFiguresElectoralUnitsPage() {
   const { selectedElection } = useElection();
 
-  const [drillDown, setDrillDown] = useState<{
-    stateId?: number;
-    lgaId?: number;
-    wardId?: number;
-  }>({});
+  const [drillDown, setDrillDown] = useState<{ stateId?: number; lgaId?: number; wardId?: number }>({});
 
   // Reset local drill-down when active election changes
   useEffect(() => {
@@ -37,24 +33,13 @@ function ResultFiguresElectoralUnitsPage() {
   const lgaId = drillDown.lgaId ?? (selectedElection?.lga_id as number | undefined) ?? undefined;
   const wardId = drillDown.wardId ?? (selectedElection?.ward_id as number | undefined) ?? undefined;
 
+  // Pick the title for what we are viewing
+  const computedTitle = wardId ? "Polling Units" : lgaId ? "Wards" : stateId ? "LGAs" : "States";
+
   const fetchBreakdown = useServerFn(getElectoralUnitsBreakdown);
-
-  const computedTitle = wardId
-    ? "Polling Units"
-    : lgaId
-      ? "Wards"
-      : stateId
-        ? "LGAs"
-        : "States";
-
   const { data, isLoading } = useQuery({
-    queryKey: [
-      "result-figures-electoral-units",
-      selectedElection?.id,
-      wardId,
-      lgaId,
-      stateId,
-    ],
+    // Reload data when the election or area changes
+    queryKey: ["result-figures-electoral-units", selectedElection?.id, wardId, lgaId, stateId],
     queryFn: async () => {
       if (!selectedElection?.id) return null;
       return fetchBreakdown({

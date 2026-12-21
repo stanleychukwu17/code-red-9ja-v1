@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import { AppSidebarShell, type AppSidebarItem } from "@repo/ui/components/custom/AppSidebar";
 import HomeIcon from "@repo/ui/icons/navbar/home-icon";
 import HomeSolidIcon from "@repo/ui/icons/navbar/home-solid-icon";
@@ -21,6 +22,7 @@ import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { updateSiteState } from "@/redux/slice/siteSlice";
 import { updateAuthState } from "@/redux/slice/authSlice";
 import { logoutUser, checkIfRefreshTokenInCookie } from "#/lib/server/auth/auth";
+import { clearOutbox, getPendingOutboxCounts } from "#/lib/outbox-db";
 import { APP_URL } from "#/lib/config";
 import LoadElectionSession from "#/components/LoadElectionSession";
 
@@ -161,12 +163,57 @@ function AuthenticatedRoutes() {
   }, []);
 
   const handleLogout = async () => {
+    // Only clear IndexedDB after we confirm the outbox was inspected and is empty
+    let canClearOutbox = false;
+
+    // Refuse logout if any offline updates or result uploads are still waiting to sync
+    try {
+      // Count pending result uploads and situation updates in IndexedDB
+      const counts = await getPendingOutboxCounts();
+
+      if (counts.total > 0) {
+        const parts: string[] = [];
+
+        // Include unsynced result count when present
+        if (counts.results > 0) {
+          parts.push(`${counts.results} unsynced ${counts.results === 1 ? "result" : "results"}`);
+        }
+
+        // Include unsynced update count when present
+        if (counts.updates > 0) {
+          parts.push(`${counts.updates} unsynced ${counts.updates === 1 ? "update" : "updates"}`);
+        }
+
+        toast.error(`Cannot log out yet: you have ${parts.join(" and ")} waiting to upload. Please connect to the internet and wait for them to sync.`);
+        return;
+      }
+
+      // Safe to clear IndexedDB after logout since nothing is pending
+      canClearOutbox = true;
+    } catch (e) {
+      console.warn("Could not inspect offline outbox before logout:", e);
+    }
+
+    // End the server session and clear auth cookies
     try {
       await logoutUser();
     } catch (e) {
       console.error(e);
     }
+
+    // Only wipe IndexedDB when we verified there are zero unsynced items waiting
+    if (canClearOutbox) {
+      try {
+        await clearOutbox();
+      } catch (e) {
+        console.warn("Failed to clear offline outbox on logout:", e);
+      }
+    }
+
+    // Reset the logged-in user in Redux state
     dispatch(updateAuthState({ user: null }));
+
+    // Clear all cached React Query data for the previous user
     queryClient.clear();
   };
 

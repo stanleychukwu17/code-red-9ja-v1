@@ -1,6 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Video } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPadding, DialogTitle } from "@repo/ui/components/dialog";
+import { ArrowRight } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -21,6 +20,8 @@ import { convertToWebP } from "@repo/ui/lib/image";
 import { DescriptiveText, TitleText } from "@repo/ui/components/custom/Texts";
 import { ElectionResultCard, type ElectionMediaState } from "./components/ElectionResultCard";
 import { AssignmentsLoadingScreen, NoActiveElectionGroup, NoEligibleElections, ResultUploadUnavailable } from "./components/UploadResultGuard";
+import { UploadResultGuidanceStep } from "./components/UploadResultGuidanceStep";
+import { MissingVideoDialog } from "./components/MissingVideoDialog";
 
 export const Route = createFileRoute("/_authenticated/upload-result/")({
   head: () => getPageHeader({ title: "Upload Election Results" }),
@@ -76,14 +77,13 @@ function UploadResultFlow() {
   const { data: existingResultsRes } = useQuery({
     queryKey: QUERY_KEYS.pollingUnitResults(selectedElectionGroup?.id, pollingUnitId),
     enabled: !!selectedElectionGroup?.id && !!pollingUnitId,
-    queryFn: () =>
-      getPollingUnitResults({
-        data: {
-          election_group_id: selectedElectionGroup!.id,
-          polling_unit_id: pollingUnitId!,
-          limit: 50,
-        },
-      }),
+    queryFn: () => getPollingUnitResults({
+      data: {
+        election_group_id: selectedElectionGroup!.id,
+        polling_unit_id: pollingUnitId!,
+        limit: 50,
+      },
+    }),
     staleTime: Infinity,
   });
 
@@ -295,35 +295,7 @@ function UploadResultFlow() {
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto pb-32">
         {/* STEP 1: Visual Guidance & Reference Example */}
-        {step === 1 && (
-          <div className="px-4 flex flex-col gap-6 max-w-160 mx-auto">
-            <div className="space-y-2 mt-2">
-              <TitleText
-                text="Take a clear picture of the Final Result Sheet"
-                size="lg"
-                className="text-c-90"
-              />
-              <DescriptiveText
-                text="It needs to be as clear as the perfect example below"
-                size="sm"
-              />
-            </div>
-
-            {/* Visual reference showing an ideal INEC Form EC8A capture */}
-            <div className="space-y-3">
-              <p className="text-[15px] font-bold text-c-80">
-                Perfect Example:
-              </p>
-              <div className="rounded-2xl overflow-hidden border-[1.5px] border-c-90">
-                <img
-                  src="https://res.cloudinary.com/dhtcwqsx4/image/upload/v1784365430/Free9ja/pictures/Example_-_Election_Result_zcloos.webp"
-                  alt="Result sheet example"
-                  className="w-full object-cover"
-                />
-              </div>
-            </div>
-          </div>
-        )}
+        {step === 1 && <UploadResultGuidanceStep />}
 
         {/* STEP 2: Elections Under Watch with Image & Video Upload Actions */}
         {step === 2 && (
@@ -415,57 +387,26 @@ function UploadResultFlow() {
       />
 
       {/* Warning dialog when submitting without a verification video */}
-      <Dialog
-        open={videoWarningElectionId !== null}
-        onOpenChange={(open) => !open && setVideoWarningElectionId(null)}
-      >
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Video className="size-4 text-emerald-500" />
-              No video attached
-            </DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed pt-1">
-              {videoWarningElectionId !== null && disruptedByElection[videoWarningElectionId]
-                ? "If it is safe to do so, please attach a short video of the disruption or cancellation notice as evidence — it helps verify the incident faster. You won't be able to add a video after submitting."
-                : "Please attach a short 5s to 15s video of the signed result sheet if you can — it speeds up verification and reward approval. You won't be able to add a video after submitting."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPadding className="pt-0">
-            <DialogFooter className="flex-col sm:flex-row gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto rounded-full"
-                onClick={() => {
-                  const targetId = videoWarningElectionId;
-                  setVideoWarningElectionId(null);
-                  if (targetId !== null) {
-                    submitMutation.mutate(targetId);
-                  }
-                }}
-              >
-                Skip &amp; Submit
-              </Button>
-              <Button
-                type="button"
-                variant="black"
-                className="w-full sm:w-auto rounded-full gap-1.5"
-                onClick={() => {
-                  const targetId = videoWarningElectionId;
-                  setVideoWarningElectionId(null);
-                  if (targetId !== null) {
-                    triggerMediaPicker(targetId, "video");
-                  }
-                }}
-              >
-                <Video className="size-4" />
-                Attach Video
-              </Button>
-            </DialogFooter>
-          </DialogPadding>
-        </DialogContent>
-      </Dialog>
+      {videoWarningElectionId !== null && (
+        <MissingVideoDialog
+          isDisrupted={Boolean(disruptedByElection[videoWarningElectionId])}
+          onClose={() => setVideoWarningElectionId(null)}
+
+          // Close the popup and send without a video
+          onSkipAndSubmit={() => {
+            const targetId = videoWarningElectionId;
+            setVideoWarningElectionId(null);
+            submitMutation.mutate(targetId);
+          }}
+
+          // Close the popup and open the video picker
+          onAttachVideo={() => {
+            const targetId = videoWarningElectionId;
+            setVideoWarningElectionId(null);
+            triggerMediaPicker(targetId, "video");
+          }}
+        />
+      )}
 
       {/* Step 1 Sticky Footer: Next button */}
       {step === 1 && (
