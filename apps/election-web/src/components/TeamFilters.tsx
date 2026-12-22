@@ -26,10 +26,18 @@ export type TeamFiltersProps = {
   onWardChange?: (ward: Ward | null) => void;
   onPollingUnitChange?: (pu: PollingUnit | null) => void;
   showAllPollingUnits?: boolean;
+  /** Controls which territory dropdowns are visible (defaults to "pu" = all 4). */
+  level?: "pu" | "ward" | "lga" | "state";
 };
 
 // 2x2 geographic territory filters
-export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange, showAllPollingUnits }: TeamFiltersProps) {
+export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange, showAllPollingUnits, level = "pu" }: TeamFiltersProps) {
+  // Show only the dropdowns relevant to the active tier (State is always shown)
+  const showLga = level === "pu" || level === "ward" || level === "lga";
+  const showWard = level === "pu" || level === "ward";
+  const showPu = level === "pu";
+
+  // Shared button style for all territory dropdown triggers
   const triggerClass =
     "w-full h-10 px-4 rounded-lg bg-sidebar-softer text-sm font-semibold text-foreground border-0 ring-0 shadow-none hover:bg-hover-10 justify-between";
 
@@ -57,46 +65,52 @@ export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onW
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-semibold text-foreground">LGA</label>
-        <SelectLga
-          selectedId={filters.lgaId ?? undefined}
-          stateId={filters.stateId ? Number(filters.stateId) : undefined}
-          disabled={isLgaDisabled}
-          update={(lgaObj) => onLgaChange?.(lgaObj)}
-          fetchLGAs={getLGAs}
-          size="sm"
-          className={triggerClass}
-        />
-      </div>
+      {showLga && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-semibold text-foreground">LGA</label>
+          <SelectLga
+            selectedId={filters.lgaId ?? undefined}
+            stateId={filters.stateId ? Number(filters.stateId) : undefined}
+            disabled={isLgaDisabled}
+            update={(lgaObj) => onLgaChange?.(lgaObj)}
+            fetchLGAs={getLGAs}
+            size="sm"
+            className={triggerClass}
+          />
+        </div>
+      )}
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-semibold text-foreground">Ward</label>
-        <SelectWard
-          selectedId={filters.wardId ?? undefined}
-          stateId={filters.stateId ? Number(filters.stateId) : undefined}
-          lgaId={filters.lgaId ? Number(filters.lgaId) : undefined}
-          disabled={isWardDisabled}
-          update={(wardObj) => onWardChange?.(wardObj)}
-          fetchWards={getWards}
-          size="sm"
-          className={triggerClass}
-        />
-      </div>
+      {showWard && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-semibold text-foreground">Ward</label>
+          <SelectWard
+            selectedId={filters.wardId ?? undefined}
+            stateId={filters.stateId ? Number(filters.stateId) : undefined}
+            lgaId={filters.lgaId ? Number(filters.lgaId) : undefined}
+            disabled={isWardDisabled}
+            update={(wardObj) => onWardChange?.(wardObj)}
+            fetchWards={getWards}
+            size="sm"
+            className={triggerClass}
+          />
+        </div>
+      )}
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-semibold text-foreground">Polling unit</label>
-        <SelectPollingUnit
-          selectedId={filters.pollingUnitId ?? undefined}
-          ward_id={filters.wardId ? Number(filters.wardId) : undefined}
-          disabled={isPuDisabled}
-          showAll={showAllPollingUnits}
-          update={(puObj) => onPollingUnitChange?.(puObj)}
-          fetchPollingUnits={getPollingUnits}
-          size="sm"
-          className={triggerClass}
-        />
-      </div>
+      {showPu && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-semibold text-foreground">Polling unit</label>
+          <SelectPollingUnit
+            selectedId={filters.pollingUnitId ?? undefined}
+            ward_id={filters.wardId ? Number(filters.wardId) : undefined}
+            disabled={isPuDisabled}
+            showAll={showAllPollingUnits}
+            update={(puObj) => onPollingUnitChange?.(puObj)}
+            fetchPollingUnits={getPollingUnits}
+            size="sm"
+            className={triggerClass}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "#/lib/config";
 import { getParties } from "#/lib/server/parties";
@@ -32,7 +33,20 @@ export const partiesQueryOptions = (options?: { enabled?: boolean }) => queryOpt
 
 /**
  * Custom hook to fetch all political parties with standardized shared caching.
+ * Also exposes `partyLogos` (upper-cased short_name -> logo URL) for quick lookups.
  */
 export function useParties(options?: { enabled?: boolean }) {
-  return useQuery(partiesQueryOptions(options));
+  const query = useQuery(partiesQueryOptions(options));
+
+  const partyLogos = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of query.data ?? []) {
+      if (p?.short_name && p?.logo) {
+        map[String(p.short_name).trim().toUpperCase()] = String(p.logo);
+      }
+    }
+    return map;
+  }, [query.data]);
+
+  return { ...query, partyLogos };
 }

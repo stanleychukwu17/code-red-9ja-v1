@@ -821,6 +821,8 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 
 			targetPU = scope.puID
 		} else if reqPU == nil {
+			// if reqPu is nil, the supervisor might be trying to see the total result from all PU in they area
+
 			// Determine deepest authorized rollup scope (ward -> lga -> state)
 			var (
 				rollupScopeType string

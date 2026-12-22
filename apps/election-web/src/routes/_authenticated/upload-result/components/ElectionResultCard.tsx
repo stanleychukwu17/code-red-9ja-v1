@@ -23,6 +23,16 @@ const DISRUPTION_OPTIONS = [
   { code: "other", label: "Other" },
 ] as const;
 
+
+// Maps an election name + base form tier (EC8A–EC8D) to the exact INEC sub-form label shown on the card
+// so agents holding multiple sheets at once don't swap e.g. EC8A(I) into the Presidential EC8A slot.
+function getFormCodeLabel(formType: ResultFormType, electionName: string): string {
+  const n = electionName.toLowerCase();
+  if (n.includes("house of rep")) return `${formType}(II)`;
+  if (n.includes("senator") || n.includes("assembly")) return `${formType}(I)`;
+  return formType;
+}
+
 type ElectionResultCardProps = {
   election: { id: number; name: string };
   formType?: ResultFormType;
@@ -61,6 +71,7 @@ export function ElectionResultCard({
   onSubmit,
 }: ElectionResultCardProps) {
   const isPollingUnitForm = formType === "EC8A";
+  const formCodeLabel = getFormCodeLabel(formType, election.name);
   const effectiveDisrupted = isPollingUnitForm && isDisrupted;
   const canSubmit = effectiveDisrupted
     ? Boolean(disruptionCode) || disruptionReason.trim().length > 0 || Boolean(media?.image || media?.video)
@@ -69,8 +80,13 @@ export function ElectionResultCard({
   return (
     <div className="bg-sidebar-mobile/60 rounded-2xl p-4 flex flex-col gap-4">
       {/* Election title & status */}
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-base font-bold text-c-90">{election.name}</h3>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-c-90">{election.name}</h3>
+          <span className="mt-1 inline-block rounded-md bg-sidebar-mobile px-2 py-0.5 text-[11px] font-bold text-c-80">
+            Form {formCodeLabel}
+          </span>
+        </div>
         {isSubmitted ? (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full shrink-0">
             <CheckCircle2 className="size-3.5" />

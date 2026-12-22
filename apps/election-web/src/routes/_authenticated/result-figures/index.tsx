@@ -5,13 +5,14 @@ import { getPageHeader } from "#/lib/shared/meta";
 import { PageHeader } from "#/components/Headers";
 import { PageWrapper } from "#/components/Wrappers";
 import { useAssignments } from "#/hooks/useAssignments";
+import { useParties } from "#/hooks/useParties";
 import { QUERY_KEYS } from "#/lib/config";
 import { getResultFigures, type ResultFigureDetail } from "#/lib/server/polling_unit_results";
 import { HeaderAccent } from "@repo/ui/components/header-accent";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
 import { FilterSelect } from "@repo/ui/components/selects/filter-select";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileCheck, Landmark, Loader2, Map, MapPin } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, FileCheck, Landmark, Loader2, Map, MapPin } from "lucide-react";
 import { TeamFilters, type TeamFilterValues } from "#/components/TeamFilters";
 
 export const Route = createFileRoute("/_authenticated/result-figures/")({
@@ -20,10 +21,10 @@ export const Route = createFileRoute("/_authenticated/result-figures/")({
 });
 
 const RESULT_FIGURES_TABS = [
-  { id: "pu", label: "PU results", icon: FileCheck },
-  { id: "ward", label: "Ward results", icon: MapPin },
-  { id: "lga", label: "LGA results", icon: Map },
-  { id: "state", label: "State results", icon: Landmark },
+  { id: "pu", label: "PU results", formType: "EC8A", icon: FileCheck },
+  { id: "ward", label: "Ward results", formType: "EC8B", icon: MapPin },
+  { id: "lga", label: "LGA results", formType: "EC8C", icon: Map },
+  { id: "state", label: "State results", formType: "EC8D", icon: Landmark },
 ] as const;
 
 type ResultFiguresTabId = (typeof RESULT_FIGURES_TABS)[number]["id"];
@@ -69,6 +70,7 @@ function ResultFiguresPage() {
   const ward_id = supervisorAssignment?.data?.ward_id ?? pollingUnitAssignment?.ward_id;
   const polling_unit_id = pollingUnitAssignment?.polling_unit_id;
 
+  // Stores the picked state, LGA, ward, and polling unit
   const [filters, setFilters] = useState<TeamFilterValues>({
     state: "Select state",
     stateId: null,
@@ -83,12 +85,13 @@ function ResultFiguresPage() {
   // Sync territory filters whenever the active assignment or role changes (locks agents to their assigned PU)
   useEffect(() => {
     if (!state_id) return;
+
     setFilters((prev) => ({
       ...prev,
       stateId: state_id,
       lgaId: lga_id ?? null,
       wardId: ward_id ?? null,
-      pollingUnitId: role_type === "polling_agent" ? (polling_unit_id ?? null) : (polling_unit_id ?? prev.pollingUnitId ?? null),
+      pollingUnitId: role_type === "polling_agent" ? (polling_unit_id ?? null) : null,
     }));
   }, [state_id, lga_id, ward_id, polling_unit_id, role_type]);
 
@@ -115,23 +118,17 @@ function ResultFiguresPage() {
   // Distinguish single-PU fetches from ward/lga/state rollups in the query cache key
   const puCacheKeyPart = activeTab === "pu" && filters.pollingUnitId ? `pu:${filters.pollingUnitId}` : `scope:${activeScopeId}`;
 
-  const fetchResultFigures = useServerFn(getResultFigures);
-  const canFetchFigures = Boolean(
-    hasActiveAssignment &&
-    role_type &&
-    electionGroupId &&
-    numericElectionId > 0 &&
-    activeScopeId > 0,
-  );
 
-  const {
-    data: figuresRes,
-    isLoading: isFiguresLoading,
-    isError: isFiguresError,
-    error: figuresError,
-  } = useQuery({
+  // Load cached party logos mapped by upper-cased short_name
+  const { partyLogos } = useParties();
+
+  // Only load data when we have everything we need
+  const canFetchFigures = Boolean(hasActiveAssignment && role_type && electionGroupId && numericElectionId > 0 && activeScopeId > 0);
+
+  // Load the result totals from the server
+  const fetchResultFigures = useServerFn(getResultFigures);
+  const { data: figuresRes, isLoading: isFiguresLoading, isError: isFiguresError, error: figuresError } = useQuery({
     queryKey: [...QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId), puCacheKeyPart],
-    enabled: canFetchFigures,
     queryFn: async () => {
       const res = await fetchResultFigures({
         data: {
@@ -139,9 +136,9 @@ function ResultFiguresPage() {
           election_group_id: electionGroupId!,
           election_id: numericElectionId,
           state_id: filters.stateId ? Number(filters.stateId) : undefined,
-          lga_id: filters.lgaId ? Number(filters.lgaId) : undefined,
-          ward_id: filters.wardId ? Number(filters.wardId) : undefined,
-          polling_unit_id: filters.pollingUnitId ? Number(filters.pollingUnitId) : undefined,
+          lga_id: activeTab !== "state" && filters.lgaId ? Number(filters.lgaId) : undefined,
+          ward_id: (activeTab === "pu" || activeTab === "ward") && filters.wardId ? Number(filters.wardId) : undefined,
+          polling_unit_id: activeTab === "pu" && filters.pollingUnitId ? Number(filters.pollingUnitId) : undefined,
         },
       });
       if (!res?.success) {
@@ -149,7 +146,8 @@ function ResultFiguresPage() {
       }
       return res.data ?? null;
     },
-    staleTime: 60 * 1000,
+    enabled: canFetchFigures,
+    staleTime: 2 * 60 * 1000, // 2 minutes
   });
 
   // Block loading/unassigned users from selecting filters or viewing any result figures
@@ -164,6 +162,7 @@ function ResultFiguresPage() {
     );
   }
 
+  // Show message if user has no job
   if (!hasActiveAssignment || !role_type || allowedTabs.length === 0) {
     return (
       <PageWrapper>
@@ -175,6 +174,7 @@ function ResultFiguresPage() {
     );
   }
 
+  // Build the tabs the user can click
   const tabs: ScrollableTabItem[] = allowedTabs.map((tab) => ({
     id: tab.id,
     label: tab.label,
@@ -183,14 +183,9 @@ function ResultFiguresPage() {
     onClick: () => setActiveTab(tab.id),
   }));
 
-  const missingScopeLabel =
-    activeTab === "pu"
-      ? "polling unit"
-      : activeTab === "ward"
-        ? "ward"
-        : activeTab === "lga"
-          ? "LGA"
-          : "state";
+  // Word to show if nothing is picked
+  const missingScopeLabel = activeTab === "pu" ? "polling unit" : activeTab === "ward" ? "ward" : activeTab === "lga" ? "LGA" : "state";
+  const activeFormType = RESULT_FIGURES_TABS.find((tab) => tab.id === activeTab)?.formType ?? "EC8A";
 
   return (
     <PageWrapper>
@@ -198,7 +193,7 @@ function ResultFiguresPage() {
       <div className="px-4 py-2 pb-16 space-y-6 max-w-2xl md:min-w-200 mx-auto">
         <HeaderAccent
           as="h1"
-          title="Result Figures"
+          title={`Result Figures ${activeFormType}`}
           titleClassName="text-3xl font-extrabold tracking-tight text-foreground"
           accentClassName="top-6 h-3 w-44"
         />
@@ -213,6 +208,7 @@ function ResultFiguresPage() {
           filters={filters}
           roleType={role_type}
           showAllPollingUnits={role_type !== "polling_agent"}
+          level={activeTab}
           onStateChange={(stateObj) => {
             setFilters((prev) => ({
               ...prev,
@@ -308,6 +304,7 @@ function ResultFiguresPage() {
             scopeType={figuresRes.scope_type}
             uploadedCount={figuresRes.uploaded_count}
             result={figuresRes.result}
+            partyLogos={partyLogos}
           />
         )}
       </div>
@@ -321,19 +318,16 @@ const ROLLUP_SCOPE_LABEL: Record<string, string> = {
   state: "State rollup",
 };
 
-function ResultFiguresSummary({
-  formType,
-  isRollup,
-  scopeType,
-  uploadedCount,
-  result,
-}: {
+type ResultFiguresSummaryProps = {
   formType: string;
   isRollup: boolean;
   scopeType?: string;
   uploadedCount?: number;
   result: ResultFigureDetail;
-}) {
+  partyLogos: Record<string, string>;
+};
+
+function ResultFiguresSummary({ formType, isRollup, scopeType, uploadedCount, result, partyLogos }: ResultFiguresSummaryProps) {
   const statusMeta =
     result.status === "ai_verified"
       ? { label: "AI Verified", icon: CheckCircle2, className: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" }
@@ -354,39 +348,26 @@ function ResultFiguresSummary({
   const count = uploadedCount ?? 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 mt-10">
       {/* Header status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {isRollup ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-foreground">
+            <span className="text-md font-bold uppercase tracking-wide text-foreground">
               {rollupLabel}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-md text-muted-foreground">
               · {count.toLocaleString()} {count === 1 ? "PU" : "PUs"} uploaded
             </span>
           </div>
         ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
-              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
-                <StatusIcon className="size-3.5" />
-                {statusMeta.label}
-              </span>
-            </div>
-            {result.result_sheet_image_url && (
-              <a
-                href={result.result_sheet_image_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                View sheet
-                <ExternalLink className="size-3.5" />
-              </a>
-            )}
-          </>
+          <div className="flex items-center gap-2">
+            <span className="text-md font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
+              <StatusIcon className="size-3.5" />
+              {statusMeta.label}
+            </span>
+          </div>
         )}
       </div>
 
@@ -418,9 +399,7 @@ function ResultFiguresSummary({
 
         {result.parties.length === 0 ? (
           <div className="p-6 text-center text-xs text-muted-foreground">
-            {result.status === "submitted"
-              ? "AI extraction is still in progress. Check back shortly."
-              : "No party vote counts were extracted from this sheet."}
+            {result.status === "submitted" ? "AI extraction is still in progress. Check back shortly." : "No party vote counts were extracted from this sheet."}
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -430,6 +409,11 @@ function ResultFiguresSummary({
                   <span className="w-5 text-xs font-semibold tabular-nums text-muted-foreground">
                     {idx + 1}
                   </span>
+                  <img
+                    src={partyLogos[party.party_short_name]}
+                    alt={party.party_short_name}
+                    className="size-6 rounded-full object-contain border border-border bg-background shrink-0"
+                  />
                   <span className="text-sm font-semibold text-foreground">{party.party_short_name}</span>
                 </div>
                 <div className="flex items-center gap-3">

@@ -72,8 +72,10 @@ func voteMapsEqual(sheetVotes, rollupVotes map[string]int64) bool {
 	return true
 }
 
-// ReconcileCollationResults compares collation_results rows against election_party_vote_rollups
-// per party in Go and updates matches_agent or matches_inec only for rows whose flag changed.
+// ReconcileCollationResults handles reconciliation for both rollup sources against collation_results
+// (per party, in Go), updating the match flag only when its value changes:
+//   - SourceAgent: compares that party's collation sheets against its agent PU rollups (party_id = partyID) -> matches_agent.
+//   - SourceINEC:  compares every party's collation sheets against the shared scraped INEC rollups (party_id = 0) -> matches_inec.
 func ReconcileCollationResults(ctx context.Context, q *queries.Queries, electionID int32, partyID int16, source string) error {
 	var partyFilter pgtype.Int2
 	rollupPartyID := int16(0)
@@ -82,7 +84,8 @@ func ReconcileCollationResults(ctx context.Context, q *queries.Queries, election
 		rollupPartyID = partyID
 	}
 
-	// 1. Load collation sheets for this election (and party, for agent rollups); exit early if none exist
+	// Load collation sheets to reconcile: only this party's sheets for SourceAgent,
+	// or every party's sheets when partyFilter is NULL for SourceINEC. Exit early if none exist.
 	sheets, err := q.ListCollationResultsForReconciliation(ctx, queries.ListCollationResultsForReconciliationParams{
 		ElectionID: electionID,
 		PartyID:    partyFilter,
@@ -94,7 +97,8 @@ func ReconcileCollationResults(ctx context.Context, q *queries.Queries, election
 		return nil
 	}
 
-	// 2. Load persisted ward/lga/state party vote rollups into an in-memory map keyed by (scopeType, scopeID)
+	// Load persisted ward/lga/state party vote rollups for this source:
+	// party_id = partyID for SourceAgent uploads, or party_id = 0 for shared scraped INEC results.
 	rollupRows, err := q.ListPartyVoteRollupsForCollationScopes(ctx, queries.ListPartyVoteRollupsForCollationScopesParams{
 		ElectionID: electionID,
 		Source:     source,
@@ -104,7 +108,8 @@ func ReconcileCollationResults(ctx context.Context, q *queries.Queries, election
 		return fmt.Errorf("list party vote rollups for collation reconciliation: %w", err)
 	}
 
-	// Group saved votes by area and party
+	// Group saved votes by area (ward, LGA, state) and party
+	// rollupsByScope will look like: {"ward", 12}: {"APC": 150, "PDP": 120}
 	rollupsByScope := make(map[rollupScopeKey]map[string]int64)
 	for _, r := range rollupRows {
 		key := rollupScopeKey{scopeType: r.ScopeType, scopeID: r.ScopeID}
@@ -115,7 +120,7 @@ func ReconcileCollationResults(ctx context.Context, q *queries.Queries, election
 		rollupsByScope[key][r.PartyShortName] = r.VoteCount
 	}
 
-	// 3. Compare each sheet per party and persist only when the boolean flag actually changes
+	// Compare each sheet per party and persist only when the boolean flag actually changes
 	for _, sheet := range sheets {
 		sheetVotes := parseSheetVotes(sheet.CandidateResults)
 		rollupVotes, hasRollup := rollupsByScope[collationScope(sheet)]
