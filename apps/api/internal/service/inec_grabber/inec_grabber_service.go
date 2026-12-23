@@ -709,8 +709,9 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 		// Log the number of elections received from IReV
 		slog.Info("INEC SyncGrabber: received elections list from INEC API", "grabber_id", ElectionG.ID, "count", len(inecElectionData))
 
-		// Use the linked election's year for matching upstream INEC elections
-		appYear := ElectionG.ElectionDate.Time.Year()
+		// Use the linked election's calendar date for exact matching (handles run-offs, re-runs, and mocks)
+		rawAppDate := ElectionG.ElectionDate.Time
+		appDate := time.Date(rawAppDate.Year(), rawAppDate.Month(), rawAppDate.Day(), 0, 0, 0, 0, time.UTC)
 
 		// Pick the boundary ID that matches this election's scope
 		expectedDomainID := 0
@@ -741,8 +742,9 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 			}
 		}
 
-		// loops through the electionData received from inec
-		// we want to find the matching election from the list returned from inec
+		// Loop through the electionData received from INEC:
+		// prefer an exact calendar-date match, and keep the first same-month match as a fallback
+		var monthFallbackMatch *INECElection
 		for i := range inecElectionData {
 			returnedInecElection := &inecElectionData[i]
 
@@ -751,36 +753,44 @@ func (s *INECGrabberService) executeSync(ctx context.Context, ElectionG queries.
 				continue
 			}
 
-			// Skip elections that aren't from the same year
+			// Parse the upstream election date (in Lagos time for RFC3339 timestamps)
 			elDate, err := time.Parse(time.RFC3339, returnedInecElection.ElectionDate)
-			if err != nil {
-				elDate, _ = time.Parse("2006-01-02", returnedInecElection.ElectionDate)
+			if err == nil {
+				elDate = utils.LagosDate(elDate)
+			} else {
+				elDate, err = time.Parse("2006-01-02", returnedInecElection.ElectionDate)
+				if err != nil {
+					continue
+				}
 			}
-			if elDate.Year() != appYear {
+
+			// Check scope first: nationwide matches any area; others must match expected domain_id
+			scopeMatches := ElectionG.Scope == "nationwide" || (expectedDomainID > 0 && returnedInecElection.DomainID == expectedDomainID)
+			if !scopeMatches {
 				continue
 			}
 
-			// Nationwide elections aren't tied to one area, so the first one from this year is our match
-			if ElectionG.Scope == "nationwide" {
+			// Exact date match — use this election and stop looking.
+			if elDate.Equal(appDate) {
 				matchedINECElection = returnedInecElection
 				break
 			}
 
-			// Match directly by INEC's domain_id when we have a boundary ID
-			if expectedDomainID > 0 {
-				if returnedInecElection.DomainID == expectedDomainID {
-					matchedINECElection = returnedInecElection
-					break
-				}
-
-				continue
+			// Keep the first same-year, same-month match in case the date shifted (e.g. postponement)
+			if monthFallbackMatch == nil && elDate.Year() == appDate.Year() && elDate.Month() == appDate.Month() {
+				monthFallbackMatch = returnedInecElection
 			}
+		}
+
+		if matchedINECElection == nil && monthFallbackMatch != nil {
+			matchedINECElection = monthFallbackMatch
+			slog.Warn("INEC SyncGrabber: no exact date match, falling back to same-month election", "grabber_id", ElectionG.ID, "target_date", appDate.Format("2006-01-02"), "inec_election_date", monthFallbackMatch.ElectionDate, "inec_election_id", monthFallbackMatch.ID)
 		}
 
 		// Stop here if we didn't find any matching election on INEC (1h cooldown for cron retries)
 		if matchedINECElection == nil {
 			s.setNotFoundCooldown(ctx, ElectionG.ID)
-			slog.Warn("INEC SyncGrabber: no matching INEC election found, cooling down 1h", "grabber_id", ElectionG.ID, "target_year", ElectionG.ElectionDate.Time.Year(), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
+			slog.Warn("INEC SyncGrabber: no matching INEC election found, cooling down 1h", "grabber_id", ElectionG.ID, "target_date", appDate.Format("2006-01-02"), "scope", ElectionG.Scope, "grabber_name", ElectionG.Name.String)
 			return 0, nil
 		}
 
@@ -1258,6 +1268,31 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		docMeta = devCache.DocMetadata
 	}
 
+	// Lazily download, extract EXIF metadata, and compress once so R2 upload and local save share the same bytes
+	var (
+		cachedBytes     []byte
+		cachedMime      string
+		cachedExt       string
+		cachedMeta      *utils.ExtractedMediaMetadata
+		sheetDownloaded bool
+	)
+	// Lazy loader: downloads and compresses the sheet once on first call, then becomes a no-op
+	ensureSheetDownloaded := func() error {
+		if sheetDownloaded {
+			return nil
+		}
+
+		// Download the sheet, read its EXIF metadata, and compress it once for reuse by R2 upload and local save
+		sheetBytes, mimeType, fileExt, extractedMeta, err := s.fetchAndCompressImage(ctx, docURL, formattedPUCode)
+		if err != nil {
+			return err
+		}
+
+		cachedBytes, cachedMime, cachedExt, cachedMeta = sheetBytes, mimeType, fileExt, extractedMeta
+		sheetDownloaded = true
+		return nil
+	}
+
 	// Final Result Image URL
 	finalImageURL := docURL
 	if appCfg.INECUploadToR2 {
@@ -1268,14 +1303,15 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		} else {
 			slog.Info("INEC SyncGrabber: uploading result sheet image to Cloudflare R2", "pu_code", rawPUCode)
 
-			r2URL, extractedMeta, uploadErr := s.uploadImageToR2(ctx, docURL, formattedPUCode)
-			if uploadErr == nil && r2URL != "" {
+			if downloadErr := ensureSheetDownloaded(); downloadErr != nil {
+				slog.Warn("INEC SyncGrabber: failed downloading result sheet for R2 upload", "pu_code", rawPUCode, "err", downloadErr)
+			} else if r2URL, uploadErr := s.uploadImageBytesToR2(ctx, cachedBytes, cachedMime, cachedExt, formattedPUCode); uploadErr == nil && r2URL != "" {
 				finalImageURL = r2URL    // Use the new R2 link
 				devCache.DocURL = docURL // Remember which INEC link this came from
 				devCache.R2URL = r2URL   // Save R2 link so dev runs don't re-upload
-				if extractedMeta != nil {
-					docMeta = extractedMeta
-					devCache.DocMetadata = extractedMeta
+				if cachedMeta != nil {
+					docMeta = cachedMeta
+					devCache.DocMetadata = cachedMeta
 				}
 				devCacheDirty = true // Tell the end of this function to save to disk
 			} else if uploadErr != nil {
@@ -1284,7 +1320,7 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 		}
 	}
 
-	// Save a copy of the sheet image on disk in dev mode
+	// Save a copy of the sheet image on disk in dev mode (reusing already-downloaded compressed bytes when available)
 	if appCfg.INECSaveToLocal && isDevEnv() {
 		// Skip saving if the cached file is still on disk
 		if hasDevCache && devCache.LocalPath != "" {
@@ -1295,16 +1331,19 @@ func (s *INECGrabberService) processSingleWardPU(ctx context.Context, params pro
 			}
 		}
 
-		// Download and save locally if we don't have it yet
+		// Save locally if we don't have it yet
 		if !hasDevCache || devCache.LocalPath == "" {
-			if localPath, extractedMeta, saveErr := s.saveImageLocally(ctx, docURL, params.ElectionG.ElectionDate.Time.Year(), params.ElectionG.OfficeName, params.stateName, params.lgaName, params.wardName, formattedPUCode); saveErr == nil {
+			if downloadErr := ensureSheetDownloaded(); downloadErr != nil {
+				slog.Warn("INEC SyncGrabber: failed downloading result sheet for local save", "pu_code", rawPUCode, "err", downloadErr)
+			} else if localPath, saveErr := s.saveImageBytesLocally(cachedBytes, cachedExt, params.ElectionG.ElectionDate.Time.Year(), params.ElectionG.OfficeName, params.stateName, params.lgaName, params.wardName, formattedPUCode); saveErr == nil {
 				slog.Info("INEC SyncGrabber: saved result sheet image locally", "pu_code", rawPUCode, "path", localPath)
 				devCache.DocURL = docURL       // Remember which INEC link this came from
 				devCache.LocalPath = localPath // Save disk path so dev runs don't re-save
-				if docMeta == nil && extractedMeta != nil {
-					docMeta = extractedMeta
-					devCache.DocMetadata = extractedMeta
+				if docMeta == nil && cachedMeta != nil {
+					docMeta = cachedMeta
+					devCache.DocMetadata = cachedMeta
 				}
+
 				devCacheDirty = true // Tell the end of this function to save to disk
 			} else {
 				slog.Warn("INEC SyncGrabber: failed saving result sheet locally", "pu_code", rawPUCode, "err", saveErr)
@@ -1587,32 +1626,17 @@ func (s *INECGrabberService) fetchAndCompressImage(ctx context.Context, imageURL
 	return uploadBytes, contentType, extension, docMeta, nil
 }
 
-// uploadImageToR2 fetches a result sheet (JPEG or PDF), extracts its metadata, and uploads it to Cloudflare R2.
-func (s *INECGrabberService) uploadImageToR2(ctx context.Context, imageURL, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
-	uploadBytes, contentType, extension, docMeta, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
-	if err != nil {
-		return "", nil, err
-	}
-
+// uploadImageBytesToR2 uploads already-fetched/compressed result sheet bytes to Cloudflare R2.
+func (s *INECGrabberService) uploadImageBytesToR2(ctx context.Context, uploadBytes []byte, contentType, extension, puCode string) (string, error) {
 	filename := fmt.Sprintf("inec-results/%s-%d.%s", puCode, time.Now().Unix(), extension)
-	r2URL, err := s.r2Svc.UploadFile(ctx, filename, bytes.NewReader(uploadBytes), int64(len(uploadBytes)), contentType)
-	if err != nil {
-		return "", docMeta, err
-	}
-	return r2URL, docMeta, nil
+	return s.r2Svc.UploadFile(ctx, filename, bytes.NewReader(uploadBytes), int64(len(uploadBytes)), contentType)
 }
 
-// saveImageLocally writes the INEC result sheet to a gitignored local folder (year/office/state/lga/ward) in development only.
-func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL string, year int, officeName, stateName, lgaName, wardName, puCode string) (string, *utils.ExtractedMediaMetadata, error) {
+// saveImageBytesLocally writes already-fetched/compressed result sheet bytes to a gitignored local folder (year/office/state/lga/ward) in development only.
+func (s *INECGrabberService) saveImageBytesLocally(imgBytes []byte, extension string, year int, officeName, stateName, lgaName, wardName, puCode string) (string, error) {
 	// Never write scraped files to local disk in staging or production
 	if !isDevEnv() {
-		return "", nil, fmt.Errorf("local saving is only allowed in development environment")
-	}
-
-	// Download the sheet (compressed to JPEG if it's an image, or raw bytes if it's a PDF)
-	imgBytes, _, extension, docMeta, err := s.fetchAndCompressImage(ctx, imageURL, puCode)
-	if err != nil {
-		return "", nil, err
+		return "", fmt.Errorf("local saving is only allowed in development environment")
 	}
 
 	// Clean folder names so slashes, colons, spaces, or empty values don't break local paths
@@ -1635,17 +1659,17 @@ func (s *INECGrabberService) saveImageLocally(ctx context.Context, imageURL stri
 		sanitizeSegment(strings.ToLower(wardName)),
 	)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", docMeta, err
+		return "", err
 	}
 
 	// Save the file as <puCode>-<timestamp>.<ext>
 	safePU := strings.ReplaceAll(filepath.Base(puCode), string(filepath.Separator), "_")
 	filePathAndFileName := filepath.Join(dir, fmt.Sprintf("%s-%d.%s", safePU, time.Now().Unix(), extension))
 	if err := os.WriteFile(filePathAndFileName, imgBytes, 0o644); err != nil {
-		return "", docMeta, err
+		return "", err
 	}
 
-	return filePathAndFileName, docMeta, nil
+	return filePathAndFileName, nil
 }
 
 // ListLogs returns a page of sync run logs for a single grabber.
