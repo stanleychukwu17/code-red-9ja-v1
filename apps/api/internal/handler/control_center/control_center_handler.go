@@ -648,3 +648,32 @@ func (h *Handler) GetCollationResultsSummary(w http.ResponseWriter, r *http.Requ
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Collation results summary fetched", res)
 }
+
+// GetCollationStateBreakdown returns per-state EC8A–EC8D upload progress for the collation overview table.
+func (h *Handler) GetCollationStateBreakdown(w http.ResponseWriter, r *http.Request) {
+	// Get the logged-in user's access info.
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Get the area filters the user is allowed to see.
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Fetch upload progress for each state.
+	items, err := h.service.GetCollationStateBreakdown(r.Context(), controlcenterservice.CollationStateBreakdownParams{
+		ElectionID: *electionID,
+		PartyID:    access.EffectiveDataPartyID(),
+		Geo:        geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch collation state breakdown")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Collation state breakdown fetched", items)
+}

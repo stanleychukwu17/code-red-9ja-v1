@@ -307,3 +307,22 @@ type CollationResultsSummaryResult struct {
 	EC8C CollationTierSummary `json:"ec8c"`
 	EC8D CollationTierSummary `json:"ec8d"`
 }
+
+type CollationStateBreakdownParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+}
+
+type CollationStateBreakdownItem struct {
+	StateID      int16  `json:"state_id"`
+	StateName    string `json:"state_name"`
+	TotalPUs     int64  `json:"total_pus"`
+	EC8AUploaded int64  `json:"ec8a_uploaded"`
+	TotalWards   int64  `json:"total_wards"`
+	EC8BUploaded int64  `json:"ec8b_uploaded"`
+	TotalLGAs    int64  `json:"total_lgas"`
+	EC8CUploaded int64  `json:"ec8c_uploaded"`
+	TotalStates  int64  `json:"total_states"`
+	EC8DUploaded int64  `json:"ec8d_uploaded"`
+}

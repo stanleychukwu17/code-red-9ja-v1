@@ -176,3 +176,39 @@ WHERE election_id = sqlc.arg('election_id')::int
   AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('lga_ids')::int[] IS NULL OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
 GROUP BY form_type;
+
+-- name: GetCollationStateBreakdown :many
+SELECT
+  s.id AS state_id,
+  s.name AS state_name,
+  s.polling_units_count::bigint AS total_pus,
+  COALESCE(er.uploaded_count, 0)::bigint AS ec8a_uploaded,
+  s.wards_count::bigint AS total_wards,
+  COALESCE(cr.ec8b_uploaded, 0)::bigint AS ec8b_uploaded,
+  s.lgas_count::bigint AS total_lgas,
+  COALESCE(cr.ec8c_uploaded, 0)::bigint AS ec8c_uploaded,
+  1::bigint AS total_states,
+  COALESCE(cr.ec8d_uploaded, 0)::bigint AS ec8d_uploaded
+FROM c_states s
+LEFT JOIN election_result_rollups er
+  ON er.election_id = sqlc.arg('election_id')::int
+ AND er.source = 'agent'
+ AND er.party_id = sqlc.arg('party_id')::smallint
+ AND er.scope_type = 'state'
+ AND er.scope_id = s.id
+LEFT JOIN (
+  SELECT
+    state_id,
+    COUNT(DISTINCT ward_id) FILTER (WHERE form_type = 'EC8B')::bigint AS ec8b_uploaded,
+    COUNT(DISTINCT lga_id) FILTER (WHERE form_type = 'EC8C')::bigint AS ec8c_uploaded,
+    COUNT(DISTINCT state_id) FILTER (WHERE form_type = 'EC8D')::bigint AS ec8d_uploaded
+  FROM collation_results
+  WHERE election_id = sqlc.arg('election_id')::int
+    AND party_id = sqlc.arg('party_id')::smallint
+    AND form_type IN ('EC8B', 'EC8C', 'EC8D')
+    AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)
+  GROUP BY state_id
+) cr ON cr.state_id = s.id
+WHERE s.country_id = sqlc.arg('country_id')::smallint
+  AND (sqlc.narg('state_id')::smallint IS NULL OR s.id = sqlc.narg('state_id')::smallint)
+ORDER BY s.name ASC;

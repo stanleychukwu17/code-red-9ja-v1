@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db"
 	"free9ja/api/internal/db/queries"
 	"free9ja/api/internal/service/election_rollups"
@@ -1562,4 +1563,49 @@ func (s *Service) GetCollationResultsSummary(ctx context.Context, params Collati
 		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed, ec8cFlagged),
 		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed, ec8dFlagged),
 	}, nil
+}
+
+// GetCollationStateBreakdown returns per-state EC8A–EC8D upload progress for the collation overview table.
+func (s *Service) GetCollationStateBreakdown(ctx context.Context, params CollationStateBreakdownParams) ([]CollationStateBreakdownItem, error) {
+	// Default to the election's state when no state filter is set (keeps single-state elections clean)
+	stateID := params.Geo.StateID
+	if stateID == nil {
+		election, err := s.electionsService.GetElectionByID(ctx, params.ElectionID)
+		if err != nil {
+			return nil, err
+		}
+		if election.StateID.Valid {
+			v := election.StateID.Int16
+			stateID = &v
+		}
+	}
+
+	// Get the upload counts for each state from the database.
+	rows, err := s.queries.GetCollationStateBreakdown(ctx, queries.GetCollationStateBreakdownParams{
+		ElectionID: params.ElectionID,
+		PartyID:    params.PartyID,
+		CountryID:  constants.NigeriaCountryID,
+		StateID:    utils.PgInt2FromPtrNullable(stateID),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Copy the database rows into the response list.
+	items := make([]CollationStateBreakdownItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, CollationStateBreakdownItem{
+			StateID:      r.StateID,
+			StateName:    r.StateName,
+			TotalPUs:     r.TotalPus,
+			EC8AUploaded: r.Ec8aUploaded,
+			TotalWards:   r.TotalWards,
+			EC8BUploaded: r.Ec8bUploaded,
+			TotalLGAs:    r.TotalLgas,
+			EC8CUploaded: r.Ec8cUploaded,
+			TotalStates:  r.TotalStates,
+			EC8DUploaded: r.Ec8dUploaded,
+		})
+	}
+	return items, nil
 }

@@ -184,6 +184,99 @@ func (q *Queries) GetCollationResultSummaryCounts(ctx context.Context, arg GetCo
 	return items, nil
 }
 
+const getCollationStateBreakdown = `-- name: GetCollationStateBreakdown :many
+SELECT
+  s.id AS state_id,
+  s.name AS state_name,
+  s.polling_units_count::bigint AS total_pus,
+  COALESCE(er.uploaded_count, 0)::bigint AS ec8a_uploaded,
+  s.wards_count::bigint AS total_wards,
+  COALESCE(cr.ec8b_uploaded, 0)::bigint AS ec8b_uploaded,
+  s.lgas_count::bigint AS total_lgas,
+  COALESCE(cr.ec8c_uploaded, 0)::bigint AS ec8c_uploaded,
+  1::bigint AS total_states,
+  COALESCE(cr.ec8d_uploaded, 0)::bigint AS ec8d_uploaded
+FROM c_states s
+LEFT JOIN election_result_rollups er
+  ON er.election_id = $1::int
+ AND er.source = 'agent'
+ AND er.party_id = $2::smallint
+ AND er.scope_type = 'state'
+ AND er.scope_id = s.id
+LEFT JOIN (
+  SELECT
+    state_id,
+    COUNT(DISTINCT ward_id) FILTER (WHERE form_type = 'EC8B')::bigint AS ec8b_uploaded,
+    COUNT(DISTINCT lga_id) FILTER (WHERE form_type = 'EC8C')::bigint AS ec8c_uploaded,
+    COUNT(DISTINCT state_id) FILTER (WHERE form_type = 'EC8D')::bigint AS ec8d_uploaded
+  FROM collation_results
+  WHERE election_id = $1::int
+    AND party_id = $2::smallint
+    AND form_type IN ('EC8B', 'EC8C', 'EC8D')
+    AND ($3::smallint IS NULL OR state_id = $3::smallint)
+  GROUP BY state_id
+) cr ON cr.state_id = s.id
+WHERE s.country_id = $4::smallint
+  AND ($3::smallint IS NULL OR s.id = $3::smallint)
+ORDER BY s.name ASC
+`
+
+type GetCollationStateBreakdownParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	CountryID  int16       `json:"country_id"`
+}
+
+type GetCollationStateBreakdownRow struct {
+	StateID      int16  `json:"state_id"`
+	StateName    string `json:"state_name"`
+	TotalPus     int64  `json:"total_pus"`
+	Ec8aUploaded int64  `json:"ec8a_uploaded"`
+	TotalWards   int64  `json:"total_wards"`
+	Ec8bUploaded int64  `json:"ec8b_uploaded"`
+	TotalLgas    int64  `json:"total_lgas"`
+	Ec8cUploaded int64  `json:"ec8c_uploaded"`
+	TotalStates  int64  `json:"total_states"`
+	Ec8dUploaded int64  `json:"ec8d_uploaded"`
+}
+
+func (q *Queries) GetCollationStateBreakdown(ctx context.Context, arg GetCollationStateBreakdownParams) ([]GetCollationStateBreakdownRow, error) {
+	rows, err := q.db.Query(ctx, getCollationStateBreakdown,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.CountryID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCollationStateBreakdownRow
+	for rows.Next() {
+		var i GetCollationStateBreakdownRow
+		if err := rows.Scan(
+			&i.StateID,
+			&i.StateName,
+			&i.TotalPus,
+			&i.Ec8aUploaded,
+			&i.TotalWards,
+			&i.Ec8bUploaded,
+			&i.TotalLgas,
+			&i.Ec8cUploaded,
+			&i.TotalStates,
+			&i.Ec8dUploaded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLatestCollationResultForFigures = `-- name: GetLatestCollationResultForFigures :one
 SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
 FROM collation_results
