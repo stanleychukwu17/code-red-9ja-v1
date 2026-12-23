@@ -51,11 +51,19 @@ function ResultFiguresLayout() {
     }
   };
 
-  // Strip trailing slash and build tab items with active state matching the current URL
+  // Strip trailing slash so route matching stays consistent
   const normalizedPath = pathname.replace(/\/$/, "");
+
+  // Check if the URL is currently on candidates, electoral-units, or operations (if not, Overview will be active)
+  const hasActiveSubTab = RESULT_FIGURES_TABS.some(
+    (tab) => tab.slug !== "" && normalizedPath.endsWith(`/${tab.slug}`),
+  );
+
+  // Build tab items with full URLs and active state for the tab bar
   const tabs: ScrollableTabItem[] = RESULT_FIGURES_TABS.map((tab) => {
     const href = tab.slug ? `${basePath}/${tab.slug}` : basePath;
-    const isActive = normalizedPath === href || (tab.slug !== "" && normalizedPath.endsWith(`/${tab.slug}`));
+    // Highlight Overview when no sub-tab is active; otherwise highlight the matching sub-tab
+    const isActive = tab.slug === "" ? !hasActiveSubTab : normalizedPath.endsWith(`/${tab.slug}`);
 
     return {
       id: tab.slug || "overview",

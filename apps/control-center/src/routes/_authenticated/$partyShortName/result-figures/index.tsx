@@ -42,7 +42,6 @@ function ResultFiguresOverviewPage() {
   const [activeTab, setActiveTab] = useState<TabType>("general");
   const [source, setSource] = useState<"agents" | "inec">("agents");
 
-  const fetchOverview = useServerFn(getResultFiguresOverview);
 
   const queryFilters = {
     partyId: party?.id,
@@ -58,6 +57,7 @@ function ResultFiguresOverviewPage() {
   };
 
   // Fetch pre-aggregated rollup overview (per-party votes and won-unit counts across all 7 tiers)
+  const fetchOverview = useServerFn(getResultFiguresOverview);
   const { data, isLoading } = useQuery({
     queryKey: [...QUERY_KEYS.resultFigures.overview, queryFilters],
     queryFn: async () => ensureQuerySuccess(
