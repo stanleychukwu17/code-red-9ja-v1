@@ -161,7 +161,12 @@ SELECT
     WHEN form_type = 'EC8B' THEN ward_id
     WHEN form_type = 'EC8C' THEN lga_id
     WHEN form_type = 'EC8D' THEN state_id::int
-  END)::bigint AS uploaded_count
+  END)::bigint AS uploaded_count,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END) FILTER (WHERE status = 'disputed')::bigint AS flagged_count
 FROM collation_results
 WHERE election_id = sqlc.arg('election_id')::int
   AND party_id = sqlc.arg('party_id')::smallint

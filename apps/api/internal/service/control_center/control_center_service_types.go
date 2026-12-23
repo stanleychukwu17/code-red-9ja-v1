@@ -291,6 +291,7 @@ type CollationTierSummary struct {
 	Total     int64   `json:"total"`
 	Processed int64   `json:"processed"`
 	Pending   int64   `json:"pending"`
+	Flagged   int64   `json:"flagged"`
 	Pct       float64 `json:"pct"`
 }
 

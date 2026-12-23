@@ -7,7 +7,7 @@ import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
-import { Activity } from "lucide-react";
+import { Activity, AlertTriangle } from "lucide-react";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
@@ -38,6 +38,22 @@ type CollationTierMeta = {
   officer: string;
 };
 
+type CollationTierSummary = {
+  code: string;
+  total: number;
+  processed: number;
+  pending: number;
+  flagged: number;
+  pct: number;
+};
+
+type CollationSummaryResponse = {
+  success?: boolean;
+  data?: Partial<Record<CollationTierKey, CollationTierSummary>>;
+};
+
+
+// Names and officers for each result form level (EC8A–EC8D).
 const COLLATION_TIER_META: CollationTierMeta[] = [
   {
     key: "ec8a",
@@ -65,19 +81,8 @@ const COLLATION_TIER_META: CollationTierMeta[] = [
   },
 ];
 
-type CollationTierSummary = {
-  code: string;
-  total: number;
-  processed: number;
-  pending: number;
-  pct: number;
-};
 
-type CollationSummaryResponse = {
-  success?: boolean;
-  data?: Partial<Record<CollationTierKey, CollationTierSummary>>;
-};
-
+// Shared page layout with summary cards and tabs for collation results.
 function CollationResultsLayout() {
   const { pathname } = useLocation();
   const { party } = useUserParty();
@@ -157,16 +162,16 @@ function CollationResultsLayout() {
                 <span className="font-mono text-sm font-black text-foreground px-2 py-0.5 rounded bg-muted border border-border">
                   {meta.code}
                 </span>
-                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">{pct}%</span>
+                <span className="text-base font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{pct}%</span>
               </div>
               <div>
-                <h3 className="text-sm font-bold text-foreground">{meta.tier}</h3>
-                <p className="text-[10px] text-muted-foreground line-clamp-1">{meta.officer}</p>
+                <h3 className="text-base font-bold text-foreground">{meta.tier}</h3>
+                <p className="text-xs text-muted-foreground line-clamp-1">{meta.officer}</p>
               </div>
-              <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-                <div className="bg-emerald-500 h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
+              <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                <div className="bg-emerald-500 h-2 rounded-full transition-all" style={{ width: `${pct}%` }} />
               </div>
-              <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
+              <div className="flex justify-between text-sm text-muted-foreground font-mono tabular-nums">
                 <span>{processed.toLocaleString()} done</span>
                 <span className="text-muted-foreground/80">{pending.toLocaleString()} left</span>
               </div>
@@ -175,7 +180,72 @@ function CollationResultsLayout() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-7">
+      {/* Flagged Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {([
+          { key: "ec8b", code: "EC8B", label: "Wards Flagged" },
+          { key: "ec8c", code: "EC8C", label: "LGAs Flagged" },
+          { key: "ec8d", code: "EC8D", label: "States Flagged" },
+        ] as const).map((item) => {
+          const flagged = summary?.[item.key]?.flagged ?? 0;
+          const processed = summary?.[item.key]?.processed ?? 0;
+          const hasFlags = flagged > 0;
+          const flagPct = processed > 0 ? Math.round((flagged / processed) * 1000) / 10 : 0;
+
+          return (
+            <div
+              key={item.key}
+              className={`relative overflow-hidden p-4 rounded-2xl bg-card border shadow-xs transition-colors ${hasFlags
+                ? "border-amber-500/40"
+                : "border-border"
+                }`}
+            >
+              {/* Accent bar along the left edge when disputes exist */}
+              <div
+                className={`absolute inset-y-0 left-0 w-1 ${hasFlags ? "bg-amber-500" : "bg-muted-foreground/20"}`}
+              />
+
+              <div className="pl-2 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-foreground px-2 py-0.5 rounded bg-muted border border-border">
+                      {item.code}
+                    </span>
+                    <span className="text-base font-semibold text-foreground">
+                      {item.label}
+                    </span>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums ${hasFlags
+                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
+                      : "bg-muted text-muted-foreground border border-border"
+                      }`}
+                  >
+                    <AlertTriangle className="size-3.5" />
+                    {hasFlags ? `${flagPct}%` : "Clear"}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={`text-3xl font-mono font-black tracking-tight tabular-nums ${hasFlags
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-foreground"
+                      }`}
+                  >
+                    {flagged.toLocaleString()}
+                  </span>
+                  <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                    of {processed.toLocaleString()} uploaded
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 mt-8 mb-7">
         <ScrollableNavTabs
           tabs={tabs}
           ariaLabel="Collation results views"

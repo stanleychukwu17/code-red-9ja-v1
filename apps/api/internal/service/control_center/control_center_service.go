@@ -1417,15 +1417,19 @@ func (s *Service) GetResultFiguresOverview(ctx context.Context, params ResultFig
 	}, nil
 }
 
-// buildCollationTierSummary formats processed/total counts with clamped pending and 1-decimal percentage.
-func buildCollationTierSummary(code string, total, processed int64) CollationTierSummary {
+// buildCollationTierSummary formats processed/total counts with clamped pending, flagged count, and 1-decimal percentage.
+func buildCollationTierSummary(code string, total, processed, flagged int64) CollationTierSummary {
 	if processed < 0 {
 		processed = 0
+	}
+	if flagged < 0 {
+		flagged = 0
 	}
 	if total <= 0 {
 		return CollationTierSummary{
 			Code:      code,
 			Processed: processed,
+			Flagged:   flagged,
 		}
 	}
 
@@ -1440,6 +1444,7 @@ func buildCollationTierSummary(code string, total, processed int64) CollationTie
 		Total:     total,
 		Processed: processed,
 		Pending:   pending,
+		Flagged:   flagged,
 		Pct:       pct,
 	}
 }
@@ -1536,21 +1541,25 @@ func (s *Service) GetCollationResultsSummary(ctx context.Context, params Collati
 	}
 
 	var ec8bProcessed, ec8cProcessed, ec8dProcessed int64
+	var ec8bFlagged, ec8cFlagged, ec8dFlagged int64
 	for _, row := range rows {
 		switch row.FormType {
 		case "EC8B":
 			ec8bProcessed = row.UploadedCount
+			ec8bFlagged = row.FlaggedCount
 		case "EC8C":
 			ec8cProcessed = row.UploadedCount
+			ec8cFlagged = row.FlaggedCount
 		case "EC8D":
 			ec8dProcessed = row.UploadedCount
+			ec8dFlagged = row.FlaggedCount
 		}
 	}
 
 	return &CollationResultsSummaryResult{
-		EC8A: buildCollationTierSummary("EC8A", totalPUs, puSummary.UploadedCount),
-		EC8B: buildCollationTierSummary("EC8B", totalWards, ec8bProcessed),
-		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed),
-		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed),
+		EC8A: buildCollationTierSummary("EC8A", totalPUs, puSummary.UploadedCount, puSummary.AgentsFlaggedCount),
+		EC8B: buildCollationTierSummary("EC8B", totalWards, ec8bProcessed, ec8bFlagged),
+		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed, ec8cFlagged),
+		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed, ec8dFlagged),
 	}, nil
 }
