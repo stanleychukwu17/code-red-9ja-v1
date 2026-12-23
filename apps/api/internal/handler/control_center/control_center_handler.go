@@ -48,6 +48,7 @@ func (h *Handler) GetNewsLead(w http.ResponseWriter, r *http.Request) {
 	// Read the election, group, and polling unit IDs from the link
 	q := r.URL.Query()
 	selectorType := q.Get("selector_type")
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	fmt.Printf(
@@ -88,6 +89,7 @@ func (h *Handler) GetResultsUploadedSummary(w http.ResponseWriter, r *http.Reque
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	//====================
@@ -195,6 +197,7 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 	}
 
 	// Keep the area filters inside the user's allowed area
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	// Get this page of final uploaded results
@@ -240,6 +243,7 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Keep the area filters inside the user's allowed area
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	// Get this page of INEC uploaded results
@@ -279,6 +283,7 @@ func (h *Handler) GetInecNotUploadedPollingUnits(w http.ResponseWriter, r *http.
 	}
 
 	// Keep the area filters inside the user's allowed area
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	page, err := h.service.ListInecNotUploadedPollingUnits(r.Context(), controlcenterservice.ListInecNotUploadedPollingUnitsParams{
@@ -315,6 +320,7 @@ func (h *Handler) GetAgentsNotUploaded(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Keep the area filters inside the user's allowed area
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	page, err := h.service.ListAgentsNotUploaded(r.Context(), controlcenterservice.ListAgentsNotUploadedParams{
@@ -439,6 +445,7 @@ func (h *Handler) GetPollingUnitUpdatesFeed(w http.ResponseWriter, r *http.Reque
 		hasMedia = &v
 	}
 
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	page, err := h.service.ListPollingUnitUpdatesFeed(r.Context(), controlcenterservice.ListPollingUnitUpdatesFeedParams{
@@ -505,6 +512,7 @@ func (h *Handler) GetIncidents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	page, err := h.service.ListIncidents(r.Context(), controlcenterservice.ListIncidentsParams{
@@ -552,6 +560,7 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 	}
 
 	// Apply any location filters (state, LGA, ward, etc.) the user is allowed to see
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	// Fetch the total votes per party from the database
@@ -594,6 +603,7 @@ func (h *Handler) GetResultFiguresOverview(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Apply any location filters (state, LGA, ward, etc.) the user is allowed to see
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
 	// Fetch pre-aggregated race overview totals from the rollup table
@@ -609,4 +619,32 @@ func (h *Handler) GetResultFiguresOverview(w http.ResponseWriter, r *http.Reques
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Result figures overview fetched", res)
+}
+
+// GetCollationResultsSummary returns EC8A–EC8D progress counts for the control-center collation header cards.
+func (h *Handler) GetCollationResultsSummary(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Get the area filters the user is allowed to see.
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Fetch the result summary counts for this election and area.
+	res, err := h.service.GetCollationResultsSummary(r.Context(), controlcenterservice.CollationResultsSummaryParams{
+		ElectionID: *electionID,
+		PartyID:    access.EffectiveDataPartyID(),
+		Geo:        geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch collation results summary")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Collation results summary fetched", res)
 }

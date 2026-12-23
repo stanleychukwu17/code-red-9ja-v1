@@ -323,6 +323,7 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 	}
 
 	// If a ward is picked, return how many polling units are in that ward.
+	// If filtered to one ward, there is only 1 ward, 1 LGA, and 1 state.
 	if wardID := firstNonNilInt32(geo.WardID, utils.PtrFromPgInt4(election.WardID)); wardID != nil {
 		row, err := s.wardsService.GetWardByID(ctx, *wardID)
 		if err != nil {
@@ -332,6 +333,7 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 	}
 
 	// If one LGA is picked, return how many polling units are in it.
+	// If filtered to one LGA, return how many wards are in it.
 	if lgaID := firstNonNilInt32(geo.LgaID, utils.PtrFromPgInt4(election.LgaID)); lgaID != nil {
 		row, err := s.bodiesService.GetLGAByID(ctx, *lgaID)
 		if err != nil {
@@ -364,6 +366,7 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 	}
 
 	// If a state is picked, return how many polling units are in that state.
+	// Pick the state from the filter first, otherwise from the election.
 	var stateID *int16
 	if geo.StateID != nil {
 		stateID = geo.StateID
@@ -374,7 +377,7 @@ func (s *Service) CountPollingUnitsForSummary(ctx context.Context, electionID in
 
 	// Fetch and return the polling unit count for that state.
 	if stateID != nil {
-		row, err := s.queries.GetStateDetailsByID(ctx, *stateID)
+		row, err := s.bodiesService.CheckStateByID(ctx, *stateID)
 		if err != nil {
 			return 0, err
 		}
@@ -1411,5 +1414,143 @@ func (s *Service) GetResultFiguresOverview(ctx context.Context, params ResultFig
 		ScopeType:        scopeType,
 		ScopeID:          scopeID,
 		CandidateResults: items,
+	}, nil
+}
+
+// buildCollationTierSummary formats processed/total counts with clamped pending and 1-decimal percentage.
+func buildCollationTierSummary(code string, total, processed int64) CollationTierSummary {
+	if processed < 0 {
+		processed = 0
+	}
+	if total <= 0 {
+		return CollationTierSummary{
+			Code:      code,
+			Processed: processed,
+		}
+	}
+
+	pending := max(int64(0), total-processed)                        // Never go below zero
+	pct := math.Round((float64(processed)/float64(total))*1000) / 10 // Round percentage to 1 decimal place
+	if pct > 100 {
+		pct = 100
+	}
+
+	return CollationTierSummary{
+		Code:      code,
+		Total:     total,
+		Processed: processed,
+		Pending:   pending,
+		Pct:       pct,
+	}
+}
+
+// countCollationGeoTotals returns total wards, LGAs, and states covered by the election and geo filters
+// using precomputed, Redis-cached geographic records.
+func (s *Service) countCollationGeoTotals(ctx context.Context, electionID int32, geo ScopedGeoFilters) (wards, lgas, states int64, err error) {
+	election, err := s.electionsService.GetElectionByID(ctx, electionID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	// If filtered to one ward, there is only 1 ward, 1 LGA, and 1 state.
+	if wardID := firstNonNilInt32(geo.WardID, utils.PtrFromPgInt4(election.WardID)); wardID != nil {
+		return 1, 1, 1, nil
+	}
+
+	// If filtered to one LGA, return how many wards are in it.
+	if lgaID := firstNonNilInt32(geo.LgaID, utils.PtrFromPgInt4(election.LgaID)); lgaID != nil {
+		row, err := s.bodiesService.GetLGAByID(ctx, *lgaID)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+
+		return int64(row.WardsCount), 1, 1, nil
+	}
+
+	// Pick the state from the filter first, otherwise from the election.
+	var stateID *int16
+	if geo.StateID != nil {
+		stateID = geo.StateID
+	} else if election.StateID.Valid {
+		v := election.StateID.Int16
+		stateID = &v
+	}
+
+	// If filtered to one state, return its ward and LGA counts.
+	if stateID != nil {
+		row, err := s.bodiesService.CheckStateByID(ctx, *stateID)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+
+		return int64(row.WardsCount), int64(row.LgasCount), 1, nil
+	}
+
+	// Otherwise, return the totals for the whole country.
+	nm, err := s.bodiesService.GetNationalMetrics(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return int64(nm.WardsCount), int64(nm.LgasCount), int64(nm.StatesCount), nil
+}
+
+// GetCollationResultsSummary returns EC8A–EC8D progress counts for the control-center collation header cards.
+func (s *Service) GetCollationResultsSummary(ctx context.Context, params CollationResultsSummaryParams) (*CollationResultsSummaryResult, error) {
+	// EC8A uses the existing pre-aggregated PU rollup and cached PU denominator
+	totalPUs, err := s.CountPollingUnitsForSummary(ctx, params.ElectionID, params.Geo)
+	if err != nil {
+		return nil, err
+	}
+
+	// Get how many polling unit results were uploaded.
+	puSummary, err := s.GetPartyResultUploadSummary(ctx, PartyResultUploadSummaryParams{
+		ElectionID: params.ElectionID,
+		PartyID:    params.PartyID,
+		Geo:        params.Geo,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Denominators for EC8B (wards), EC8C (LGAs), and EC8D (states)
+	totalWards, totalLGAs, totalStates, err := s.countCollationGeoTotals(ctx, params.ElectionID, params.Geo)
+	if err != nil {
+		return nil, err
+	}
+
+	// Single indexed GROUP BY query on collation_results (max ~9.6k rows per election/party)
+	var lgaIDs []int32
+	if len(params.Geo.LgaIDs) > 0 {
+		lgaIDs = params.Geo.LgaIDs
+	}
+	rows, err := s.queries.GetCollationResultSummaryCounts(ctx, queries.GetCollationResultSummaryCountsParams{
+		ElectionID: params.ElectionID,
+		PartyID:    params.PartyID,
+		StateID:    utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaID:      utils.PgInt4FromPtr(params.Geo.LgaID),
+		WardID:     utils.PgInt4FromPtr(params.Geo.WardID),
+		LgaIds:     lgaIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var ec8bProcessed, ec8cProcessed, ec8dProcessed int64
+	for _, row := range rows {
+		switch row.FormType {
+		case "EC8B":
+			ec8bProcessed = row.UploadedCount
+		case "EC8C":
+			ec8cProcessed = row.UploadedCount
+		case "EC8D":
+			ec8dProcessed = row.UploadedCount
+		}
+	}
+
+	return &CollationResultsSummaryResult{
+		EC8A: buildCollationTierSummary("EC8A", totalPUs, puSummary.UploadedCount),
+		EC8B: buildCollationTierSummary("EC8B", totalWards, ec8bProcessed),
+		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed),
+		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed),
 	}, nil
 }

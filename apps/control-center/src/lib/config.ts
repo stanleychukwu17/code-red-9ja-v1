@@ -16,7 +16,6 @@ export const APP_URL = {
 
   controlCenter: {
     home: (party: string) => `/${party}/home`,
-    collation: (party: string) => `/${party}/collation`,
     discrepancies: (party: string) => `/${party}/discrepancies`,
     agentTelemetry: (party: string) => `/${party}/agent-telemetry`,
     incidents: (party: string) => `/${party}/incidents`,
@@ -76,6 +75,7 @@ export const API_URL = {
   controlCenterIncidents: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/incidents`, query),
   resultsUploadedList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded`, query),
   resultsUploadedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/summary`, query),
+  collationResultsSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/summary`, query),
   resultsUploadedPartyTotals: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/party-totals`, query),
   resultFiguresOverview: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/result-figures/overview`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
@@ -123,6 +123,9 @@ export const QUERY_KEYS = {
   },
   resultFigures: {
     overview: ["result-figures-overview"],
+  },
+  collationResults: {
+    summary: ["collation-results-summary"],
   },
 } as const;
 

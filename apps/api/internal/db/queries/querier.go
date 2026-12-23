@@ -207,6 +207,7 @@ type Querier interface {
 	GetCityByID(ctx context.Context, id int32) (GetCityByIDRow, error)
 	GetCollationResultByID(ctx context.Context, id int64) (CollationResult, error)
 	GetCollationResultBySupervisorSubmission(ctx context.Context, arg GetCollationResultBySupervisorSubmissionParams) (CollationResult, error)
+	GetCollationResultSummaryCounts(ctx context.Context, arg GetCollationResultSummaryCountsParams) ([]GetCollationResultSummaryCountsRow, error)
 	GetControlCenterAccessByUserPartyAndElectionGroup(ctx context.Context, arg GetControlCenterAccessByUserPartyAndElectionGroupParams) (GetControlCenterAccessByUserPartyAndElectionGroupRow, error)
 	GetControlCenterIncidentsSummary(ctx context.Context, arg GetControlCenterIncidentsSummaryParams) (GetControlCenterIncidentsSummaryRow, error)
 	GetControlCenterPUFinalResult(ctx context.Context, arg GetControlCenterPUFinalResultParams) (GetControlCenterPUFinalResultRow, error)

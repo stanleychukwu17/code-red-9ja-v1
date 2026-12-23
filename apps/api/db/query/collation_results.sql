@@ -153,3 +153,21 @@ WHERE id = $1;
 UPDATE collation_results
 SET matches_inec = $2, updated_at = NOW()
 WHERE id = $1;
+
+-- name: GetCollationResultSummaryCounts :many
+SELECT
+  form_type,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END)::bigint AS uploaded_count
+FROM collation_results
+WHERE election_id = sqlc.arg('election_id')::int
+  AND party_id = sqlc.arg('party_id')::smallint
+  AND form_type IN ('EC8B', 'EC8C', 'EC8D')
+  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)
+  AND (sqlc.narg('lga_id')::int IS NULL OR lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('lga_ids')::int[] IS NULL OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+GROUP BY form_type;

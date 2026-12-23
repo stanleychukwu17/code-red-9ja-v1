@@ -21,7 +21,8 @@ export function HeaderRouteFilters() {
   if (
     pathname.includes("/results-uploaded") ||
     pathname.includes("/result-analysis") ||
-    pathname.includes("/result-figures")
+    pathname.includes("/result-figures") ||
+    pathname.includes("/collation-results")
   ) {
     return <ResultsUploadedFilters />;
   }

@@ -85,7 +85,7 @@ function SituationRoomHome() {
               <p className="text-xs text-muted-foreground">Form tier aggregation status across administrative levels</p>
             </div>
             <Link
-              to={APP_URL.controlCenter.collation(partyShortName)}
+              to={APP_URL.controlCenter.collationResults(partyShortName)}
               className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
             >
               <span>View Waterfall Details</span>

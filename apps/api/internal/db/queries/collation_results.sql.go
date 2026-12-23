@@ -118,6 +118,66 @@ func (q *Queries) GetCollationResultBySupervisorSubmission(ctx context.Context, 
 	return i, err
 }
 
+const getCollationResultSummaryCounts = `-- name: GetCollationResultSummaryCounts :many
+SELECT
+  form_type,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END)::bigint AS uploaded_count
+FROM collation_results
+WHERE election_id = $1::int
+  AND party_id = $2::smallint
+  AND form_type IN ('EC8B', 'EC8C', 'EC8D')
+  AND ($3::smallint IS NULL OR state_id = $3::smallint)
+  AND ($4::int IS NULL OR lga_id = $4::int)
+  AND ($5::int IS NULL OR ward_id = $5::int)
+  AND ($6::int[] IS NULL OR lga_id = ANY($6::int[]))
+GROUP BY form_type
+`
+
+type GetCollationResultSummaryCountsParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	WardID     pgtype.Int4 `json:"ward_id"`
+	LgaIds     []int32     `json:"lga_ids"`
+}
+
+type GetCollationResultSummaryCountsRow struct {
+	FormType      string `json:"form_type"`
+	UploadedCount int64  `json:"uploaded_count"`
+}
+
+func (q *Queries) GetCollationResultSummaryCounts(ctx context.Context, arg GetCollationResultSummaryCountsParams) ([]GetCollationResultSummaryCountsRow, error) {
+	rows, err := q.db.Query(ctx, getCollationResultSummaryCounts,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaID,
+		arg.WardID,
+		arg.LgaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCollationResultSummaryCountsRow
+	for rows.Next() {
+		var i GetCollationResultSummaryCountsRow
+		if err := rows.Scan(&i.FormType, &i.UploadedCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLatestCollationResultForFigures = `-- name: GetLatestCollationResultForFigures :one
 SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
 FROM collation_results

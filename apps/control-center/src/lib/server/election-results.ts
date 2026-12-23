@@ -202,15 +202,11 @@ export const getElectoralUnitsBreakdown = createServerFn({ method: "GET" })
     try {
       const params = new URLSearchParams();
       params.append("election_id", String(data.electionId));
-      if (data.pollingUnitId)
-        params.append("polling_unit_id", String(data.pollingUnitId));
+      if (data.pollingUnitId) params.append("polling_unit_id", String(data.pollingUnitId));
       if (data.stateId) params.append("state_id", String(data.stateId));
-      if (data.senatorialDistrictId)
-        params.append("senatorial_district_id", String(data.senatorialDistrictId));
-      if (data.federalConstituencyId)
-        params.append("federal_constituency_id", String(data.federalConstituencyId));
-      if (data.stateConstituencyId)
-        params.append("state_constituency_id", String(data.stateConstituencyId));
+      if (data.senatorialDistrictId) params.append("senatorial_district_id", String(data.senatorialDistrictId));
+      if (data.federalConstituencyId) params.append("federal_constituency_id", String(data.federalConstituencyId));
+      if (data.stateConstituencyId) params.append("state_constituency_id", String(data.stateConstituencyId));
       if (data.lgaId) params.append("lga_id", String(data.lgaId));
       if (data.wardId) params.append("ward_id", String(data.wardId));
       if (data.unitType) params.append("unit_type", data.unitType);
@@ -220,10 +216,29 @@ export const getElectoralUnitsBreakdown = createServerFn({ method: "GET" })
       const response = await apiFetch(API_URL.electionResultsBreakdown(params));
       return response.json();
     } catch (error) {
+      return { success: false, message: "Failed to fetch electoral units breakdown: " + (error as Error).message };
+    }
+  });
+
+type CollationResultsSummaryInput = OperationalQueryInput & {
+  partyId: number;
+  electionId?: number;
+};
+
+export const getCollationResultsSummary = createServerFn({ method: "GET" })
+  .inputValidator((data: CollationResultsSummaryInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+      });
+
+      const response = await apiFetch(API_URL.collationResultsSummary(data.partyId, params));
+      return response.json();
+    } catch (error) {
       return {
         success: false,
-        message:
-          "Failed to fetch electoral units breakdown: " + (error as Error).message,
+        message: "Failed to fetch collation results summary: " + (error as Error).message,
       };
     }
   });

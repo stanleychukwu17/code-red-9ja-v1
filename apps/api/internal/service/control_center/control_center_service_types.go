@@ -28,6 +28,7 @@ type StateConstituencyLookup interface {
 }
 
 type LGALookup interface {
+	CheckStateByID(ctx context.Context, stateID int16) (queries.CState, error)
 	GetLGAByID(ctx context.Context, id int32) (queries.Lga, error)
 	GetLGAs(ctx context.Context, stateID int32) ([]queries.Lga, error)
 	GetNationalMetrics(ctx context.Context) (queries.NationalMetric, error)
@@ -283,4 +284,25 @@ type ResultFiguresOverviewResult struct {
 	ScopeType        string                       `json:"scope_type"`
 	ScopeID          int32                        `json:"scope_id"`
 	CandidateResults []ResultFiguresCandidateItem `json:"candidate_results"`
+}
+
+type CollationTierSummary struct {
+	Code      string  `json:"code"`
+	Total     int64   `json:"total"`
+	Processed int64   `json:"processed"`
+	Pending   int64   `json:"pending"`
+	Pct       float64 `json:"pct"`
+}
+
+type CollationResultsSummaryParams struct {
+	ElectionID int32
+	PartyID    int16
+	Geo        ScopedGeoFilters
+}
+
+type CollationResultsSummaryResult struct {
+	EC8A CollationTierSummary `json:"ec8a"`
+	EC8B CollationTierSummary `json:"ec8b"`
+	EC8C CollationTierSummary `json:"ec8c"`
+	EC8D CollationTierSummary `json:"ec8d"`
 }
