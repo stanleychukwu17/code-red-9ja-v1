@@ -29,7 +29,7 @@ type SeedService interface {
 	SyncCampaignGroups(ctx context.Context, req seedservice.SyncCampaignGroupsRequest) (seedservice.SyncCampaignGroupsResponse, error)
 	SeedPartyAgentApplications(ctx context.Context, req seedservice.SeedPartyAgentApplicationsRequest) (seedservice.SeedPartyAgentApplicationsResponse, error)
 	SeedApprovedPartyAgents(ctx context.Context, req seedservice.SeedApprovedPartyAgentsRequest) (seedservice.SeedApprovedPartyAgentsResponse, error)
-	SetElectionGroupDateToToday(ctx context.Context, electionGroupID int32) (*seedservice.SetElectionGroupTodayResponse, error)
+	SetElectionGroupDateToToday(ctx context.Context, electionGroupID int32, dateStr string) (*seedservice.SetElectionGroupTodayResponse, error)
 }
 
 type Handler struct {
@@ -219,13 +219,13 @@ func (h *Handler) SetElectionGroupDateToToday(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	res, err := h.seedService.SetElectionGroupDateToToday(r.Context(), req.ElectionGroupID)
+	res, err := h.seedService.SetElectionGroupDateToToday(r.Context(), req.ElectionGroupID, req.Date)
 	if err != nil {
 		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to update election group date: "+err.Error())
 		return
 	}
 
-	h.utils.RespondSuccessData(w, http.StatusOK, "Election group date updated to today successfully", res)
+	h.utils.RespondSuccessData(w, http.StatusOK, "Election group date updated successfully", res)
 }
 
 // @Summary Seed election instances

@@ -189,8 +189,15 @@ func (q *Queries) CreateWardSupervisor(ctx context.Context, arg CreateWardSuperv
 }
 
 const getLgaSupervisorByElectionGroup = `-- name: GetLgaSupervisorByElectionGroup :one
-SELECT id, election_group_id, party_id, user_id, state_id, lga_id, role_type, assigned_by, arrived_at, arrival_video_url, completed_at, potential_payment_kobo, earned_amount_kobo, created_at, updated_at FROM lga_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1
+SELECT
+  l.id, l.election_group_id, l.party_id, l.user_id, l.state_id, l.lga_id, l.role_type, l.assigned_by, l.arrived_at, l.arrival_video_url, l.completed_at, l.potential_payment_kobo, l.earned_amount_kobo, l.created_at, l.updated_at,
+  st.name AS state_name,
+  lg.name AS lga_name
+FROM lga_election_supervisors l
+LEFT JOIN c_states st ON st.id = l.state_id
+LEFT JOIN lgas lg ON lg.id = l.lga_id
+WHERE l.user_id = $1 AND l.election_group_id = $2
+LIMIT 1
 `
 
 type GetLgaSupervisorByElectionGroupParams struct {
@@ -198,9 +205,29 @@ type GetLgaSupervisorByElectionGroupParams struct {
 	ElectionGroupID int32 `json:"election_group_id"`
 }
 
-func (q *Queries) GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (LgaElectionSupervisor, error) {
+type GetLgaSupervisorByElectionGroupRow struct {
+	ID                   int64              `json:"id"`
+	ElectionGroupID      int32              `json:"election_group_id"`
+	PartyID              int16              `json:"party_id"`
+	UserID               int64              `json:"user_id"`
+	StateID              int16              `json:"state_id"`
+	LgaID                int32              `json:"lga_id"`
+	RoleType             pgtype.Text        `json:"role_type"`
+	AssignedBy           pgtype.Int8        `json:"assigned_by"`
+	ArrivedAt            pgtype.Timestamptz `json:"arrived_at"`
+	ArrivalVideoUrl      pgtype.Text        `json:"arrival_video_url"`
+	CompletedAt          pgtype.Timestamptz `json:"completed_at"`
+	PotentialPaymentKobo int64              `json:"potential_payment_kobo"`
+	EarnedAmountKobo     int64              `json:"earned_amount_kobo"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	StateName            pgtype.Text        `json:"state_name"`
+	LgaName              pgtype.Text        `json:"lga_name"`
+}
+
+func (q *Queries) GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (GetLgaSupervisorByElectionGroupRow, error) {
 	row := q.db.QueryRow(ctx, getLgaSupervisorByElectionGroup, arg.UserID, arg.ElectionGroupID)
-	var i LgaElectionSupervisor
+	var i GetLgaSupervisorByElectionGroupRow
 	err := row.Scan(
 		&i.ID,
 		&i.ElectionGroupID,
@@ -217,13 +244,20 @@ func (q *Queries) GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLg
 		&i.EarnedAmountKobo,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StateName,
+		&i.LgaName,
 	)
 	return i, err
 }
 
 const getStateSupervisorByElectionGroup = `-- name: GetStateSupervisorByElectionGroup :one
-SELECT id, election_group_id, party_id, user_id, state_id, role_type, assigned_by, arrived_at, arrival_video_url, completed_at, potential_payment_kobo, earned_amount_kobo, created_at, updated_at FROM state_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1
+SELECT
+  s.id, s.election_group_id, s.party_id, s.user_id, s.state_id, s.role_type, s.assigned_by, s.arrived_at, s.arrival_video_url, s.completed_at, s.potential_payment_kobo, s.earned_amount_kobo, s.created_at, s.updated_at,
+  st.name AS state_name
+FROM state_election_supervisors s
+LEFT JOIN c_states st ON st.id = s.state_id
+WHERE s.user_id = $1 AND s.election_group_id = $2
+LIMIT 1
 `
 
 type GetStateSupervisorByElectionGroupParams struct {
@@ -231,9 +265,27 @@ type GetStateSupervisorByElectionGroupParams struct {
 	ElectionGroupID int32 `json:"election_group_id"`
 }
 
-func (q *Queries) GetStateSupervisorByElectionGroup(ctx context.Context, arg GetStateSupervisorByElectionGroupParams) (StateElectionSupervisor, error) {
+type GetStateSupervisorByElectionGroupRow struct {
+	ID                   int64              `json:"id"`
+	ElectionGroupID      int32              `json:"election_group_id"`
+	PartyID              int16              `json:"party_id"`
+	UserID               int64              `json:"user_id"`
+	StateID              int16              `json:"state_id"`
+	RoleType             pgtype.Text        `json:"role_type"`
+	AssignedBy           pgtype.Int8        `json:"assigned_by"`
+	ArrivedAt            pgtype.Timestamptz `json:"arrived_at"`
+	ArrivalVideoUrl      pgtype.Text        `json:"arrival_video_url"`
+	CompletedAt          pgtype.Timestamptz `json:"completed_at"`
+	PotentialPaymentKobo int64              `json:"potential_payment_kobo"`
+	EarnedAmountKobo     int64              `json:"earned_amount_kobo"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	StateName            pgtype.Text        `json:"state_name"`
+}
+
+func (q *Queries) GetStateSupervisorByElectionGroup(ctx context.Context, arg GetStateSupervisorByElectionGroupParams) (GetStateSupervisorByElectionGroupRow, error) {
 	row := q.db.QueryRow(ctx, getStateSupervisorByElectionGroup, arg.UserID, arg.ElectionGroupID)
-	var i StateElectionSupervisor
+	var i GetStateSupervisorByElectionGroupRow
 	err := row.Scan(
 		&i.ID,
 		&i.ElectionGroupID,
@@ -249,13 +301,23 @@ func (q *Queries) GetStateSupervisorByElectionGroup(ctx context.Context, arg Get
 		&i.EarnedAmountKobo,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StateName,
 	)
 	return i, err
 }
 
 const getWardSupervisorByElectionGroup = `-- name: GetWardSupervisorByElectionGroup :one
-SELECT id, election_group_id, user_id, party_id, state_id, lga_id, ward_id, role_type, assigned_by, arrived_at, arrival_video_url, completed_at, potential_payment_kobo, earned_amount_kobo, created_at, updated_at FROM ward_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1
+SELECT
+  w.id, w.election_group_id, w.user_id, w.party_id, w.state_id, w.lga_id, w.ward_id, w.role_type, w.assigned_by, w.arrived_at, w.arrival_video_url, w.completed_at, w.potential_payment_kobo, w.earned_amount_kobo, w.created_at, w.updated_at,
+  st.name AS state_name,
+  lg.name AS lga_name,
+  wd.name AS ward_name
+FROM ward_election_supervisors w
+LEFT JOIN c_states st ON st.id = w.state_id
+LEFT JOIN lgas lg ON lg.id = w.lga_id
+LEFT JOIN wards wd ON wd.id = w.ward_id
+WHERE w.user_id = $1 AND w.election_group_id = $2
+LIMIT 1
 `
 
 type GetWardSupervisorByElectionGroupParams struct {
@@ -263,9 +325,31 @@ type GetWardSupervisorByElectionGroupParams struct {
 	ElectionGroupID int32 `json:"election_group_id"`
 }
 
-func (q *Queries) GetWardSupervisorByElectionGroup(ctx context.Context, arg GetWardSupervisorByElectionGroupParams) (WardElectionSupervisor, error) {
+type GetWardSupervisorByElectionGroupRow struct {
+	ID                   int64              `json:"id"`
+	ElectionGroupID      int32              `json:"election_group_id"`
+	UserID               int64              `json:"user_id"`
+	PartyID              int16              `json:"party_id"`
+	StateID              int16              `json:"state_id"`
+	LgaID                int32              `json:"lga_id"`
+	WardID               int32              `json:"ward_id"`
+	RoleType             pgtype.Text        `json:"role_type"`
+	AssignedBy           pgtype.Int8        `json:"assigned_by"`
+	ArrivedAt            pgtype.Timestamptz `json:"arrived_at"`
+	ArrivalVideoUrl      pgtype.Text        `json:"arrival_video_url"`
+	CompletedAt          pgtype.Timestamptz `json:"completed_at"`
+	PotentialPaymentKobo int64              `json:"potential_payment_kobo"`
+	EarnedAmountKobo     int64              `json:"earned_amount_kobo"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	StateName            pgtype.Text        `json:"state_name"`
+	LgaName              pgtype.Text        `json:"lga_name"`
+	WardName             pgtype.Text        `json:"ward_name"`
+}
+
+func (q *Queries) GetWardSupervisorByElectionGroup(ctx context.Context, arg GetWardSupervisorByElectionGroupParams) (GetWardSupervisorByElectionGroupRow, error) {
 	row := q.db.QueryRow(ctx, getWardSupervisorByElectionGroup, arg.UserID, arg.ElectionGroupID)
-	var i WardElectionSupervisor
+	var i GetWardSupervisorByElectionGroupRow
 	err := row.Scan(
 		&i.ID,
 		&i.ElectionGroupID,
@@ -283,6 +367,9 @@ func (q *Queries) GetWardSupervisorByElectionGroup(ctx context.Context, arg GetW
 		&i.EarnedAmountKobo,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StateName,
+		&i.LgaName,
+		&i.WardName,
 	)
 	return i, err
 }

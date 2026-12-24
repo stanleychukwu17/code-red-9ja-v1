@@ -1,3 +1,5 @@
 {
-  "election_group_id": 1
+  "election_group_id": 1,
+  "_comment": "Leave date empty to default to today (Lagos time), the format below is Year-Month-Day",
+  "date": "2026-12-24"
 }

@@ -44,16 +44,37 @@ INSERT INTO ward_election_supervisors (
 RETURNING *;
 
 -- name: GetStateSupervisorByElectionGroup :one
-SELECT * FROM state_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1;
+SELECT
+  s.*,
+  st.name AS state_name
+FROM state_election_supervisors s
+LEFT JOIN c_states st ON st.id = s.state_id
+WHERE s.user_id = $1 AND s.election_group_id = $2
+LIMIT 1;
 
 -- name: GetLgaSupervisorByElectionGroup :one
-SELECT * FROM lga_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1;
+SELECT
+  l.*,
+  st.name AS state_name,
+  lg.name AS lga_name
+FROM lga_election_supervisors l
+LEFT JOIN c_states st ON st.id = l.state_id
+LEFT JOIN lgas lg ON lg.id = l.lga_id
+WHERE l.user_id = $1 AND l.election_group_id = $2
+LIMIT 1;
 
 -- name: GetWardSupervisorByElectionGroup :one
-SELECT * FROM ward_election_supervisors 
-WHERE user_id = $1 AND election_group_id = $2 LIMIT 1;
+SELECT
+  w.*,
+  st.name AS state_name,
+  lg.name AS lga_name,
+  wd.name AS ward_name
+FROM ward_election_supervisors w
+LEFT JOIN c_states st ON st.id = w.state_id
+LEFT JOIN lgas lg ON lg.id = w.lga_id
+LEFT JOIN wards wd ON wd.id = w.ward_id
+WHERE w.user_id = $1 AND w.election_group_id = $2
+LIMIT 1;
 
 -- name: UpdateStateSupervisorEarnedAmountKobo :one
 UPDATE state_election_supervisors

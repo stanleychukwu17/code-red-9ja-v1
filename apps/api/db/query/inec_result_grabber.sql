@@ -34,14 +34,26 @@ SELECT
   e.election_date,
   e.office_id,
   o.name AS office_name,
-  (
-    SELECT COUNT(*)::bigint
-    FROM inec_polling_unit_results ipr
-    WHERE ipr.election_id = g.election_id
-  ) AS scraped_count
+  COALESCE(er.uploaded_count, 0)::bigint AS scraped_count
 FROM inec_result_grabber g
 JOIN elections e ON g.election_id = e.id
 JOIN offices o ON e.office_id = o.id
+-- Exact PK lookup on pre-aggregated INEC rollups (party_id = 0) instead of COUNT(*) per row
+LEFT JOIN election_result_rollups er
+  ON er.election_id = g.election_id
+ AND er.source = 'inec'
+ AND er.party_id = 0
+ AND er.scope_type = REPLACE(e.scope, '-', '_')
+ AND er.scope_id = CASE e.scope
+   WHEN 'nationwide' THEN 0
+   WHEN 'state' THEN COALESCE(e.state_id::int, 0)
+   WHEN 'senatorial-district' THEN COALESCE(e.senatorial_district_id, 0)
+   WHEN 'federal-constituency' THEN COALESCE(e.federal_constituency_id, 0)
+   WHEN 'state-constituency' THEN COALESCE(e.state_constituency_id, 0)
+   WHEN 'lga' THEN COALESCE(e.lga_id, 0)
+   WHEN 'ward' THEN COALESCE(e.ward_id, 0)
+   ELSE 0
+ END
 WHERE (sqlc.narg('cursor')::bigint IS NULL OR g.id < sqlc.narg('cursor')::bigint)
   AND (sqlc.narg('election_group_ids')::int[] IS NULL OR g.election_group_id = ANY(sqlc.narg('election_group_ids')::int[]))
   AND (sqlc.narg('scopes')::text[] IS NULL OR e.scope = ANY(sqlc.narg('scopes')::text[]))
@@ -61,20 +73,20 @@ LIMIT sqlc.arg('limit');
 -- name: CountAndSaveGrabberTotalPollingUnits :one
 UPDATE inec_result_grabber g
 SET
-  total_polling_units = (
+  total_polling_units = COALESCE((
     SELECT CASE e.scope
-      WHEN 'nationwide' THEN (SELECT COUNT(*)::int FROM polling_units)
-      WHEN 'state' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.state_id = e.state_id)
-      WHEN 'senatorial-district' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.senatorial_district_id = e.senatorial_district_id)
-      WHEN 'federal-constituency' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.federal_constituency_id = e.federal_constituency_id)
-      WHEN 'state-constituency' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.state_constituency_id = e.state_constituency_id)
-      WHEN 'lga' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.lga_id = e.lga_id)
-      WHEN 'ward' THEN (SELECT COUNT(*)::int FROM polling_units pu WHERE pu.ward_id = e.ward_id)
+      WHEN 'nationwide' THEN (SELECT nm.polling_units_count FROM national_metrics nm WHERE nm.id = 1)
+      WHEN 'state' THEN (SELECT s.polling_units_count FROM c_states s WHERE s.id = e.state_id)
+      WHEN 'senatorial-district' THEN (SELECT sd.polling_units_count FROM senatorial_districts sd WHERE sd.id = e.senatorial_district_id)
+      WHEN 'federal-constituency' THEN (SELECT fc.polling_units_count FROM federal_constituencies fc WHERE fc.id = e.federal_constituency_id)
+      WHEN 'state-constituency' THEN (SELECT sc.polling_units_count FROM state_constituencies sc WHERE sc.id = e.state_constituency_id)
+      WHEN 'lga' THEN (SELECT l.polling_units_count FROM lgas l WHERE l.id = e.lga_id)
+      WHEN 'ward' THEN (SELECT w.polling_units_count FROM wards w WHERE w.id = e.ward_id)
       ELSE 0
     END
     FROM elections e
     WHERE e.id = g.election_id
-  ),
+  ), 0)::int,
   updated_at = NOW()
 WHERE g.id = $1
 RETURNING total_polling_units;

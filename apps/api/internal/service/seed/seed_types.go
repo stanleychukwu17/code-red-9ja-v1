@@ -54,7 +54,8 @@ type SeedElectionGroupRequest struct {
 
 // SetElectionGroupTodayRequest defines the input payload for shifting an election group to today.
 type SetElectionGroupTodayRequest struct {
-	ElectionGroupID int32 `json:"election_group_id"`
+	ElectionGroupID int32  `json:"election_group_id"`
+	Date            string `json:"date,omitempty"` // Optional YYYY-MM-DD; defaults to today if empty.
 }
 
 // SetElectionGroupTodayResponse defines the result of shifting an election group to today.

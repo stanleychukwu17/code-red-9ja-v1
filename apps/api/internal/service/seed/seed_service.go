@@ -903,13 +903,20 @@ func (s *SeedService) SeedElectionGroups(ctx context.Context, groups []SeedElect
 
 // SetElectionGroupDateToToday updates the election_date for an election group and all of its
 // associated child elections to today in Lagos calendar time, and flushes related Redis caches.
-func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionGroupID int32) (*SetElectionGroupTodayResponse, error) {
+func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionGroupID int32, dateStr string) (*SetElectionGroupTodayResponse, error) {
 	if electionGroupID <= 0 {
 		return nil, fmt.Errorf("invalid election_group_id: %d (must be greater than 0)", electionGroupID)
 	}
 
-	today := utils.LagosDate(time.Now())
-	todayPg := utils.PgDateFromTime(today)
+	targetDate := utils.LagosDate(time.Now())
+	if dateStr != "" {
+		parsed, err := time.Parse("2006-01-02", dateStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid date %q (expected YYYY-MM-DD): %w", dateStr, err)
+		}
+		targetDate = parsed
+	}
+	todayPg := utils.PgDateFromTime(targetDate)
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -999,7 +1006,7 @@ func (s *SeedService) SetElectionGroupDateToToday(ctx context.Context, electionG
 		ElectionGroupID:       eg.ID,
 		ElectionGroupName:     eg.Name,
 		PreviousElectionDate:  eg.ElectionDate.Time.Format("2006-01-02"),
-		NewElectionDate:       today.Format("2006-01-02"),
+		NewElectionDate:       targetDate.Format("2006-01-02"),
 		UpdatedElectionsCount: tag.RowsAffected(),
 	}, nil
 }

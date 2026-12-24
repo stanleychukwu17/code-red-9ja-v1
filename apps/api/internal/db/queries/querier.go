@@ -253,7 +253,7 @@ type Querier interface {
 	GetLGAs(ctx context.Context, stateID int32) ([]Lga, error)
 	GetLatestCollationResultForFigures(ctx context.Context, arg GetLatestCollationResultForFiguresParams) (CollationResult, error)
 	GetLatestPollingUnitResultForFigures(ctx context.Context, arg GetLatestPollingUnitResultForFiguresParams) (PollingUnitResult, error)
-	GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (LgaElectionSupervisor, error)
+	GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (GetLgaSupervisorByElectionGroupRow, error)
 	GetMediaAssetByID(ctx context.Context, id int32) (MediaAsset, error)
 	GetMediaAssetByKey(ctx context.Context, r2Key string) (MediaAsset, error)
 	GetMoreInfoAboutThisUser(ctx context.Context, userID int64) (UserMoreInfo, error)
@@ -323,7 +323,7 @@ type Querier interface {
 	GetStateConstituencies(ctx context.Context, arg GetStateConstituenciesParams) ([]StateConstituency, error)
 	GetStateConstituencyByID(ctx context.Context, id int32) (StateConstituency, error)
 	GetStateDetailsByID(ctx context.Context, id int16) (CState, error)
-	GetStateSupervisorByElectionGroup(ctx context.Context, arg GetStateSupervisorByElectionGroupParams) (StateElectionSupervisor, error)
+	GetStateSupervisorByElectionGroup(ctx context.Context, arg GetStateSupervisorByElectionGroupParams) (GetStateSupervisorByElectionGroupRow, error)
 	GetStateSupervisorCount(ctx context.Context, arg GetStateSupervisorCountParams) (int32, error)
 	GetStatesByCountryID(ctx context.Context, countryID int16) ([]CState, error)
 	GetSystemSetting(ctx context.Context, key string) (SystemSetting, error)
@@ -374,7 +374,7 @@ type Querier interface {
 	GetWalletTransactionByReference(ctx context.Context, transactionReference string) (PartyWalletTransaction, error)
 	GetWardByID(ctx context.Context, id int32) (Ward, error)
 	GetWardChapter(ctx context.Context, arg GetWardChapterParams) (int32, error)
-	GetWardSupervisorByElectionGroup(ctx context.Context, arg GetWardSupervisorByElectionGroupParams) (WardElectionSupervisor, error)
+	GetWardSupervisorByElectionGroup(ctx context.Context, arg GetWardSupervisorByElectionGroupParams) (GetWardSupervisorByElectionGroupRow, error)
 	// =====================================================
 	// SUPERVISOR COUNTS FROM SOURCE OF TRUTH
 	// =====================================================
@@ -453,6 +453,7 @@ type Querier interface {
 	ListINECPollingUnitResults(ctx context.Context, arg ListINECPollingUnitResultsParams) ([]ListINECPollingUnitResultsRow, error)
 	ListINECResultGrabberLogs(ctx context.Context, arg ListINECResultGrabberLogsParams) ([]InecResultGrabberLog, error)
 	ListINECResultGrabberLogsPaginated(ctx context.Context, arg ListINECResultGrabberLogsPaginatedParams) ([]ListINECResultGrabberLogsPaginatedRow, error)
+	// Exact PK lookup on pre-aggregated INEC rollups (party_id = 0) instead of COUNT(*) per row
 	ListINECResultGrabbersPaginated(ctx context.Context, arg ListINECResultGrabbersPaginatedParams) ([]ListINECResultGrabbersPaginatedRow, error)
 	ListLGASupervisorPerformanceStats(ctx context.Context, arg ListLGASupervisorPerformanceStatsParams) ([]ListLGASupervisorPerformanceStatsRow, error)
 	ListMediaAssetsByFolder(ctx context.Context, arg ListMediaAssetsByFolderParams) ([]MediaAsset, error)

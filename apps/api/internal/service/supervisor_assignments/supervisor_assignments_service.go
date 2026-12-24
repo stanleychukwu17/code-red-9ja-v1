@@ -25,9 +25,9 @@ func NewService(q *queries.Queries, rdb *redis.Client) *Service {
 }
 
 type SupervisorAssignmentsResponse struct {
-	StateSupervisor *queries.StateElectionSupervisor `json:"state_supervisor"`
-	LgaSupervisor   *queries.LgaElectionSupervisor   `json:"lga_supervisor"`
-	WardSupervisor  *queries.WardElectionSupervisor  `json:"ward_supervisor"`
+	StateSupervisor *queries.GetStateSupervisorByElectionGroupRow `json:"state_supervisor"`
+	LgaSupervisor   *queries.GetLgaSupervisorByElectionGroupRow   `json:"lga_supervisor"`
+	WardSupervisor  *queries.GetWardSupervisorByElectionGroupRow  `json:"ward_supervisor"`
 }
 
 // Cache key helpers for each supervisor level
@@ -54,7 +54,7 @@ func (s *Service) InvalidateUserSupervisorCache(ctx context.Context, userID int6
 }
 
 // GetStateSupervisorAssignment retrieves the state supervisor assignment for a user in an election group, cached in Redis.
-func (s *Service) GetStateSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.StateElectionSupervisor, error) {
+func (s *Service) GetStateSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.GetStateSupervisorByElectionGroupRow, error) {
 	cacheKey := s.stateCacheKey(userID, electionGroupID)
 
 	// Check Redis cache first
@@ -64,7 +64,7 @@ func (s *Service) GetStateSupervisorAssignment(ctx context.Context, userID int64
 			return nil, nil
 		}
 
-		var cached queries.StateElectionSupervisor
+		var cached queries.GetStateSupervisorByElectionGroupRow
 		if err := json.Unmarshal([]byte(cachedJSON), &cached); err == nil && cached.ID > 0 {
 			return &cached, nil
 		}
@@ -94,7 +94,7 @@ func (s *Service) GetStateSupervisorAssignment(ctx context.Context, userID int64
 }
 
 // GetLgaSupervisorAssignment retrieves the LGA supervisor assignment for a user in an election group, cached in Redis.
-func (s *Service) GetLgaSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.LgaElectionSupervisor, error) {
+func (s *Service) GetLgaSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.GetLgaSupervisorByElectionGroupRow, error) {
 	cacheKey := s.lgaCacheKey(userID, electionGroupID)
 
 	// Check Redis cache first
@@ -103,7 +103,7 @@ func (s *Service) GetLgaSupervisorAssignment(ctx context.Context, userID int64, 
 		if cachedJSON == "{}" || cachedJSON == "null" {
 			return nil, nil
 		}
-		var cached queries.LgaElectionSupervisor
+		var cached queries.GetLgaSupervisorByElectionGroupRow
 		if err := json.Unmarshal([]byte(cachedJSON), &cached); err == nil && cached.ID > 0 {
 			return &cached, nil
 		}
@@ -132,7 +132,7 @@ func (s *Service) GetLgaSupervisorAssignment(ctx context.Context, userID int64, 
 }
 
 // GetWardSupervisorAssignment retrieves the ward supervisor assignment for a user in an election group, cached in Redis.
-func (s *Service) GetWardSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.WardElectionSupervisor, error) {
+func (s *Service) GetWardSupervisorAssignment(ctx context.Context, userID int64, electionGroupID int32) (*queries.GetWardSupervisorByElectionGroupRow, error) {
 	cacheKey := s.wardCacheKey(userID, electionGroupID)
 
 	// Check Redis cache first
@@ -141,7 +141,7 @@ func (s *Service) GetWardSupervisorAssignment(ctx context.Context, userID int64,
 		if cachedJSON == "{}" || cachedJSON == "null" {
 			return nil, nil
 		}
-		var cached queries.WardElectionSupervisor
+		var cached queries.GetWardSupervisorByElectionGroupRow
 		if err := json.Unmarshal([]byte(cachedJSON), &cached); err == nil && cached.ID > 0 {
 			return &cached, nil
 		}

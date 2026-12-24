@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS inec_result_grabber (
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_inec_result_grabber_eg_id_desc ON inec_result_grabber (election_group_id, id DESC);
+
 
 
 -- 2. Trigger Function to automatically create a 1-to-1 inec_result_grabber record upon election insertion

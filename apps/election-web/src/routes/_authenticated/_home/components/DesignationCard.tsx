@@ -11,6 +11,7 @@ export function DesignationCard() {
   const { pollingUnitAssignment, supervisorAssignment } = useAssignments();
   const { electionDay } = useElection();
   const assignment = supervisorAssignment?.data ?? pollingUnitAssignment;
+  console.log(assignment, "now")
 
   const items = [
     { label: "State:", value: assignment?.state_name },
