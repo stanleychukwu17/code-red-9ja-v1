@@ -256,3 +256,38 @@ export const getCollationStateBreakdown = createServerFn({ method: "GET" })
     }
   });
 
+type CollationResultsListInput = OperationalQueryInput & {
+  partyId: number;
+  electionId?: number;
+  formType: "EC8B" | "EC8C" | "EC8D";
+  status?: "submitted" | "ai_verified" | "disputed";
+  matchesAgent?: boolean;
+  matchesInec?: boolean;
+  cursor?: number;
+  limit?: number;
+};
+
+export const getCollationResults = createServerFn({ method: "GET" })
+  .inputValidator((data: CollationResultsListInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+        form_type: data.formType,
+        status: data.status,
+        matches_agent: data.matchesAgent,
+        matches_inec: data.matchesInec,
+        cursor: data.cursor,
+        limit: data.limit,
+      });
+
+      const response = await apiFetch(API_URL.collationResultsList(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch collation results: " + (error as Error).message,
+      };
+    }
+  });
+

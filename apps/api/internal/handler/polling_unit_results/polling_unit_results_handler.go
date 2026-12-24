@@ -487,9 +487,9 @@ func (h *Handler) ListResults(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Lock strictly to the agent's assigned party, election group, and polling unit
-	params.ElectionGroupID = utils.PgInt4FromInt32(*egID)
-	params.PollingUnitID = utils.PgInt4FromInt32(*puID)
-	params.PartyID = utils.PgInt2FromInt16(assignment.PartyID)
+	params.ElectionGroupID = *egID
+	params.PollingUnitID = *puID
+	params.PartyID = assignment.PartyID
 	params.ElectionID = utils.PgInt4FromPtr(utils.ParsePositiveQueryIntPtr[int32](q, "election_id"))
 	params.Status = utils.PgTextFromString(q.Get("status"))
 

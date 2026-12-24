@@ -83,7 +83,7 @@ function UploadResultFlow() {
       data: {
         election_group_id: selectedElectionGroup!.id,
         polling_unit_id: pollingUnitId!,
-        limit: 50,
+        limit: 100,
       },
     }),
     staleTime: Infinity,

@@ -1609,3 +1609,83 @@ func (s *Service) GetCollationStateBreakdown(ctx context.Context, params Collati
 	}
 	return items, nil
 }
+
+// ListCollationResults returns cursor-paginated EC8B/EC8C/EC8D collation sheets for the control-center tabs.
+func (s *Service) ListCollationResults(ctx context.Context, params ListCollationResultsParams) (*CollationResultsPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	// Fetch 1 extra row to determine has_more without an extra query
+	rows, err := s.queries.ListControlCenterCollationResults(ctx, queries.ListControlCenterCollationResultsParams{
+		ElectionID:   params.ElectionID,
+		PartyID:      params.PartyID,
+		FormType:     params.FormType,
+		StateID:      utils.PgInt2FromPtrNullable(params.Geo.StateID),
+		LgaIds:       params.Geo.LgaIDs,
+		LgaID:        utils.PgInt4FromPtr(params.Geo.LgaID),
+		WardID:       utils.PgInt4FromPtr(params.Geo.WardID),
+		Status:       utils.PgTextFromPtr(params.Status),
+		MatchesAgent: utils.PgBoolFromPtr(params.MatchesAgent),
+		MatchesInec:  utils.PgBoolFromPtr(params.MatchesINEC),
+		Cursor:       utils.PgInt8FromPtr(params.Cursor),
+		LimitVal:     limit + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	hasMore := len(rows) > int(limit)
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	var nextCursor *int64
+	if hasMore && len(rows) > 0 {
+		id := rows[len(rows)-1].ID
+		nextCursor = &id
+	}
+
+	items := make([]CollationResultItem, 0, len(rows))
+	for _, r := range rows {
+		candJSON := json.RawMessage(r.CandidateResults)
+		if len(candJSON) == 0 {
+			candJSON = json.RawMessage("[]")
+		}
+		items = append(items, CollationResultItem{
+			ListControlCenterCollationResultsRow: r,
+			CandidateResults:                     candJSON,
+		})
+	}
+
+	// Count total matching sheets only on the first page (cursor == nil)
+	var total *int64
+	if params.Cursor == nil {
+		count, countErr := s.queries.CountControlCenterCollationResults(ctx, queries.CountControlCenterCollationResultsParams{
+			ElectionID:   params.ElectionID,
+			PartyID:      params.PartyID,
+			FormType:     params.FormType,
+			StateID:      utils.PgInt2FromPtrNullable(params.Geo.StateID),
+			LgaIds:       params.Geo.LgaIDs,
+			LgaID:        utils.PgInt4FromPtr(params.Geo.LgaID),
+			WardID:       utils.PgInt4FromPtr(params.Geo.WardID),
+			Status:       utils.PgTextFromPtr(params.Status),
+			MatchesAgent: utils.PgBoolFromPtr(params.MatchesAgent),
+			MatchesInec:  utils.PgBoolFromPtr(params.MatchesINEC),
+		})
+		if countErr != nil {
+			return nil, countErr
+		}
+		total = &count
+	}
+
+	return &CollationResultsPage{
+		Total:      total,
+		Results:    items,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}

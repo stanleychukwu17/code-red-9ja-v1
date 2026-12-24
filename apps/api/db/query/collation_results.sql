@@ -212,3 +212,73 @@ LEFT JOIN (
 WHERE s.country_id = sqlc.arg('country_id')::smallint
   AND (sqlc.narg('state_id')::smallint IS NULL OR s.id = sqlc.narg('state_id')::smallint)
 ORDER BY s.name ASC;
+
+-- name: ListControlCenterCollationResults :many
+SELECT
+  cr.id,
+  cr.election_id,
+  cr.election_group_id,
+  cr.submitted_by,
+  cr.party_id,
+  cr.form_type,
+  cr.role_type,
+  cr.state_id,
+  COALESCE(s.name, '')::text AS state_name,
+  cr.lga_id,
+  COALESCE(l.name, '')::text AS lga_name,
+  cr.ward_id,
+  COALESCE(w.name, '')::text AS ward_name,
+  cr.registered_voters,
+  cr.accredited_voters,
+  cr.votes_cast,
+  cr.valid_votes,
+  cr.rejected_votes,
+  cr.candidate_results,
+  cr.result_sheet_image_url,
+  COALESCE(cr.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(cr.serial_number, '')::text AS serial_number,
+  cr.sheet_date,
+  COALESCE(cr.collation_officer_name, '')::text AS collation_officer_name,
+  cr.has_collation_officer_signature,
+  cr.status,
+  cr.ai_confidence_score,
+  cr.matches_agent,
+  cr.matches_inec,
+  cr.dispute_codes,
+  COALESCE(cr.disputed_reason, '')::text AS disputed_reason,
+  COALESCE(u.full_name, '')::text AS supervisor_name,
+  COALESCE(u.phone, '')::text AS supervisor_phone,
+  cr.created_at,
+  cr.updated_at
+FROM collation_results cr
+JOIN c_states s ON s.id = cr.state_id
+LEFT JOIN lgas l ON l.id = cr.lga_id
+LEFT JOIN wards w ON w.id = cr.ward_id
+LEFT JOIN users u ON u.id = cr.submitted_by
+WHERE cr.election_id = sqlc.arg('election_id')::int
+  AND cr.party_id = sqlc.arg('party_id')::smallint
+  AND cr.form_type = sqlc.arg('form_type')::varchar
+  AND (sqlc.narg('state_id')::smallint IS NULL OR cr.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR cr.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR cr.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR cr.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('status')::varchar IS NULL OR cr.status = sqlc.narg('status')::varchar)
+  AND (sqlc.narg('matches_agent')::boolean IS NULL OR cr.matches_agent = sqlc.narg('matches_agent')::boolean)
+  AND (sqlc.narg('matches_inec')::boolean IS NULL OR cr.matches_inec = sqlc.narg('matches_inec')::boolean)
+  AND (sqlc.narg('cursor')::bigint IS NULL OR cr.id < sqlc.narg('cursor')::bigint)
+ORDER BY cr.id DESC
+LIMIT sqlc.arg('limit_val')::int;
+
+-- name: CountControlCenterCollationResults :one
+SELECT COUNT(*)::bigint
+FROM collation_results cr
+WHERE cr.election_id = sqlc.arg('election_id')::int
+  AND cr.party_id = sqlc.arg('party_id')::smallint
+  AND cr.form_type = sqlc.arg('form_type')::varchar
+  AND (sqlc.narg('state_id')::smallint IS NULL OR cr.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR cr.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR cr.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR cr.ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('status')::varchar IS NULL OR cr.status = sqlc.narg('status')::varchar)
+  AND (sqlc.narg('matches_agent')::boolean IS NULL OR cr.matches_agent = sqlc.narg('matches_agent')::boolean)
+  AND (sqlc.narg('matches_inec')::boolean IS NULL OR cr.matches_inec = sqlc.narg('matches_inec')::boolean);

@@ -78,16 +78,11 @@ RETURNING *;
 -- name: ListPollingUnitResults :many
 SELECT *
 FROM polling_unit_results
-WHERE
-  (sqlc.narg('election_id')::int    IS NULL OR election_id       = sqlc.narg('election_id'))
-  AND (sqlc.narg('election_group_id')::integer IS NULL OR election_group_id = sqlc.narg('election_group_id'))
-  AND (sqlc.narg('party_id')::smallint   IS NULL OR party_id          = sqlc.narg('party_id'))
-  AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id'))
-  AND (sqlc.narg('submitted_by')::bigint IS NULL OR submitted_by    = sqlc.narg('submitted_by'))
-  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id          = sqlc.narg('state_id'))
-  AND (sqlc.narg('lga_id')::int        IS NULL OR lga_id            = sqlc.narg('lga_id'))
-  AND (sqlc.narg('ward_id')::int       IS NULL OR ward_id           = sqlc.narg('ward_id'))
-  AND (sqlc.narg('status')::text       IS NULL OR status            = sqlc.narg('status'))
+WHERE election_group_id = sqlc.arg('election_group_id')::int
+  AND party_id          = sqlc.arg('party_id')::smallint
+  AND polling_unit_id   = sqlc.arg('polling_unit_id')::int
+  AND (sqlc.narg('election_id')::int IS NULL OR election_id = sqlc.narg('election_id')::int)
+  AND (sqlc.narg('status')::text     IS NULL OR status      = sqlc.narg('status')::text)
   AND id < sqlc.arg('cursor')
 ORDER BY id DESC
 LIMIT sqlc.arg('limit');

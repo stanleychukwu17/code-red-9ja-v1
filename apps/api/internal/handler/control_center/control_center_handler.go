@@ -677,3 +677,70 @@ func (h *Handler) GetCollationStateBreakdown(w http.ResponseWriter, r *http.Requ
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Collation state breakdown fetched", items)
 }
+
+// GetCollationResults returns cursor-paginated EC8B/EC8C/EC8D collation sheets for the control-center tabs.
+func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+
+	q := r.URL.Query()
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	formType := strings.ToUpper(strings.TrimSpace(q.Get("form_type")))
+	if formType != "EC8B" && formType != "EC8C" && formType != "EC8D" {
+		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be EC8B, EC8C, or EC8D")
+		return
+	}
+
+	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
+	limit := int32(20)
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
+		limit = *l
+	}
+
+	var status *string
+	if raw := strings.TrimSpace(q.Get("status")); raw == "submitted" || raw == "ai_verified" || raw == "disputed" {
+		status = &raw
+	}
+
+	var matchesAgent *bool
+	if raw := q.Get("matches_agent"); raw == "true" {
+		v := true
+		matchesAgent = &v
+	} else if raw == "false" {
+		v := false
+		matchesAgent = &v
+	}
+
+	var matchesINEC *bool
+	if raw := q.Get("matches_inec"); raw == "true" {
+		v := true
+		matchesINEC = &v
+	} else if raw == "false" {
+		v := false
+		matchesINEC = &v
+	}
+
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	page, err := h.service.ListCollationResults(r.Context(), controlcenterservice.ListCollationResultsParams{
+		ElectionID:   *electionID,
+		PartyID:      access.EffectiveDataPartyID(),
+		FormType:     formType,
+		Geo:          geo,
+		Status:       status,
+		MatchesAgent: matchesAgent,
+		MatchesINEC:  matchesINEC,
+		Cursor:       cursor,
+		Limit:        limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch collation results")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Collation results fetched", page)
+}

@@ -326,3 +326,27 @@ type CollationStateBreakdownItem struct {
 	TotalStates  int64  `json:"total_states"`
 	EC8DUploaded int64  `json:"ec8d_uploaded"`
 }
+
+type CollationResultItem struct {
+	queries.ListControlCenterCollationResultsRow
+	CandidateResults json.RawMessage `json:"candidate_results"`
+}
+
+type CollationResultsPage struct {
+	Total      *int64                `json:"total,omitempty"`
+	Results    []CollationResultItem `json:"results"`
+	NextCursor *int64                `json:"next_cursor,omitempty"`
+	HasMore    bool                  `json:"has_more"`
+}
+
+type ListCollationResultsParams struct {
+	ElectionID   int32
+	PartyID      int16
+	FormType     string
+	Geo          ScopedGeoFilters
+	Status       *string
+	MatchesAgent *bool
+	MatchesINEC  *bool
+	Cursor       *int64
+	Limit        int32
+}

@@ -355,30 +355,21 @@ func (q *Queries) GetUserPollingUnitResultInElectionGroup(ctx context.Context, a
 const listPollingUnitResults = `-- name: ListPollingUnitResults :many
 SELECT id, assignment_id, election_group_id, party_id, election_id, polling_unit_id, submitted_by, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, rejected_votes, valid_votes, used_ballot_papers, votes_cast, serial_number, sheet_date, presiding_officer_name, has_presiding_officer_signature, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, status, pu_outcome, disruption_code, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM polling_unit_results
-WHERE
-  ($1::int    IS NULL OR election_id       = $1)
-  AND ($2::integer IS NULL OR election_group_id = $2)
-  AND ($3::smallint   IS NULL OR party_id          = $3)
-  AND ($4::int IS NULL OR polling_unit_id = $4)
-  AND ($5::bigint IS NULL OR submitted_by    = $5)
-  AND ($6::smallint IS NULL OR state_id          = $6)
-  AND ($7::int        IS NULL OR lga_id            = $7)
-  AND ($8::int       IS NULL OR ward_id           = $8)
-  AND ($9::text       IS NULL OR status            = $9)
-  AND id < $10
+WHERE election_group_id = $1::int
+  AND party_id          = $2::smallint
+  AND polling_unit_id   = $3::int
+  AND ($4::int IS NULL OR election_id = $4::int)
+  AND ($5::text     IS NULL OR status      = $5::text)
+  AND id < $6
 ORDER BY id DESC
-LIMIT $11
+LIMIT $7
 `
 
 type ListPollingUnitResultsParams struct {
+	ElectionGroupID int32       `json:"election_group_id"`
+	PartyID         int16       `json:"party_id"`
+	PollingUnitID   int32       `json:"polling_unit_id"`
 	ElectionID      pgtype.Int4 `json:"election_id"`
-	ElectionGroupID pgtype.Int4 `json:"election_group_id"`
-	PartyID         pgtype.Int2 `json:"party_id"`
-	PollingUnitID   pgtype.Int4 `json:"polling_unit_id"`
-	SubmittedBy     pgtype.Int8 `json:"submitted_by"`
-	StateID         pgtype.Int2 `json:"state_id"`
-	LgaID           pgtype.Int4 `json:"lga_id"`
-	WardID          pgtype.Int4 `json:"ward_id"`
 	Status          pgtype.Text `json:"status"`
 	Cursor          int64       `json:"cursor"`
 	Limit           int32       `json:"limit"`
@@ -386,14 +377,10 @@ type ListPollingUnitResultsParams struct {
 
 func (q *Queries) ListPollingUnitResults(ctx context.Context, arg ListPollingUnitResultsParams) ([]PollingUnitResult, error) {
 	rows, err := q.db.Query(ctx, listPollingUnitResults,
-		arg.ElectionID,
 		arg.ElectionGroupID,
 		arg.PartyID,
 		arg.PollingUnitID,
-		arg.SubmittedBy,
-		arg.StateID,
-		arg.LgaID,
-		arg.WardID,
+		arg.ElectionID,
 		arg.Status,
 		arg.Cursor,
 		arg.Limit,

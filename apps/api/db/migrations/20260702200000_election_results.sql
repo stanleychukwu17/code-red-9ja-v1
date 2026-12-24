@@ -144,8 +144,10 @@ CREATE TABLE polling_unit_results (
 CREATE UNIQUE INDEX uq_result_submission ON polling_unit_results (election_id, party_id, polling_unit_id, submitted_by);
 -- Lookup agent submissions by polling unit assignment ID
 CREATE INDEX idx_pu_results_assignment ON polling_unit_results (assignment_id);
--- Fast rollup of AI-verified agent submissions per election, PU, and party
-CREATE INDEX idx_pu_results_verified_parties ON polling_unit_results (election_id, polling_unit_id, party_id) WHERE status = 'ai_verified';
+-- Fast rollup of AI-verified and disputed agent submissions per election, PU, and party
+CREATE INDEX idx_pu_results_verified_parties ON polling_unit_results (election_id, polling_unit_id, party_id) WHERE status IN ('ai_verified', 'disputed');
+-- Fast lookup of an agent's submitted EC8A results for their assigned PU across an election group
+CREATE INDEX IF NOT EXISTS idx_pu_results_eg_party_pu_id_desc ON polling_unit_results (election_group_id, party_id, polling_unit_id, id DESC);
 -- CREATE INDEX idx_pu_results_image_captured_at ON polling_unit_results (election_id, image_captured_at) WHERE image_captured_at IS NOT NULL;
 
 -- Partial indexes so orphan-file checks can quickly see if an image or video file is still in use
