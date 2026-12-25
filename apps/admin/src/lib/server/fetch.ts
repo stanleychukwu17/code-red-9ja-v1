@@ -90,8 +90,7 @@ export async function handleResponse<T = any>(response: Response): Promise<T> {
     const resData = await response.json();
 
     if (!response.ok || resData?.success === false) {
-      const errorMsg =
-        resData?.message || resData?.error || resData?.details || `HTTP error ${response.status}`;
+      const errorMsg = resData?.message || resData?.error || resData?.details || `HTTP error ${response.status}`;
       throw new Error(errorMsg);
     }
 

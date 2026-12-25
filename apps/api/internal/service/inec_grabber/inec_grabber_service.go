@@ -47,14 +47,24 @@ func isDevEnv() bool {
 
 type ResultNotifierFunc func(ctx context.Context, electionID int32, pollingUnitID int32)
 
+type ElectionLookup interface {
+	GetElectionByID(ctx context.Context, id int32) (queries.ElectionDetails, error)
+}
+
+type PollingUnitLookup interface {
+	GetPollingUnitByID(ctx context.Context, id int32) (queries.PollingUnit, error)
+}
+
 type INECGrabberService struct {
-	queries        *queries.Queries
-	pool           *pgxpool.Pool
-	rdb            *redis.Client
-	r2Svc          *r2service.R2Service
-	client         *http.Client
-	geminiAPIKey   string
-	resultNotifier ResultNotifierFunc
+	queries             *queries.Queries
+	pool                *pgxpool.Pool
+	rdb                 *redis.Client
+	r2Svc               *r2service.R2Service
+	electionsService    ElectionLookup
+	pollingUnitsService PollingUnitLookup
+	client              *http.Client
+	geminiAPIKey        string
+	resultNotifier      ResultNotifierFunc
 }
 
 func NewINECGrabberService(
@@ -62,16 +72,20 @@ func NewINECGrabberService(
 	pool *pgxpool.Pool,
 	rdb *redis.Client,
 	r2Svc *r2service.R2Service,
+	electionsSvc ElectionLookup,
+	pollingUnitsSvc PollingUnitLookup,
 	geminiAPIKey string,
 	notifier ResultNotifierFunc,
 ) *INECGrabberService {
 	return &INECGrabberService{
-		queries:        q,
-		pool:           pool,
-		rdb:            rdb,
-		r2Svc:          r2Svc,
-		geminiAPIKey:   geminiAPIKey,
-		resultNotifier: notifier,
+		queries:             q,
+		pool:                pool,
+		rdb:                 rdb,
+		r2Svc:               r2Svc,
+		electionsService:    electionsSvc,
+		pollingUnitsService: pollingUnitsSvc,
+		geminiAPIKey:        geminiAPIKey,
+		resultNotifier:      notifier,
 		client: &http.Client{
 			Timeout: 60 * time.Second,
 		},

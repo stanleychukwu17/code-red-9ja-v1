@@ -25,11 +25,11 @@ const (
 
 // Standardized machine-readable codes stored in election_polling_unit_final_results.inec_mismatch_codes TEXT[].
 const (
-	INECMismatchCodeResultDisputed        = "inec_result_disputed"
-	INECMismatchCodeDisruptedPUHasINEC    = "disrupted_pu_has_inec_result"
-	INECMismatchCodeBallotAccounting      = "ballot_accounting_mismatch"
-	INECMismatchCodeVoteTotals            = "vote_totals_mismatch"
-	INECMismatchCodePartyVotes            = "party_votes_mismatch"
+	INECMismatchCodeResultDisputed     = "inec_result_disputed"
+	INECMismatchCodeDisruptedPUHasINEC = "disrupted_pu_has_inec_result"
+	INECMismatchCodeBallotAccounting   = "ballot_accounting_mismatch"
+	INECMismatchCodeVoteTotals         = "vote_totals_mismatch"
+	INECMismatchCodePartyVotes         = "party_votes_mismatch"
 )
 
 // Standardized machine-readable dispute codes stored in dispute_codes TEXT[].
@@ -45,4 +45,5 @@ const (
 	DisputeCodeOverVoting                  = "over_voting"
 	DisputeCodeAccreditedExceedsRegistered = "accredited_exceeds_registered"
 	DisputeCodeLowConfidence               = "low_confidence"
+	DisputeCodeDeclaredVsExtractedMismatch = "declared_vs_extracted_mismatch"
 )

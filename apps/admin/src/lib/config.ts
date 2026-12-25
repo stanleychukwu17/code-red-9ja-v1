@@ -63,6 +63,23 @@ export const WEB_URL = {
 };
 
 const api = `${API_BASE}/api/v1`;
+
+// Add query params to a URL, skipping empty values.
+const withQueryParams = (
+  base: string,
+  query?: Record<string, string | number | boolean | undefined>,
+) => {
+  if (!query) return base;
+  const params = new URLSearchParams();
+  for (const [key, val] of Object.entries(query)) {
+    if (val !== undefined && val !== "") {
+      params.append(key, String(val));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+};
+
 export const API_URL = {
   health: `${API_BASE}/health`,
   auth: {
@@ -80,119 +97,101 @@ export const API_URL = {
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/countries/${countryId}/states${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/countries/${countryId}/states`, {
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getCities: (stateId: number) => `${api}/states/${stateId}/cities`,
   getSenatorialDistricts: (
     stateId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (stateId) params.append("state_id", String(stateId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/senatorial-districts${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/senatorial-districts`, {
+      state_id: stateId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getFederalConstituencies: (
     stateId?: number,
     senatorialDistrictId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (stateId) params.append("state_id", String(stateId));
-    if (senatorialDistrictId)
-      params.append("senatorial_district_id", String(senatorialDistrictId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/federal-constituencies${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/federal-constituencies`, {
+      state_id: stateId || undefined,
+      senatorial_district_id: senatorialDistrictId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getStateConstituencies: (
     stateId?: number,
     federalConstituencyId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (stateId) params.append("state_id", String(stateId));
-    if (federalConstituencyId)
-      params.append("federal_constituency_id", String(federalConstituencyId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/state-constituencies${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/state-constituencies`, {
+      state_id: stateId || undefined,
+      federal_constituency_id: federalConstituencyId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getLGAs: (
     stateId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (stateId) params.append("state_id", String(stateId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/lgas${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/lgas`, {
+      state_id: stateId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getWards: (
     localGovernmentId?: number,
     stateId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (localGovernmentId) params.append("lga_id", String(localGovernmentId));
-    if (stateId) params.append("state_id", String(stateId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/wards${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/wards`, {
+      lga_id: localGovernmentId || undefined,
+      state_id: stateId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getWardsPaginated: (
     localGovernmentId?: number,
     stateId?: number,
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (localGovernmentId) params.append("lga_id", String(localGovernmentId));
-    if (stateId) params.append("state_id", String(stateId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/wards/paginated${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/wards/paginated`, {
+      lga_id: localGovernmentId || undefined,
+      state_id: stateId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   getPollingUnits: (
     wardId?: number,
     localGovernmentId?: number,
-  ) => {
-    const params = new URLSearchParams();
-    if (wardId) params.append("ward_id", String(wardId));
-    if (localGovernmentId) params.append("lga_id", String(localGovernmentId));
-    const qs = params.toString();
-    return `${api}/polling-units${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/polling-units`, {
+      ward_id: wardId || undefined,
+      lga_id: localGovernmentId || undefined,
+    }),
   getPollingUnitsPaginated: (
     wardId?: number,
     localGovernmentId?: number,
@@ -200,17 +199,15 @@ export const API_URL = {
     limit?: number,
     cursor?: string | number,
     search?: string,
-  ) => {
-    const params = new URLSearchParams();
-    if (wardId) params.append("ward_id", String(wardId));
-    if (localGovernmentId) params.append("lga_id", String(localGovernmentId));
-    if (stateId) params.append("state_id", String(stateId));
-    if (limit) params.append("limit", String(limit));
-    if (cursor) params.append("cursor", String(cursor));
-    if (search) params.append("search", search);
-    const qs = params.toString();
-    return `${api}/polling-units/paginated${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/polling-units/paginated`, {
+      ward_id: wardId || undefined,
+      lga_id: localGovernmentId || undefined,
+      state_id: stateId || undefined,
+      limit: limit || undefined,
+      cursor: cursor || undefined,
+      search,
+    }),
   lgas: `${api}/lgas`,
   lgaById: (id: string | number) => `${api}/lgas/${id}`,
   parties: `${api}/parties`,
@@ -225,17 +222,14 @@ export const API_URL = {
     status?: string;
     limit?: number;
     cursor?: number;
-  }) => {
-    const params = new URLSearchParams();
-    if (args?.partyId) params.append("party_id", String(args.partyId));
-    if (args?.electionGroupId)
-      params.append("election_group_id", String(args.electionGroupId));
-    if (args?.status) params.append("status", args.status);
-    if (args?.limit) params.append("limit", String(args.limit));
-    if (args?.cursor) params.append("cursor", String(args.cursor));
-    const qs = params.toString();
-    return `${api}/admin/agent-marketing-campaigns${qs ? `?${qs}` : ""}`;
-  },
+  }) =>
+    withQueryParams(`${api}/admin/agent-marketing-campaigns`, {
+      party_id: args?.partyId || undefined,
+      election_group_id: args?.electionGroupId || undefined,
+      status: args?.status,
+      limit: args?.limit || undefined,
+      cursor: args?.cursor || undefined,
+    }),
   adminPartyMarketingCampaignStatus: (id: number | string) =>
     `${api}/admin/agent-marketing-campaigns/${id}/status`,
   adminPartyMarketingCampaignDelete: (id: number | string) =>
@@ -294,13 +288,11 @@ export const API_URL = {
   verificationTypes: `${api}/verifications/types`,
   adminVerifications: `${api}/admin/verifications`,
   occupations: `${api}/getOccupations`,
-  plans: (type?: string, isActive?: boolean) => {
-    const params = new URLSearchParams();
-    if (type) params.set("type", type);
-    if (isActive !== undefined) params.set("is_active", String(isActive));
-    const qs = params.toString();
-    return `${api}/plans${qs ? `?${qs}` : ""}`;
-  },
+  plans: (type?: string, isActive?: boolean) =>
+    withQueryParams(`${api}/plans`, {
+      type,
+      is_active: isActive,
+    }),
   systemSettings: {
     get: (key: string) => `${api}/admin/settings/${key}`,
     update: (key: string) => `${api}/admin/settings/${key}`,
@@ -316,44 +308,37 @@ export const API_URL = {
     office_ids?: number[];
     date_from?: string;
     date_to?: string;
-  }) => {
-    const params = new URLSearchParams();
-    if (args?.limit) params.append("limit", String(args.limit));
-    if (args?.cursor) params.append("cursor", String(args.cursor));
-    if (args?.election_group_ids?.length) params.append("election_group_ids", args.election_group_ids.join(","));
-    if (args?.scopes?.length) params.append("scopes", args.scopes.join(","));
-    if (args?.statuses?.length) params.append("statuses", args.statuses.join(","));
-    if (args?.state_ids?.length) params.append("state_ids", args.state_ids.join(","));
-    if (args?.office_ids?.length) params.append("office_ids", args.office_ids.join(","));
-    if (args?.date_from) params.append("date_from", args.date_from);
-    if (args?.date_to) params.append("date_to", args.date_to);
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabbers${qs ? `?${qs}` : ""}`;
-  },
+  }) =>
+    withQueryParams(`${api}/admin/inec-result-grabbers`, {
+      limit: args?.limit || undefined,
+      cursor: args?.cursor || undefined,
+      election_group_ids: args?.election_group_ids?.length ? args.election_group_ids.join(",") : undefined,
+      scopes: args?.scopes?.length ? args.scopes.join(",") : undefined,
+      statuses: args?.statuses?.length ? args.statuses.join(",") : undefined,
+      state_ids: args?.state_ids?.length ? args.state_ids.join(",") : undefined,
+      office_ids: args?.office_ids?.length ? args.office_ids.join(",") : undefined,
+      date_from: args?.date_from,
+      date_to: args?.date_to,
+    }),
   inecResultGrabberLogs: (args?: {
     grabberId?: number | string;
     limit?: number;
     cursor?: string | number;
-  }) => {
-    const params = new URLSearchParams();
-    if (args?.grabberId) params.append("grabber_id", String(args.grabberId));
-    if (args?.limit) params.append("limit", String(args.limit));
-    if (args?.cursor) params.append("cursor", String(args.cursor));
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabber-logs${qs ? `?${qs}` : ""}`;
-  },
+  }) =>
+    withQueryParams(`${api}/admin/inec-result-grabber-logs`, {
+      grabber_id: args?.grabberId || undefined,
+      limit: args?.limit || undefined,
+      cursor: args?.cursor || undefined,
+    }),
   syncINECResultGrabber: (
     id: number | string,
     uploadToR2?: boolean,
     aiExtract?: boolean,
-  ) => {
-    const params = new URLSearchParams();
-    if (uploadToR2 !== undefined)
-      params.append("upload_to_r2", String(uploadToR2));
-    if (aiExtract !== undefined) params.append("ai_extract", String(aiExtract));
-    const qs = params.toString();
-    return `${api}/admin/inec-result-grabbers/${id}/sync${qs ? `?${qs}` : ""}`;
-  },
+  ) =>
+    withQueryParams(`${api}/admin/inec-result-grabbers/${id}/sync`, {
+      upload_to_r2: uploadToR2,
+      ai_extract: aiExtract,
+    }),
   toggleINECResultGrabberPause: (id: number | string) => {
     return `${api}/admin/inec-result-grabbers/${id}/toggle-pause`;
   },
@@ -366,12 +351,13 @@ export const API_URL = {
     officeId: number | string;
     stateId?: number | string;
     year?: number;
-  }) => {
-    const params = new URLSearchParams({ office_id: String(args.officeId) });
-    if (args.stateId) params.append("state_id", String(args.stateId));
-    if (args.year) params.append("year", String(args.year));
-    return `${api}/admin/inec-result-grabbers/discover-elections?${params.toString()}`;
-  },
+  }) =>
+    withQueryParams(`${api}/admin/inec-result-grabbers/discover-elections`, {
+      office_id: args.officeId,
+      state_id: args.stateId || undefined,
+      year: args.year || undefined,
+    }),
+  submitINECMockEEc8a: `${api}/admin/inec-e-ec8a`,
   adminAgentPayments: {
     overview: (electionGroupId?: number | string) => {
       const qs = electionGroupId ? `?election_group_id=${electionGroupId}` : "";
@@ -385,18 +371,16 @@ export const API_URL = {
       search?: string;
       limit?: number;
       offset?: number;
-    }) => {
-      const params = new URLSearchParams();
-      if (args?.electionGroupId) params.append("election_group_id", String(args.electionGroupId));
-      if (args?.status) params.append("status", args.status);
-      if (args?.partyId) params.append("party_id", String(args.partyId));
-      if (args?.role) params.append("role", args.role);
-      if (args?.search) params.append("search", args.search);
-      if (args?.limit) params.append("limit", String(args.limit));
-      if (args?.offset !== undefined) params.append("offset", String(args.offset));
-      const qs = params.toString();
-      return `${api}/admin/agent-payments/election-pay${qs ? `?${qs}` : ""}`;
-    },
+    }) =>
+      withQueryParams(`${api}/admin/agent-payments/election-pay`, {
+        election_group_id: args?.electionGroupId || undefined,
+        status: args?.status,
+        party_id: args?.partyId || undefined,
+        role: args?.role,
+        search: args?.search,
+        limit: args?.limit || undefined,
+        offset: args?.offset,
+      }),
     payElection: (id: number | string) => `${api}/admin/agent-payments/election-pay/${id}/pay`,
     referralPay: (args?: {
       electionGroupId?: number | string;
@@ -405,27 +389,23 @@ export const API_URL = {
       search?: string;
       limit?: number;
       offset?: number;
-    }) => {
-      const params = new URLSearchParams();
-      if (args?.electionGroupId) params.append("election_group_id", String(args.electionGroupId));
-      if (args?.status) params.append("status", args.status);
-      if (args?.partyId) params.append("party_id", String(args.partyId));
-      if (args?.search) params.append("search", args.search);
-      if (args?.limit) params.append("limit", String(args.limit));
-      if (args?.offset !== undefined) params.append("offset", String(args.offset));
-      const qs = params.toString();
-      return `${api}/admin/agent-payments/referral-pay${qs ? `?${qs}` : ""}`;
-    },
+    }) =>
+      withQueryParams(`${api}/admin/agent-payments/referral-pay`, {
+        election_group_id: args?.electionGroupId || undefined,
+        status: args?.status,
+        party_id: args?.partyId || undefined,
+        search: args?.search,
+        limit: args?.limit || undefined,
+        offset: args?.offset,
+      }),
     payReferral: (id: number | string) => `${api}/admin/agent-payments/referral-pay/${id}/pay`,
     payAll: `${api}/admin/agent-payments/pay-all`,
   },
   assets: {
-    folders: (parentId?: number) => {
-      const params = new URLSearchParams();
-      if (parentId) params.append("parent_id", String(parentId));
-      const qs = params.toString();
-      return `${api}/admin/assets/folders${qs ? `?${qs}` : ""}`;
-    },
+    folders: (parentId?: number) =>
+      withQueryParams(`${api}/admin/assets/folders`, {
+        parent_id: parentId || undefined,
+      }),
     folderById: (id: number) => `${api}/admin/assets/folders/${id}`,
     createFolder: `${api}/admin/assets/folders`,
     deleteFolder: (id: number) => `${api}/admin/assets/folders/${id}`,
@@ -435,16 +415,14 @@ export const API_URL = {
       search?: string;
       page?: number;
       limit?: number;
-    }) => {
-      const params = new URLSearchParams();
-      if (args?.folderId !== undefined) params.append("folder_id", String(args.folderId));
-      if (args?.fileType) params.append("file_type", args.fileType);
-      if (args?.search) params.append("search", args.search);
-      if (args?.page) params.append("page", String(args.page));
-      if (args?.limit) params.append("limit", String(args.limit));
-      const qs = params.toString();
-      return `${api}/admin/assets${qs ? `?${qs}` : ""}`;
-    },
+    }) =>
+      withQueryParams(`${api}/admin/assets`, {
+        folder_id: args?.folderId,
+        file_type: args?.fileType,
+        search: args?.search,
+        page: args?.page || undefined,
+        limit: args?.limit || undefined,
+      }),
     assetById: (id: number) => `${api}/admin/assets/${id}`,
     uploadUrl: `${api}/admin/assets/upload-url`,
     confirmUpload: `${api}/admin/assets/confirm`,

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"free9ja/api/internal/config"
 	inecservice "free9ja/api/internal/service/inec_grabber"
 	"free9ja/api/internal/utils"
 	"free9ja/api/internal/worker"
@@ -461,4 +462,28 @@ func (h *INECGrabberHandler) ListAllLogs(w http.ResponseWriter, r *http.Request)
 			"limit":       limit,
 		},
 	})
+}
+
+// SubmitMockEEc8a handles admin uploads simulating an INEC Form E-EC8A submission.
+// It extracts the uploaded R2 sheet image via Gemini, cross-checks declared counts,
+// persists the result to inec_polling_unit_results, and returns the diff summary.
+func (h *INECGrabberHandler) SubmitMockEEc8a(w http.ResponseWriter, r *http.Request) {
+	if config.Load().Env != "development" {
+		h.utils.RespondError(w, http.StatusForbidden, "This endpoint is only available in development mode")
+		return
+	}
+
+	var input inecservice.MockEEc8aSubmitInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid request payload")
+		return
+	}
+
+	result, err := h.svc.SubmitMockEEc8a(r.Context(), input)
+	if err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "INEC E-EC8A result processed successfully", result)
 }

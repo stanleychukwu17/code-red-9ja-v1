@@ -7,16 +7,16 @@ export const getINECResultGrabbers = createServerFn({ method: "GET" })
     (
       data:
         | {
-            limit?: number;
-            cursor?: string | number;
-            election_group_ids?: number[];
-            scopes?: string[];
-            statuses?: string[];
-            state_ids?: number[];
-            office_ids?: number[];
-            date_from?: string;
-            date_to?: string;
-          }
+          limit?: number;
+          cursor?: string | number;
+          election_group_ids?: number[];
+          scopes?: string[];
+          statuses?: string[];
+          state_ids?: number[];
+          office_ids?: number[];
+          date_from?: string;
+          date_to?: string;
+        }
         | undefined,
     ) => data,
   )
@@ -48,10 +48,10 @@ export const getINECResultGrabberLogs = createServerFn({ method: "GET" })
     (
       data:
         | {
-            grabberId?: number | string;
-            limit?: number;
-            cursor?: string | number;
-          }
+          grabberId?: number | string;
+          limit?: number;
+          cursor?: string | number;
+        }
         | undefined,
     ) => data,
   )
@@ -173,6 +173,76 @@ export const toggleINECResultGrabberPause = createServerFn({ method: "POST" })
       return {
         success: false,
         message: error?.message || "Failed to toggle INEC result grabber status",
+      };
+    }
+  });
+
+export type EEc8aFieldCrossCheck = {
+  field: string;
+  label: string;
+  declared: number;
+  extracted: number;
+  matches: boolean;
+};
+
+export type MockEEc8aSubmitInput = {
+  election_id: number;
+  polling_unit_id: number;
+  result_sheet_image_url: string;
+  registered_voters: number;
+  accredited_voters: number;
+  votes_cast: number;
+  valid_votes: number;
+  rejected_votes: number;
+  party_votes: Record<string, number>;
+};
+
+export type MockEEc8aSubmitResult = {
+  saved: boolean;
+  result_id: number;
+  election_id: number;
+  election_group_id: number;
+  polling_unit_id: number;
+  result_sheet_image_url: string;
+  status: string;
+  ai_extracted: boolean;
+  is_valid_result_sheet?: boolean;
+  result_is_ai_generated?: boolean;
+  confidence_score?: string;
+  serial_number?: string;
+  sheet_date?: string;
+  presiding_officer_name?: string;
+  has_presiding_officer_signature: boolean;
+  dispute_codes: string[];
+  disputed_reason?: string;
+  mismatch_count: number;
+  ballot_checks: EEc8aFieldCrossCheck[] | null;
+  party_checks: EEc8aFieldCrossCheck[] | null;
+  winner_parties: string[] | null;
+  winner_outcome?: string;
+  winner_votes: number;
+};
+
+export const submitINECMockEEc8a = createServerFn({ method: "POST" })
+  .inputValidator((data: MockEEc8aSubmitInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      return await apiFetchJson<{
+        success: boolean;
+        message?: string;
+        data?: MockEEc8aSubmitResult;
+      }>(
+        API_URL.submitINECMockEEc8a,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+      );
+    } catch (error: any) {
+      return {
+        success: false as const,
+        message: error?.message || "Failed to submit INEC E-EC8A result",
       };
     }
   });

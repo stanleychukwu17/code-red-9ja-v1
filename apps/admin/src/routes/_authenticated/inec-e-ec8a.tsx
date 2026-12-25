@@ -2,11 +2,11 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { Ec8aSheetUploadCard } from "#/components/inec-e-ec8a/Ec8aSheetUploadCard";
-import {
-  Ec8aDeclaredFiguresCard,
-  EMPTY_BALLOT_COUNTS,
-  type BallotCounts,
-} from "#/components/inec-e-ec8a/Ec8aDeclaredFiguresCard";
+import { Ec8aCrossCheckResultCard } from "#/components/inec-e-ec8a/Ec8aCrossCheckResultCard";
+import { Ec8aDeclaredFiguresCard, EMPTY_BALLOT_COUNTS, parseIntOrZero, type BallotCounts } from "#/components/inec-e-ec8a/Ec8aDeclaredFiguresCard";
+import { useParties } from "#/hooks/useParties";
+import { confirmFileUpload, getPresignedUploadURL } from "#/lib/server/parties";
+import { submitINECMockEEc8a, type MockEEc8aSubmitResult } from "#/lib/server/inec_grabber";
 import { SelectElectionGroup, type ElectionGroup } from "@repo/ui/components/selects/election-group-select";
 import { SelectElection, type Election } from "@repo/ui/components/selects/election-select";
 import { SelectState, type State } from "@repo/ui/components/selects/state-select";
@@ -32,9 +32,7 @@ const SELECT_TRIGGER_CLASS = ""
 // "w-full h-10 px-3 rounded-lg border border-c-20 bg-white text-[14px] text-c-100 justify-between hover:bg-c-5 disabled:bg-c-5 disabled:text-c-40";
 
 // Adapter to match SelectElection's expected camelCase payload shape
-const fetchElectionsForSelect = ({
-  data,
-}: {
+const fetchElectionsForSelect = ({ data }: {
   data: {
     electionGroupId?: number | string;
     stateId?: number;
@@ -54,11 +52,7 @@ const fetchElectionsForSelect = ({
   });
 
 // Adapter to match SelectPollingUnit's expected snake_case payload shape
-const fetchPollingUnitsForSelect = ({
-  data,
-}: {
-  data: { ward_id?: number; lga_id?: number };
-}) =>
+const fetchPollingUnitsForSelect = ({ data }: { data: { ward_id?: number; lga_id?: number }; }) =>
   getPollingUnits({
     data: {
       wardId: data.ward_id,
@@ -66,7 +60,19 @@ const fetchPollingUnitsForSelect = ({
     },
   });
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function resolveImageMimeType(file: File): string | null {
+  if (ALLOWED_IMAGE_MIME_TYPES.has(file.type)) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return null;
+}
+
 function InecEEc8aPage() {
+  const { data: parties = [] } = useParties();
   const [selectedGroup, setSelectedGroup] = useState<ElectionGroup | null>(null);
   const [selectedElection, setSelectedElection] = useState<Election | null>(null);
   const [selectedState, setSelectedState] = useState<State | null>(null);
@@ -77,6 +83,8 @@ function InecEEc8aPage() {
   const [file, setFile] = useState<File | null>(null);
   const [ballotCounts, setBallotCounts] = useState<BallotCounts>(EMPTY_BALLOT_COUNTS);
   const [partyVotes, setPartyVotes] = useState<Record<string, string>>({});
+  const [submitPhase, setSubmitPhase] = useState<"idle" | "uploading" | "submitting">("idle");
+  const [submitResult, setSubmitResult] = useState<MockEEc8aSubmitResult | null>(null);
 
   // Clear the election when you pick a new group.
   const handleGroupChange = (group: ElectionGroup | null) => {
@@ -111,6 +119,7 @@ function InecEEc8aPage() {
     setFile(null);
     setBallotCounts(EMPTY_BALLOT_COUNTS);
     setPartyVotes({});
+    setSubmitResult(null);
   };
 
   // Count how many of the 7 steps are filled in.
@@ -125,10 +134,107 @@ function InecEEc8aPage() {
   ].filter(Boolean).length;
 
   const isReadyToSubmit = completedSteps === 7;
+  const isSubmitting = submitPhase !== "idle";
 
-  const handleSubmit = () => {
-    if (!isReadyToSubmit) return;
-    toast.info("UI ready — backend upload endpoint for INEC E-EC8A is not wired yet.");
+  const submitLabel =
+    submitPhase === "uploading"
+      ? "Uploading image to R2..." : submitPhase === "submitting" ? "Extracting & cross-checking..." : undefined;
+
+  const handleSubmit = async () => {
+    if (!isReadyToSubmit || !file || !selectedElection?.id || !selectedPU?.id || isSubmitting) {
+      return;
+    }
+
+    setSubmitResult(null);
+    setSubmitPhase("uploading");
+
+    try {
+      const mimeType = resolveImageMimeType(file);
+      if (!mimeType) {
+        toast.error("Only JPG, PNG, and WEBP images are allowed.");
+        setSubmitPhase("idle");
+        return;
+      }
+
+      // 1. Request presigned upload URL for R2
+      const presignedRes = (await getPresignedUploadURL({
+        data: {
+          original_name: file.name,
+          mime_type: mimeType,
+          file_size: file.size,
+          folder: "inec-e-ec8a-mock-results",
+          is_public: true,
+        },
+      })) as {
+        success?: boolean;
+        message?: string;
+        data?: { upload_url: string; public_url: string; file_id: number };
+      };
+
+      if (!presignedRes?.success || !presignedRes.data) {
+        throw new Error(presignedRes?.message || "Failed to generate R2 upload URL");
+      }
+
+      const { upload_url, public_url, file_id } = presignedRes.data;
+
+      // 2. Upload image directly to R2
+      const putRes = await fetch(upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": mimeType },
+        body: file,
+      });
+
+      if (!putRes.ok) {
+        await confirmFileUpload({ data: { id: file_id, success: false } });
+        throw new Error("Failed to upload image to Cloudflare R2");
+      }
+
+      // 3. Confirm upload completed
+      await confirmFileUpload({ data: { id: file_id, success: true } });
+
+      // 4. Send R2 URL and declared counts (defaulting blank fields to 0) to the backend
+      setSubmitPhase("submitting");
+
+      const normalizedPartyVotes: Record<string, number> = {};
+      for (const party of parties) {
+        normalizedPartyVotes[party.short_name] = parseIntOrZero(partyVotes[party.short_name]);
+      }
+      for (const [shortName, val] of Object.entries(partyVotes)) {
+        normalizedPartyVotes[shortName] = parseIntOrZero(val);
+      }
+
+      const submitRes = await submitINECMockEEc8a({
+        data: {
+          election_id: Number(selectedElection.id),
+          polling_unit_id: Number(selectedPU.id),
+          result_sheet_image_url: public_url,
+          registered_voters: parseIntOrZero(ballotCounts.registered_voters),
+          accredited_voters: parseIntOrZero(ballotCounts.accredited_voters),
+          votes_cast: parseIntOrZero(ballotCounts.votes_cast),
+          valid_votes: parseIntOrZero(ballotCounts.valid_votes),
+          rejected_votes: parseIntOrZero(ballotCounts.rejected_votes),
+          party_votes: normalizedPartyVotes,
+        },
+      });
+
+      if (!submitRes?.success || !submitRes.data) {
+        throw new Error(submitRes?.message || "Failed to process E-EC8A submission");
+      }
+
+      setSubmitResult(submitRes.data);
+
+      if (!submitRes.data.saved) {
+        toast.warning(
+          `Values do not match the uploaded sheet (${submitRes.data.mismatch_count} mismatch(es)) — please recheck and resubmit.`,
+        );
+      } else {
+        toast.success("E-EC8A result matched and saved!");
+      }
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to upload E-EC8A result");
+    } finally {
+      setSubmitPhase("idle");
+    }
   };
 
   return (
@@ -319,6 +425,8 @@ function InecEEc8aPage() {
             file={file}
             onFileChange={setFile}
             isReadyToSubmit={isReadyToSubmit}
+            isSubmitting={isSubmitting}
+            submitLabel={submitLabel}
             onSubmit={handleSubmit}
           />
         </div>
@@ -329,6 +437,8 @@ function InecEEc8aPage() {
           partyVotes={partyVotes}
           onPartyVotesChange={setPartyVotes}
         />
+
+        {submitResult && <Ec8aCrossCheckResultCard result={submitResult} />}
       </div>
     </Layout>
   );

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useParties } from "#/hooks/useParties";
 
 export type BallotCounts = {
@@ -29,14 +29,16 @@ const BALLOT_FIELDS: { key: keyof BallotCounts; label: string; hint: string }[] 
 const NUMERIC_INPUT_CLASS =
   "w-full h-10 px-3 rounded-lg border border-c-20 bg-white text-[14px] font-medium text-c-100 tabular-nums placeholder:text-c-40 focus:outline-none focus:border-[#3BA93B] focus:ring-1 focus:ring-[#3BA93B] transition-colors";
 
+// Remove anything that is not a number.
 function sanitizeDigits(value: string) {
   return value.replace(/\D/g, "");
 }
 
-function parseOptionalInt(value: string): number | null {
-  if (!value.trim()) return null;
+// Turn text into a whole number, or 0 if empty or invalid.
+export function parseIntOrZero(value: string | undefined): number {
+  if (!value?.trim()) return 0;
   const parsed = Number.parseInt(value, 10);
-  return Number.isNaN(parsed) ? null : parsed;
+  return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 type Ec8aDeclaredFiguresCardProps = {
@@ -46,19 +48,17 @@ type Ec8aDeclaredFiguresCardProps = {
   onPartyVotesChange: (next: Record<string, string>) => void;
 };
 
-export function Ec8aDeclaredFiguresCard({
-  ballotCounts,
-  onBallotCountsChange,
-  partyVotes,
-  onPartyVotesChange,
-}: Ec8aDeclaredFiguresCardProps) {
+// Card where admins type in the ballot totals and party votes from an EC8A sheet.
+export function Ec8aDeclaredFiguresCard({ ballotCounts, onBallotCountsChange, partyVotes, onPartyVotesChange }: Ec8aDeclaredFiguresCardProps) {
   const { data: parties = [], isLoading, isError, refetch } = useParties();
 
+  // Sort parties A to Z by short name.
   const sortedParties = useMemo(
     () => [...parties].sort((a, b) => a.short_name.localeCompare(b.short_name)),
     [parties],
   );
 
+  // Update one ballot number (only digits allowed).
   const handleBallotChange = (key: keyof BallotCounts, rawValue: string) => {
     onBallotCountsChange({
       ...ballotCounts,
@@ -66,6 +66,7 @@ export function Ec8aDeclaredFiguresCard({
     });
   };
 
+  // Update one party's vote count (only digits allowed).
   const handlePartyVoteChange = (shortName: string, rawValue: string) => {
     onPartyVotesChange({
       ...partyVotes,
@@ -73,52 +74,13 @@ export function Ec8aDeclaredFiguresCard({
     });
   };
 
-  // Derive quick arithmetic checks so the admin can spot typos (or intentionally test bad sheets).
-  const checks = useMemo(() => {
-    const registered = parseOptionalInt(ballotCounts.registered_voters);
-    const accredited = parseOptionalInt(ballotCounts.accredited_voters);
-    const cast = parseOptionalInt(ballotCounts.votes_cast);
-    const valid = parseOptionalInt(ballotCounts.valid_votes);
-    const rejected = parseOptionalInt(ballotCounts.rejected_votes);
-
-    const hasAnyPartyVote = Object.values(partyVotes).some((v) => v.trim() !== "");
-    const partySum = Object.values(partyVotes).reduce(
-      (sum, v) => sum + (parseOptionalInt(v) ?? 0),
-      0,
-    );
-
-    const warnings: string[] = [];
-    if (accredited !== null && registered !== null && accredited > registered) {
-      warnings.push(
-        `Accredited (${accredited.toLocaleString()}) exceeds registered (${registered.toLocaleString()})`,
-      );
-    }
-    if (cast !== null && accredited !== null && cast > accredited) {
-      warnings.push(
-        `Votes cast (${cast.toLocaleString()}) exceeds accredited (${accredited.toLocaleString()})`,
-      );
-    }
-    if (valid !== null && rejected !== null && cast !== null && valid + rejected !== cast) {
-      warnings.push(
-        `Valid + rejected (${(valid + rejected).toLocaleString()}) ≠ votes cast (${cast.toLocaleString()})`,
-      );
-    }
-    if (hasAnyPartyVote && valid !== null && partySum !== valid) {
-      warnings.push(
-        `Party sum (${partySum.toLocaleString()}) ≠ valid votes (${valid.toLocaleString()})`,
-      );
-    }
-
-    const hasAnyInput =
-      registered !== null ||
-      accredited !== null ||
-      cast !== null ||
-      valid !== null ||
-      rejected !== null ||
-      hasAnyPartyVote;
-
-    return { partySum, hasAnyPartyVote, hasAnyInput, warnings };
-  }, [ballotCounts, partyVotes]);
+  // Sum party votes, defaulting any empty input to 0.
+  const partySum = useMemo(() =>
+    Object.values(partyVotes).reduce(
+      (sum, v) => sum + parseIntOrZero(v), 0,
+    ),
+    [partyVotes],
+  );
 
   return (
     <div className="rounded-xl border border-c-15 bg-white p-6 space-y-6">
@@ -128,12 +90,12 @@ export function Ec8aDeclaredFiguresCard({
             4. Declared Figures (Backend Cross-Check)
           </h3>
           <p className="text-[12px] text-c-50 mt-0.5">
-            Enter the accreditation counts, ballot totals, and per-party votes so the backend can cross-check them against the extracted EC8A sheet.
+            Enter the accreditation counts, ballot totals, and per-party votes so the backend can cross-check them against the extracted EC8A sheet. Any field left blank defaults to 0.
           </p>
         </div>
 
         <span className="inline-flex items-center rounded-full bg-c-5 border border-c-15 px-3 py-1 text-[12px] font-medium text-c-70 shrink-0 tabular-nums">
-          Party Votes Sum: <strong className="ml-1 text-c-100">{checks.partySum.toLocaleString()}</strong>
+          Party Votes Sum: <strong className="ml-1 text-c-100">{partySum.toLocaleString()}</strong>
         </span>
       </div>
 
@@ -244,28 +206,6 @@ export function Ec8aDeclaredFiguresCard({
           </div>
         )}
       </div>
-
-      {/* Live arithmetic status */}
-      {checks.hasAnyInput && (
-        checks.warnings.length > 0 ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 flex items-start gap-2.5">
-            <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
-            <div className="space-y-1 text-[12px] text-amber-800">
-              <p className="font-semibold">Arithmetic mismatch detected</p>
-              <ul className="list-disc list-inside space-y-0.5">
-                {checks.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-[#3BA93B]/25 bg-[#3BA93B]/5 p-3 flex items-center gap-2 text-[12px] text-[#287828] font-medium">
-            <CheckCircle2 className="size-4 text-[#3BA93B] shrink-0" />
-            Declared figures are internally consistent.
-          </div>
-        )
-      )}
     </div>
   );
 }

@@ -274,6 +274,7 @@ func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResu
 		if usedBallotPapers > 0 && spoiledBallotPapers+rejectedVotes+validVotes != usedBallotPapers {
 			addDispute(constants.DisputeCodeUsedBallotsMismatch, fmt.Sprintf("Used ballots mismatch: spoiled(%d) + rejected(%d) + valid(%d) != used(%d)", spoiledBallotPapers, rejectedVotes, validVotes, usedBallotPapers))
 		}
+
 		if len(extracted.Parties) == 0 {
 			addDispute(constants.DisputeCodeNoPartyScores, "No political party scores could be extracted from the result sheet")
 		} else {
@@ -281,10 +282,12 @@ func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResu
 			for _, p := range extracted.Parties {
 				partySum += max(0, p.VoteCount)
 			}
+
 			if partySum != validVotes {
 				addDispute(constants.DisputeCodePartySumMismatch, fmt.Sprintf("Party vote sum(%d) != valid_votes(%d)", partySum, validVotes))
 			}
 		}
+
 		if accreditedVoters > 0 && votesCast > accreditedVoters {
 			overVotes := votesCast - accreditedVoters
 			addDispute(
@@ -295,9 +298,11 @@ func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResu
 				),
 			)
 		}
+
 		if registeredVoters > 0 && accreditedVoters > registeredVoters {
 			addDispute(constants.DisputeCodeAccreditedExceedsRegistered, fmt.Sprintf("Accredited voters(%d) > registered_voters(%d)", accreditedVoters, registeredVoters))
 		}
+
 		if confidenceScore < 0.6 {
 			addDispute(constants.DisputeCodeLowConfidence, fmt.Sprintf("Low OCR confidence score (%.2f)", confidenceScore))
 		}

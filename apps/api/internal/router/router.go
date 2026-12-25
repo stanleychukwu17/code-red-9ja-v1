@@ -265,7 +265,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 
 	// Initialize INEC Result Grabber service (with Gemini OCR and final result notifier) and its admin handler
 	geminiKey := cfg.GeminiAPIKey
-	inecGrabberService := inecgrabberservice.NewINECGrabberService(q, pool, rdb, r2Svc, geminiKey, notifier)
+	inecGrabberService := inecgrabberservice.NewINECGrabberService(q, pool, rdb, r2Svc, electionsService, pollingUnitsService, geminiKey, notifier)
 	processor.SetINECGrabberService(inecGrabberService)
 	inecGrabberHandler := inecgrabberhandler.NewINECGrabberHandler(inecGrabberService, distributor, utilsInstance)
 
@@ -540,6 +540,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 		r.Get("/api/v1/admin/inec-result-grabbers/{id}/logs", inecGrabberHandler.ListLogs)
 		r.Get("/api/v1/admin/unmatched-polling-unit-results", inecGrabberHandler.ListUnmatchedResults)
 		r.Post("/api/v1/admin/unmatched-polling-unit-results/{id}/resolve", inecGrabberHandler.ResolveUnmatchedResult)
+		r.Post("/api/v1/admin/inec-e-ec8a", inecGrabberHandler.SubmitMockEEc8a)
 
 		// media assets & folders (admin only)
 		r.Get("/api/v1/admin/assets/folders", mediaAssetsHandler.ListFolders)
