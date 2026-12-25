@@ -41,6 +41,7 @@ export const SelectElectionGroup = ({
   partyId,
   className,
   align = "start",
+  size = "select",
   fetchElectionGroups,
 }: SelectProps<ElectionGroup, number> & {
   partyId?: number;
@@ -71,6 +72,8 @@ export const SelectElectionGroup = ({
           return lastPage.meta.next_cursor || "";
         return undefined;
       },
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
     });
 
   const electionGroups = data
@@ -183,7 +186,7 @@ export const SelectElectionGroup = ({
       trigger={
         <Button
           variant="select"
-          size="select"
+          size={size}
           className={cn(
             "justify-between w-full gap-2",
             errorMsg && "border-0.8 border-red",

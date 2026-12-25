@@ -273,7 +273,7 @@ type CollationResultsListInput = OperationalQueryInput & {
   partyId: number;
   electionId?: number;
   formType: "EC8B" | "EC8C" | "EC8D";
-  status?: "submitted" | "ai_verified" | "disputed";
+  status?: "submitted" | "disputed";
   matchesAgent?: boolean;
   matchesInec?: boolean;
   cursor?: number;

@@ -76,31 +76,32 @@ export const SelectElection = ({
     undefined,
   );
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    useInfiniteQuery<ElectionResponse>({
-      queryKey: ["elections-select", partyId, electionGroupId, stateId, officeId],
-      queryFn: async ({ pageParam }) => {
-        const res = await fetchElection({
-          data: {
-            partyId,
-            electionGroupId,
-            stateId,
-            officeId,
-            limit: 50,
-            cursor: pageParam as string,
-          },
-        });
-        if (res && res.success && res.data) return res;
-        throw new Error(res?.message || "Failed to fetch elections");
-      },
-      initialPageParam: "",
-      getNextPageParam: (lastPage) => {
-        if (lastPage && lastPage.meta && lastPage.meta.has_more)
-          return lastPage.meta.next_cursor || "";
-        return undefined;
-      },
-      enabled: !!electionGroupId,
-    });
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery<ElectionResponse>({
+    queryKey: ["elections-select", partyId, electionGroupId, stateId, officeId],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetchElection({
+        data: {
+          partyId,
+          electionGroupId,
+          stateId,
+          officeId,
+          limit: 50,
+          cursor: pageParam as string,
+        },
+      });
+      if (res && res.success && res.data) return res;
+      throw new Error(res?.message || "Failed to fetch elections");
+    },
+    initialPageParam: "",
+    getNextPageParam: (lastPage) => {
+      if (lastPage && lastPage.meta && lastPage.meta.has_more)
+        return lastPage.meta.next_cursor || "";
+      return undefined;
+    },
+    enabled: !!electionGroupId,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
 
   const elections = data
     ? data.pages.flatMap((page) => page.data?.elections || [])

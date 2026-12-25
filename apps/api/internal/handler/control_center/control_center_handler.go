@@ -705,7 +705,7 @@ func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
 
 	// Filter by status if a valid one was sent.
 	var status *string
-	if raw := strings.TrimSpace(q.Get("status")); raw == "submitted" || raw == "ai_verified" || raw == "disputed" {
+	if raw := strings.TrimSpace(q.Get("status")); raw == "submitted" || raw == "disputed" {
 		status = &raw
 	}
 

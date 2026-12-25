@@ -59,11 +59,10 @@ type CollationResultsPageResponse = {
   };
 };
 
-type QuickFilter = "all" | "disputed" | "agent_mismatch" | "inec_mismatch" | "ai_verified";
+type QuickFilter = "all" | "disputed" | "agent_mismatch" | "inec_mismatch";
 
 const QUICK_FILTERS: { id: QuickFilter; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "ai_verified", label: "AI Verified" },
   { id: "disputed", label: "Disputed" },
   { id: "agent_mismatch", label: "Agent Mismatch" },
   { id: "inec_mismatch", label: "INEC Mismatch" },
@@ -156,12 +155,8 @@ export function CollationResultsTabView({ formType, title, description }: Collat
     stateConstituencyId,
     lgaId,
     wardId,
-    status:
-      quickFilter === "disputed"
-        ? ("disputed" as const)
-        : quickFilter === "ai_verified"
-          ? ("ai_verified" as const)
-          : undefined,
+    status: quickFilter === "disputed" ? ("disputed" as const) : undefined,
+
     matchesAgent: quickFilter === "agent_mismatch" ? false : undefined,
     matchesInec: quickFilter === "inec_mismatch" ? false : undefined,
   };
