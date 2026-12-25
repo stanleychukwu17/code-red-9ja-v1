@@ -2,15 +2,7 @@ import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useIntersectionObserver } from "usehooks-ts";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Eye,
-  FileSpreadsheet,
-  Phone,
-  User,
-  X,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, FileSpreadsheet, Phone, User, X } from "lucide-react";
 import { PreviewZoomableImage } from "#/components/results-uploaded/PreviewZoomableImage";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
 import { useElection } from "#/hooks/useElection";
@@ -83,18 +75,21 @@ type CollationResultsTabViewProps = {
   description: string;
 };
 
+// Main place name to show for a result (ward, LGA, or state).
 function getPrimaryLocation(row: CollationResultRow) {
   if (row.form_type === "EC8B") return row.ward_name || row.lga_name || row.state_name;
   if (row.form_type === "EC8C") return row.lga_name || row.state_name;
   return row.state_name;
 }
 
+// Smaller subtitle showing the parent area name.
 function getSecondaryLocation(row: CollationResultRow) {
   if (row.form_type === "EC8B") return [row.lga_name, row.state_name].filter(Boolean).join(" • ");
   if (row.form_type === "EC8C") return row.state_name;
   return "State Collation";
 }
 
+// Small badge showing Match, Mismatch, or Pending.
 function MatchBadge({ label, matched }: { label: string; matched: boolean | null }) {
   if (matched === null || matched === undefined) {
     return (
@@ -115,6 +110,7 @@ function MatchBadge({ label, matched }: { label: string; matched: boolean | null
   );
 }
 
+// Small badge showing if a form is AI Verified, Disputed, or Submitted.
 function StatusBadge({ status }: { status: CollationResultRow["status"] }) {
   if (status === "ai_verified") {
     return (
@@ -139,29 +135,15 @@ function StatusBadge({ status }: { status: CollationResultRow["status"] }) {
   );
 }
 
-export function CollationResultsTabView({
-  formType,
-  title,
-  description,
-}: CollationResultsTabViewProps) {
+// Page view that lists uploaded collation forms for EC8B, EC8C, or EC8D.
+export function CollationResultsTabView({ formType, title, description }: CollationResultsTabViewProps) {
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const {
-    activeLocationLabel,
-    stateId,
-    selectorType,
-    senatorialDistrictId,
-    federalConstituencyId,
-    stateConstituencyId,
-    lgaId,
-    wardId,
-  } = useOperationalFilters();
+  const { activeLocationLabel, stateId, selectorType, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId } = useOperationalFilters();
 
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [previewRow, setPreviewRow] = useState<CollationResultRow | null>(null);
-
-  const fetchResults = useServerFn(getCollationResults);
 
   const queryFilters = {
     formType,
@@ -184,26 +166,19 @@ export function CollationResultsTabView({
     matchesInec: quickFilter === "inec_mismatch" ? false : undefined,
   };
 
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-  } = useInfiniteQuery<CollationResultsPageResponse>({
+  const fetchResults = useServerFn(getCollationResults);
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery<CollationResultsPageResponse>({
     queryKey: [...QUERY_KEYS.collationResults.list, queryFilters],
-    queryFn: ({ pageParam }) =>
-      fetchResults({
-        data: {
-          ...queryFilters,
-          partyId: party?.id as number,
-          cursor: pageParam ? Number(pageParam) : undefined,
-          limit: 20,
-        },
-      }),
+    queryFn: ({ pageParam }) => fetchResults({
+      data: {
+        ...queryFilters,
+        partyId: party?.id as number,
+        cursor: pageParam ? Number(pageParam) : undefined,
+        limit: 20,
+      },
+    }),
     initialPageParam: 0,
-    getNextPageParam: (lastPage) =>
-      lastPage?.data?.has_more ? lastPage.data.next_cursor : undefined,
+    getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage.data.next_cursor : undefined,
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: RESULTS_STALE_TIME_MS,
   });

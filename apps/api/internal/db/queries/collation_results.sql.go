@@ -11,6 +11,52 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countControlCenterCollationResults = `-- name: CountControlCenterCollationResults :one
+SELECT COUNT(*)::bigint
+FROM collation_results cr
+WHERE cr.election_id = $1::int
+  AND cr.party_id = $2::smallint
+  AND cr.form_type = $3::varchar
+  AND ($4::smallint IS NULL OR cr.state_id = $4::smallint)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR cr.lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR cr.lga_id = $6::int)
+  AND ($7::int IS NULL OR cr.ward_id = $7::int)
+  AND ($8::varchar IS NULL OR cr.status = $8::varchar)
+  AND ($9::boolean IS NULL OR cr.matches_agent = $9::boolean)
+  AND ($10::boolean IS NULL OR cr.matches_inec = $10::boolean)
+`
+
+type CountControlCenterCollationResultsParams struct {
+	ElectionID   int32       `json:"election_id"`
+	PartyID      int16       `json:"party_id"`
+	FormType     string      `json:"form_type"`
+	StateID      pgtype.Int2 `json:"state_id"`
+	LgaIds       []int32     `json:"lga_ids"`
+	LgaID        pgtype.Int4 `json:"lga_id"`
+	WardID       pgtype.Int4 `json:"ward_id"`
+	Status       pgtype.Text `json:"status"`
+	MatchesAgent pgtype.Bool `json:"matches_agent"`
+	MatchesInec  pgtype.Bool `json:"matches_inec"`
+}
+
+func (q *Queries) CountControlCenterCollationResults(ctx context.Context, arg CountControlCenterCollationResultsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countControlCenterCollationResults,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.FormType,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.Status,
+		arg.MatchesAgent,
+		arg.MatchesInec,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getCollationResultByID = `-- name: GetCollationResultByID :one
 SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE id = $1
@@ -480,6 +526,185 @@ func (q *Queries) ListCollationResultsForReconciliation(ctx context.Context, arg
 			&i.CandidateResults,
 			&i.MatchesAgent,
 			&i.MatchesInec,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listControlCenterCollationResults = `-- name: ListControlCenterCollationResults :many
+SELECT
+  cr.id,
+  cr.election_id,
+  cr.election_group_id,
+  cr.submitted_by,
+  cr.party_id,
+  cr.form_type,
+  cr.role_type,
+  cr.state_id,
+  COALESCE(s.name, '')::text AS state_name,
+  cr.lga_id,
+  COALESCE(l.name, '')::text AS lga_name,
+  cr.ward_id,
+  COALESCE(w.name, '')::text AS ward_name,
+  cr.registered_voters,
+  cr.accredited_voters,
+  cr.votes_cast,
+  cr.valid_votes,
+  cr.rejected_votes,
+  cr.candidate_results,
+  cr.result_sheet_image_url,
+  COALESCE(cr.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(cr.serial_number, '')::text AS serial_number,
+  cr.sheet_date,
+  COALESCE(cr.collation_officer_name, '')::text AS collation_officer_name,
+  cr.has_collation_officer_signature,
+  cr.status,
+  cr.ai_confidence_score,
+  cr.matches_agent,
+  cr.matches_inec,
+  cr.dispute_codes,
+  COALESCE(cr.disputed_reason, '')::text AS disputed_reason,
+  COALESCE(u.full_name, '')::text AS supervisor_name,
+  COALESCE(u.phone, '')::text AS supervisor_phone,
+  cr.created_at,
+  cr.updated_at
+FROM collation_results cr
+JOIN c_states s ON s.id = cr.state_id
+LEFT JOIN lgas l ON l.id = cr.lga_id
+LEFT JOIN wards w ON w.id = cr.ward_id
+LEFT JOIN users u ON u.id = cr.submitted_by
+WHERE cr.election_id = $1::int
+  AND cr.party_id = $2::smallint
+  AND cr.form_type = $3::varchar
+  AND ($4::smallint IS NULL OR cr.state_id = $4::smallint)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR cr.lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR cr.lga_id = $6::int)
+  AND ($7::int IS NULL OR cr.ward_id = $7::int)
+  AND ($8::varchar IS NULL OR cr.status = $8::varchar)
+  AND ($9::boolean IS NULL OR cr.matches_agent = $9::boolean)
+  AND ($10::boolean IS NULL OR cr.matches_inec = $10::boolean)
+  AND ($11::bigint IS NULL OR cr.id < $11::bigint)
+ORDER BY cr.id DESC
+LIMIT $12::int
+`
+
+type ListControlCenterCollationResultsParams struct {
+	ElectionID   int32       `json:"election_id"`
+	PartyID      int16       `json:"party_id"`
+	FormType     string      `json:"form_type"`
+	StateID      pgtype.Int2 `json:"state_id"`
+	LgaIds       []int32     `json:"lga_ids"`
+	LgaID        pgtype.Int4 `json:"lga_id"`
+	WardID       pgtype.Int4 `json:"ward_id"`
+	Status       pgtype.Text `json:"status"`
+	MatchesAgent pgtype.Bool `json:"matches_agent"`
+	MatchesInec  pgtype.Bool `json:"matches_inec"`
+	Cursor       pgtype.Int8 `json:"cursor"`
+	LimitVal     int32       `json:"limit_val"`
+}
+
+type ListControlCenterCollationResultsRow struct {
+	ID                           int64              `json:"id"`
+	ElectionID                   int32              `json:"election_id"`
+	ElectionGroupID              int32              `json:"election_group_id"`
+	SubmittedBy                  pgtype.Int8        `json:"submitted_by"`
+	PartyID                      int16              `json:"party_id"`
+	FormType                     string             `json:"form_type"`
+	RoleType                     string             `json:"role_type"`
+	StateID                      int16              `json:"state_id"`
+	StateName                    string             `json:"state_name"`
+	LgaID                        pgtype.Int4        `json:"lga_id"`
+	LgaName                      string             `json:"lga_name"`
+	WardID                       pgtype.Int4        `json:"ward_id"`
+	WardName                     string             `json:"ward_name"`
+	RegisteredVoters             int32              `json:"registered_voters"`
+	AccreditedVoters             int32              `json:"accredited_voters"`
+	VotesCast                    int32              `json:"votes_cast"`
+	ValidVotes                   int32              `json:"valid_votes"`
+	RejectedVotes                int32              `json:"rejected_votes"`
+	CandidateResults             []byte             `json:"candidate_results"`
+	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl          string             `json:"result_sheet_video_url"`
+	SerialNumber                 string             `json:"serial_number"`
+	SheetDate                    pgtype.Date        `json:"sheet_date"`
+	CollationOfficerName         string             `json:"collation_officer_name"`
+	HasCollationOfficerSignature bool               `json:"has_collation_officer_signature"`
+	Status                       string             `json:"status"`
+	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
+	MatchesAgent                 pgtype.Bool        `json:"matches_agent"`
+	MatchesInec                  pgtype.Bool        `json:"matches_inec"`
+	DisputeCodes                 []string           `json:"dispute_codes"`
+	DisputedReason               string             `json:"disputed_reason"`
+	SupervisorName               string             `json:"supervisor_name"`
+	SupervisorPhone              string             `json:"supervisor_phone"`
+	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListControlCenterCollationResults(ctx context.Context, arg ListControlCenterCollationResultsParams) ([]ListControlCenterCollationResultsRow, error) {
+	rows, err := q.db.Query(ctx, listControlCenterCollationResults,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.FormType,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.Status,
+		arg.MatchesAgent,
+		arg.MatchesInec,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListControlCenterCollationResultsRow
+	for rows.Next() {
+		var i ListControlCenterCollationResultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ElectionID,
+			&i.ElectionGroupID,
+			&i.SubmittedBy,
+			&i.PartyID,
+			&i.FormType,
+			&i.RoleType,
+			&i.StateID,
+			&i.StateName,
+			&i.LgaID,
+			&i.LgaName,
+			&i.WardID,
+			&i.WardName,
+			&i.RegisteredVoters,
+			&i.AccreditedVoters,
+			&i.VotesCast,
+			&i.ValidVotes,
+			&i.RejectedVotes,
+			&i.CandidateResults,
+			&i.ResultSheetImageUrl,
+			&i.ResultSheetVideoUrl,
+			&i.SerialNumber,
+			&i.SheetDate,
+			&i.CollationOfficerName,
+			&i.HasCollationOfficerSignature,
+			&i.Status,
+			&i.AiConfidenceScore,
+			&i.MatchesAgent,
+			&i.MatchesInec,
+			&i.DisputeCodes,
+			&i.DisputedReason,
+			&i.SupervisorName,
+			&i.SupervisorPhone,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

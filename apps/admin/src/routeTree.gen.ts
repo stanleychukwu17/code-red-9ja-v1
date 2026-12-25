@@ -18,6 +18,7 @@ import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedSimulationRouteImport } from './routes/_authenticated/simulation'
 import { Route as AuthenticatedPartiesRouteImport } from './routes/_authenticated/parties'
 import { Route as AuthenticatedMarketingRouteImport } from './routes/_authenticated/marketing'
+import { Route as AuthenticatedInecEEc8aRouteImport } from './routes/_authenticated/inec-e-ec8a'
 import { Route as AuthenticatedElectionsRouteImport } from './routes/_authenticated/elections'
 import { Route as AuthenticatedBodiesRouteImport } from './routes/_authenticated/bodies'
 import { Route as AuthenticatedAssetsRouteImport } from './routes/_authenticated/assets'
@@ -92,6 +93,11 @@ const AuthenticatedPartiesRoute = AuthenticatedPartiesRouteImport.update({
 const AuthenticatedMarketingRoute = AuthenticatedMarketingRouteImport.update({
   id: '/marketing',
   path: '/marketing',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedInecEEc8aRoute = AuthenticatedInecEEc8aRouteImport.update({
+  id: '/inec-e-ec8a',
+  path: '/inec-e-ec8a',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedElectionsRoute = AuthenticatedElectionsRouteImport.update({
@@ -278,6 +284,7 @@ export interface FileRoutesByFullPath {
   '/assets': typeof AuthenticatedAssetsRoute
   '/bodies': typeof AuthenticatedBodiesRouteWithChildren
   '/elections': typeof AuthenticatedElectionsRouteWithChildren
+  '/inec-e-ec8a': typeof AuthenticatedInecEEc8aRoute
   '/marketing': typeof AuthenticatedMarketingRouteWithChildren
   '/parties': typeof AuthenticatedPartiesRoute
   '/simulation': typeof AuthenticatedSimulationRoute
@@ -316,6 +323,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assets': typeof AuthenticatedAssetsRoute
   '/bodies': typeof AuthenticatedBodiesRouteWithChildren
+  '/inec-e-ec8a': typeof AuthenticatedInecEEc8aRoute
   '/parties': typeof AuthenticatedPartiesRoute
   '/simulation': typeof AuthenticatedSimulationRoute
   '/users': typeof AuthenticatedUsersRouteWithChildren
@@ -358,6 +366,7 @@ export interface FileRoutesById {
   '/_authenticated/assets': typeof AuthenticatedAssetsRoute
   '/_authenticated/bodies': typeof AuthenticatedBodiesRouteWithChildren
   '/_authenticated/elections': typeof AuthenticatedElectionsRouteWithChildren
+  '/_authenticated/inec-e-ec8a': typeof AuthenticatedInecEEc8aRoute
   '/_authenticated/marketing': typeof AuthenticatedMarketingRouteWithChildren
   '/_authenticated/parties': typeof AuthenticatedPartiesRoute
   '/_authenticated/simulation': typeof AuthenticatedSimulationRoute
@@ -401,6 +410,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/bodies'
     | '/elections'
+    | '/inec-e-ec8a'
     | '/marketing'
     | '/parties'
     | '/simulation'
@@ -439,6 +449,7 @@ export interface FileRouteTypes {
     | '/'
     | '/assets'
     | '/bodies'
+    | '/inec-e-ec8a'
     | '/parties'
     | '/simulation'
     | '/users'
@@ -480,6 +491,7 @@ export interface FileRouteTypes {
     | '/_authenticated/assets'
     | '/_authenticated/bodies'
     | '/_authenticated/elections'
+    | '/_authenticated/inec-e-ec8a'
     | '/_authenticated/marketing'
     | '/_authenticated/parties'
     | '/_authenticated/simulation'
@@ -586,6 +598,13 @@ declare module '@tanstack/react-router' {
       path: '/marketing'
       fullPath: '/marketing'
       preLoaderRoute: typeof AuthenticatedMarketingRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/inec-e-ec8a': {
+      id: '/_authenticated/inec-e-ec8a'
+      path: '/inec-e-ec8a'
+      fullPath: '/inec-e-ec8a'
+      preLoaderRoute: typeof AuthenticatedInecEEc8aRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/elections': {
@@ -909,6 +928,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAssetsRoute: typeof AuthenticatedAssetsRoute
   AuthenticatedBodiesRoute: typeof AuthenticatedBodiesRouteWithChildren
   AuthenticatedElectionsRoute: typeof AuthenticatedElectionsRouteWithChildren
+  AuthenticatedInecEEc8aRoute: typeof AuthenticatedInecEEc8aRoute
   AuthenticatedMarketingRoute: typeof AuthenticatedMarketingRouteWithChildren
   AuthenticatedPartiesRoute: typeof AuthenticatedPartiesRoute
   AuthenticatedSimulationRoute: typeof AuthenticatedSimulationRoute
@@ -927,6 +947,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAssetsRoute: AuthenticatedAssetsRoute,
   AuthenticatedBodiesRoute: AuthenticatedBodiesRouteWithChildren,
   AuthenticatedElectionsRoute: AuthenticatedElectionsRouteWithChildren,
+  AuthenticatedInecEEc8aRoute: AuthenticatedInecEEc8aRoute,
   AuthenticatedMarketingRoute: AuthenticatedMarketingRouteWithChildren,
   AuthenticatedPartiesRoute: AuthenticatedPartiesRoute,
   AuthenticatedSimulationRoute: AuthenticatedSimulationRoute,

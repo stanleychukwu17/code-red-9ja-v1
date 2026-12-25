@@ -44,6 +44,7 @@ export const APP_URL = {
     main: "/inec-result-grabber",
     logs: "/inec-result-grabber/logs",
   },
+  inecEEc8a: "/inec-e-ec8a",
   settings: {
     general: "/settings",
     partyadmin: "/settings/partyadmin",

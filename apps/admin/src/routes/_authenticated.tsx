@@ -21,7 +21,7 @@ import BrickIcon from "@repo/ui/icons/navbar/brick-icon";
 import BrickSolidIcon from "@repo/ui/icons/navbar/brick-solid-icon";
 import BalonIcon from "@repo/ui/icons/navbar/balon-icon";
 import BalonSolidIcon from "@repo/ui/icons/navbar/balon-solid-icon";
-import { Activity, Coins, FolderKanban } from "lucide-react";
+import { Activity, Coins, FileSpreadsheet, FolderKanban } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { updateSiteState } from "@/redux/slice/siteSlice";
@@ -139,6 +139,13 @@ const APP_SIDEBAR_ITEMS: AppSidebarItem[] = [
     icon: <PaperIcon />,
     selectedIcon: <PaperSolidIcon />,
     href: APP_URL.inecResultGrabber.main,
+  },
+  {
+    id: "inec-e-ec8a",
+    label: "INEC E-EC8A",
+    icon: <FileSpreadsheet />,
+    selectedIcon: <FileSpreadsheet />,
+    href: APP_URL.inecEEc8a,
   },
   {
     id: "assets",

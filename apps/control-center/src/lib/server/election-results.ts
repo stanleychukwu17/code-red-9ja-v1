@@ -10,6 +10,7 @@ type ResultsUploadedSummaryInput = OperationalQueryInput & {
   resultType?: string;
 };
 
+// Get total counts of uploaded results.
 export const getResultsUploadedSummary = createServerFn({ method: "GET" })
   .inputValidator((data: ResultsUploadedSummaryInput) => data)
   .handler(async ({ data }) => {
@@ -40,6 +41,7 @@ type InecUploadedResultsInput = OperationalQueryInput & {
   limit?: number;
 };
 
+// Helper that calls a results list endpoint with the shared filters.
 async function fetchInecResultsEndpoint(
   buildUrl: (partyId: number, params: URLSearchParams) => string,
   data: InecUploadedResultsInput,
@@ -65,18 +67,22 @@ async function fetchInecResultsEndpoint(
   }
 }
 
+// Get the list of final uploaded results.
 export const getFinalUploadedResults = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedList, data, "Failed to fetch final uploaded results"));
 
+// Get the list of results uploaded by INEC.
 export const getInecUploadedResults = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedInec, data, "Failed to fetch INEC uploaded results"));
 
+// Get polling units that do not have INEC results yet.
 export const getInecNotUploadedPollingUnits = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedInecNotUploaded, data, "Failed to fetch polling units without INEC results"));
 
+// Get polling units where agents have not uploaded results yet.
 export const getAgentsNotUploadedPollingUnits = createServerFn({ method: "GET" })
   .inputValidator((data: InecUploadedResultsInput) => data)
   .handler(({ data }) => fetchInecResultsEndpoint(API_URL.resultsUploadedAgentsNotUploaded, data, "Failed to fetch agents who have not uploaded results"));
@@ -89,6 +95,7 @@ type PollingUnitResultDetailsInput = {
   includeInec?: boolean;
   includeFinal?: boolean;
 };
+// Get full result details for one polling unit.
 export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
   .inputValidator((data: PollingUnitResultDetailsInput) => data)
   .handler(async ({ data }) => {
@@ -117,6 +124,7 @@ type ResultsUploadedPartyTotalsInput = OperationalQueryInput & {
   limit?: number;
 };
 
+// Get total votes for each party.
 export const getResultsUploadedPartyTotals = createServerFn({ method: "GET" })
   .inputValidator((data: ResultsUploadedPartyTotalsInput) => data)
   .handler(async ({ data }) => {
@@ -140,6 +148,7 @@ type ResultFiguresOverviewInput = OperationalQueryInput & {
   source?: "agents" | "inec";
 };
 
+// Get the main vote and turnout numbers for the selected area.
 export const getResultFiguresOverview = createServerFn({ method: "GET" })
   .inputValidator((data: ResultFiguresOverviewInput) => data)
   .handler(async ({ data }) => {
@@ -159,6 +168,7 @@ export const getResultFiguresOverview = createServerFn({ method: "GET" })
     }
   });
 
+// Old endpoint kept around so pages do not get a 404.
 export const getScopedElectionResult = createServerFn({ method: "GET" })
   .inputValidator(
     (data: {
@@ -182,6 +192,7 @@ export const getScopedElectionResult = createServerFn({ method: "GET" })
     };
   });
 
+// Get result counts broken down by smaller areas.
 export const getElectoralUnitsBreakdown = createServerFn({ method: "GET" })
   .inputValidator(
     (data: {
@@ -220,6 +231,7 @@ type CollationResultsSummaryInput = OperationalQueryInput & {
   electionId?: number;
 };
 
+// Get upload counts for each collation level (EC8A–EC8D).
 export const getCollationResultsSummary = createServerFn({ method: "GET" })
   .inputValidator((data: CollationResultsSummaryInput) => data)
   .handler(async ({ data }) => {
@@ -238,6 +250,7 @@ export const getCollationResultsSummary = createServerFn({ method: "GET" })
     }
   });
 
+// Get collation upload progress for each state.
 export const getCollationStateBreakdown = createServerFn({ method: "GET" })
   .inputValidator((data: CollationResultsSummaryInput) => data)
   .handler(async ({ data }) => {
@@ -267,6 +280,7 @@ type CollationResultsListInput = OperationalQueryInput & {
   limit?: number;
 };
 
+// Get the list of uploaded collation forms (EC8B, EC8C, or EC8D).
 export const getCollationResults = createServerFn({ method: "GET" })
   .inputValidator((data: CollationResultsListInput) => data)
   .handler(async ({ data }) => {
@@ -284,10 +298,7 @@ export const getCollationResults = createServerFn({ method: "GET" })
       const response = await apiFetch(API_URL.collationResultsList(data.partyId, params));
       return response.json();
     } catch (error) {
-      return {
-        success: false,
-        message: "Failed to fetch collation results: " + (error as Error).message,
-      };
+      return { success: false, message: "Failed to fetch collation results: " + (error as Error).message };
     }
   });
 

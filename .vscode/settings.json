@@ -206,6 +206,7 @@
     "wardsservice",
     "webhookshandler",
     "webp",
+    "Zoomable",
     "ZRANGE",
     "ZSET"
   ]

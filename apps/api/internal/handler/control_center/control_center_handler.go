@@ -689,23 +689,27 @@ func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Check that form_type is EC8B, EC8C, or EC8D.
 	formType := strings.ToUpper(strings.TrimSpace(q.Get("form_type")))
 	if formType != "EC8B" && formType != "EC8C" && formType != "EC8D" {
 		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be EC8B, EC8C, or EC8D")
 		return
 	}
 
+	// Read page cursor and how many rows to return (default 20).
 	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(20)
 	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
+	// Filter by status if a valid one was sent.
 	var status *string
 	if raw := strings.TrimSpace(q.Get("status")); raw == "submitted" || raw == "ai_verified" || raw == "disputed" {
 		status = &raw
 	}
 
+	// Filter by whether it matches the agent result.
 	var matchesAgent *bool
 	if raw := q.Get("matches_agent"); raw == "true" {
 		v := true
@@ -715,6 +719,7 @@ func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
 		matchesAgent = &v
 	}
 
+	// Filter by whether it matches the INEC result.
 	var matchesINEC *bool
 	if raw := q.Get("matches_inec"); raw == "true" {
 		v := true
@@ -724,8 +729,10 @@ func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
 		matchesINEC = &v
 	}
 
+	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
 
+	// Fetch the list of collation results.
 	page, err := h.service.ListCollationResults(r.Context(), controlcenterservice.ListCollationResultsParams{
 		ElectionID:   *electionID,
 		PartyID:      access.EffectiveDataPartyID(),
