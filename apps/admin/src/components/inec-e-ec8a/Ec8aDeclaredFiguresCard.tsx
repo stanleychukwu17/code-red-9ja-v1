@@ -5,25 +5,19 @@ import { useParties } from "#/hooks/useParties";
 export type BallotCounts = {
   registered_voters: string;
   accredited_voters: string;
-  votes_cast: string;
   valid_votes: string;
-  rejected_votes: string;
 };
 
 export const EMPTY_BALLOT_COUNTS: BallotCounts = {
   registered_voters: "",
   accredited_voters: "",
-  votes_cast: "",
   valid_votes: "",
-  rejected_votes: "",
 };
 
 const BALLOT_FIELDS: { key: keyof BallotCounts; label: string; hint: string }[] = [
   { key: "registered_voters", label: "Registered Voters", hint: "From BVAS / register" },
   { key: "accredited_voters", label: "Accredited Voters", hint: "Accredited at PU" },
-  { key: "votes_cast", label: "Total Votes Cast", hint: "Valid + rejected" },
   { key: "valid_votes", label: "Total Valid Votes", hint: "Sum of party votes" },
-  { key: "rejected_votes", label: "Rejected Votes", hint: "Invalid / void ballots" },
 ];
 
 const NUMERIC_INPUT_CLASS =
@@ -104,7 +98,7 @@ export function Ec8aDeclaredFiguresCard({ ballotCounts, onBallotCountsChange, pa
         <h4 className="text-[13px] font-semibold text-c-90">
           Accreditation &amp; Ballot Counts
         </h4>
-        <div className="grid grid-cols-5 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           {BALLOT_FIELDS.map(({ key, label, hint }) => (
             <div key={key}>
               <label

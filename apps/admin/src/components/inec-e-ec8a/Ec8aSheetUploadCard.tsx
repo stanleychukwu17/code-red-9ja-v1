@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { Button } from "@repo/ui/components/button";
-import { Image as ImageIcon, Loader2, Trash2, Upload } from "lucide-react";
+import { Image as ImageIcon, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 function formatFileSize(bytes: number) {
@@ -12,13 +11,10 @@ function formatFileSize(bytes: number) {
 type Ec8aSheetUploadCardProps = {
   file: File | null;
   onFileChange: (file: File | null) => void;
-  isReadyToSubmit: boolean;
   isSubmitting?: boolean;
-  submitLabel?: string;
-  onSubmit: () => void;
 };
 
-export function Ec8aSheetUploadCard({ file, onFileChange, isReadyToSubmit, isSubmitting = false, submitLabel, onSubmit }: Ec8aSheetUploadCardProps) {
+export function Ec8aSheetUploadCard({ file, onFileChange, isSubmitting = false }: Ec8aSheetUploadCardProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -150,31 +146,6 @@ export function Ec8aSheetUploadCard({ file, onFileChange, isReadyToSubmit, isSub
               </div>
             </div>
           </div>
-        )}
-
-        <Button
-          type="button"
-          onClick={onSubmit}
-          disabled={!isReadyToSubmit || isSubmitting}
-          className="w-full h-11 rounded-lg bg-[#3BA93B] hover:bg-[#329332] text-white font-semibold text-[14px] disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="size-4 mr-2 animate-spin" />
-              {submitLabel || "Submitting..."}
-            </>
-          ) : (
-            <>
-              <Upload className="size-4 mr-2" />
-              Upload E-EC8A Result
-            </>
-          )}
-        </Button>
-
-        {!isReadyToSubmit && (
-          <p className="text-center text-[12px] text-c-50">
-            Complete all 6 selections and attach an EC8A image to enable upload.
-          </p>
         )}
       </div>
     );

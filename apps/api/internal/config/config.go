@@ -36,8 +36,8 @@ type RedisConfig struct {
 // R2Config holds Cloudflare R2 object-storage credentials and bucket settings.
 // These are used to initialize the S3-compatible R2 client for presigned uploads.
 type R2Config struct {
-	AccountID       string // Cloudflare Account ID (required)
-	AccessKeyID     string // R2 API token access key (required)
+	AccountID        string // Cloudflare Account ID (required)
+	AccessKeyID      string // R2 API token access key (required)
 	SecretAccessKey  string // R2 API token secret (required)
 	BucketName       string // Target bucket name (required)
 	AssetsBucketName string // Dedicated media assets bucket name (e.g. assets)
@@ -60,6 +60,7 @@ type Config struct {
 	GeminiAPIKey         string
 	GeminiModel          string
 	GeminiFallbackModel  string
+	GeminiImageModel     string
 	JWTSecret            string
 	JWTAccessExpiration  time.Duration
 	JWTRefreshExpiration time.Duration
@@ -199,21 +200,22 @@ func LoadConfig() (*Config, error) {
 
 		// Cloudflare R2 (S3-compatible) object storage for result sheet uploads, agent photos, and edge cache
 		R2: R2Config{
-			AccountID:       GetEnv("R2_ACCOUNT_ID", ""),        // Cloudflare account identifier
-			AccessKeyID:     GetEnv("R2_ACCESS_KEY_ID", ""),     // S3-compatible access key ID
+			AccountID:        GetEnv("R2_ACCOUNT_ID", ""),        // Cloudflare account identifier
+			AccessKeyID:      GetEnv("R2_ACCESS_KEY_ID", ""),     // S3-compatible access key ID
 			SecretAccessKey:  GetEnv("R2_SECRET_ACCESS_KEY", ""), // S3-compatible secret access key
 			BucketName:       GetEnv("R2_BUCKET_NAME", ""),       // Target R2 bucket name
 			AssetsBucketName: GetEnv("R2_BUCKET_ASSETS_NAME", ""),
 			AssetsPublicURL:  GetEnv("R2_ASSETS_PUBLIC_URL", "https://assets-cdn.free9ja.com"),
 			PublicURL:        GetEnv("R2_PUBLIC_URL", ""),        // CDN / Public domain URL (e.g., https://files.free9ja.com)
-			ZoneID:          GetEnv("CLOUDFLARE_ZONE_ID", ""),   // Zone ID for Cloudflare cache purging
-			APIToken:        GetEnv("CLOUDFLARE_API_TOKEN", ""), // API token with cache purge permissions
+			ZoneID:           GetEnv("CLOUDFLARE_ZONE_ID", ""),   // Zone ID for Cloudflare cache purging
+			APIToken:         GetEnv("CLOUDFLARE_API_TOKEN", ""), // API token with cache purge permissions
 		},
 
 		// Google Gemini API key used by the INEC result grabber for OCR & result sheet parsing
 		GeminiAPIKey:        GetEnv("GEMINI_API_KEY", ""),
 		GeminiModel:         GetEnv("GEMINI_MODEL", "gemini-3.8-flash"),
 		GeminiFallbackModel: GetEnv("GEMINI_FALLBACK_MODEL", "gemini-4-hydrogen"),
+		GeminiImageModel:    GetEnv("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3"),
 
 		// Authentication tokens & lifetime settings
 		JWTSecret:            jwtSecret,     // Secret key used to sign and verify HMAC-SHA256 JWT tokens

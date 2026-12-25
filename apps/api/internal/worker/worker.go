@@ -227,7 +227,8 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessINECResultGrabberSync() {
 	}
 
 	// 4. Instantiate the INEC Grabber service with DB pool, queries, Redis, R2 storage, and OCR credentials
-	grabberSvc := inecgrabber.NewINECGrabberService(redisTaskProcessor.queries, redisTaskProcessor.pool, redisTaskProcessor.rdb, redisTaskProcessor.r2Svc, geminiKey, notifier)
+	// (elections/PU cached lookups are only used by the admin HTTP endpoint, so nil here)
+	grabberSvc := inecgrabber.NewINECGrabberService(redisTaskProcessor.queries, redisTaskProcessor.pool, redisTaskProcessor.rdb, redisTaskProcessor.r2Svc, nil, nil, geminiKey, notifier)
 
 	// 5. Fetch system configuration (e.g., active sync days limit)
 	cfg, err := grabberSvc.GetINECAPIConfig(ctx)

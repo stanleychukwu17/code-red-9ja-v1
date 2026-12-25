@@ -4,7 +4,6 @@ import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { Ec8aSheetUploadCard } from "#/components/inec-e-ec8a/Ec8aSheetUploadCard";
 import { Ec8aCrossCheckResultCard } from "#/components/inec-e-ec8a/Ec8aCrossCheckResultCard";
 import { Ec8aDeclaredFiguresCard, EMPTY_BALLOT_COUNTS, parseIntOrZero, type BallotCounts } from "#/components/inec-e-ec8a/Ec8aDeclaredFiguresCard";
-import { useParties } from "#/hooks/useParties";
 import { confirmFileUpload, getPresignedUploadURL } from "#/lib/server/parties";
 import { submitINECMockEEc8a, type MockEEc8aSubmitResult } from "#/lib/server/inec_grabber";
 import { SelectElectionGroup, type ElectionGroup } from "@repo/ui/components/selects/election-group-select";
@@ -19,8 +18,9 @@ import { getStates } from "#/lib/server/states";
 import { getLGAs } from "#/lib/server/lgas";
 import { getWards } from "#/lib/server/wards";
 import { getPollingUnits } from "#/lib/server/polling_units";
+import { Button } from "@repo/ui/components/button";
 import { getPageHeader } from "#/lib/shared/meta";
-import { CheckCircle2, FileSpreadsheet, MapPin, RotateCcw } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Loader2, MapPin, RotateCcw, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/inec-e-ec8a")({
@@ -72,7 +72,6 @@ function resolveImageMimeType(file: File): string | null {
 }
 
 function InecEEc8aPage() {
-  const { data: parties = [] } = useParties();
   const [selectedGroup, setSelectedGroup] = useState<ElectionGroup | null>(null);
   const [selectedElection, setSelectedElection] = useState<Election | null>(null);
   const [selectedState, setSelectedState] = useState<State | null>(null);
@@ -192,15 +191,15 @@ function InecEEc8aPage() {
       // 3. Confirm upload completed
       await confirmFileUpload({ data: { id: file_id, success: true } });
 
-      // 4. Send R2 URL and declared counts (defaulting blank fields to 0) to the backend
+      // 4. Send R2 URL and declared counts (only parties with votes > 0) to the backend
       setSubmitPhase("submitting");
 
       const normalizedPartyVotes: Record<string, number> = {};
-      for (const party of parties) {
-        normalizedPartyVotes[party.short_name] = parseIntOrZero(partyVotes[party.short_name]);
-      }
       for (const [shortName, val] of Object.entries(partyVotes)) {
-        normalizedPartyVotes[shortName] = parseIntOrZero(val);
+        const votes = parseIntOrZero(val);
+        if (votes > 0) {
+          normalizedPartyVotes[shortName] = votes;
+        }
       }
 
       const submitRes = await submitINECMockEEc8a({
@@ -210,9 +209,7 @@ function InecEEc8aPage() {
           result_sheet_image_url: public_url,
           registered_voters: parseIntOrZero(ballotCounts.registered_voters),
           accredited_voters: parseIntOrZero(ballotCounts.accredited_voters),
-          votes_cast: parseIntOrZero(ballotCounts.votes_cast),
           valid_votes: parseIntOrZero(ballotCounts.valid_votes),
-          rejected_votes: parseIntOrZero(ballotCounts.rejected_votes),
           party_votes: normalizedPartyVotes,
         },
       });
@@ -420,14 +417,11 @@ function InecEEc8aPage() {
             )}
           </div>
 
-          {/* Right: EC8A Upload & Submit */}
+          {/* Right: EC8A Sheet Image */}
           <Ec8aSheetUploadCard
             file={file}
             onFileChange={setFile}
-            isReadyToSubmit={isReadyToSubmit}
             isSubmitting={isSubmitting}
-            submitLabel={submitLabel}
-            onSubmit={handleSubmit}
           />
         </div>
 
@@ -437,6 +431,33 @@ function InecEEc8aPage() {
           partyVotes={partyVotes}
           onPartyVotesChange={setPartyVotes}
         />
+
+        {/* Submit bar */}
+        <div className="rounded-xl border border-c-15 bg-white px-6 py-4 flex items-center justify-between gap-4">
+          <p className="text-[13px] text-c-50">
+            {isReadyToSubmit
+              ? "Ready to upload the EC8A sheet and cross-check your declared figures."
+              : "Complete all 6 selections and attach an EC8A image to enable upload."}
+          </p>
+          <Button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!isReadyToSubmit || isSubmitting}
+            className="h-11 px-6 rounded-lg bg-[#3BA93B] hover:bg-[#329332] text-white font-semibold text-[14px] disabled:opacity-50 shrink-0"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="size-4 mr-2 animate-spin" />
+                {submitLabel || "Submitting..."}
+              </>
+            ) : (
+              <>
+                <Upload className="size-4 mr-2" />
+                Upload E-EC8A Result
+              </>
+            )}
+          </Button>
+        </div>
 
         {submitResult && <Ec8aCrossCheckResultCard result={submitResult} />}
       </div>

@@ -1,6 +1,7 @@
 package inecgrabber
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"math/rand"
 	"sort"
 	"strings"
+	"time"
 
 	"free9ja/api/internal/config"
 	"free9ja/api/internal/constants"
@@ -18,6 +20,22 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+func buildMockEEc8aImageEditPrompt(partyShortName string, partyVotes int, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers int32) string {
+	return fmt.Sprintf(`
+Edit the form, Update ONLY the following values, keeping the original handwriting, ink color, stroke thickness, paper texture, lighting, perspective, and every other mark on the sheet completely unchanged:
+
+- Box #2 (Number of Accredited Voters): %d
+- Box #4 (Number of Unused Ballot Papers): %d
+- Box #7 (Total Valid Votes): %d
+- Box #8 (Total Number of Used Ballot Papers): %d
+- Party row for %s: %d (update the written words too if shown)
+- Total Valid Votes at the bottom of the form: %d
+
+Do not alter any other boxes, party scores, names, signatures, stamps, or serial numbers.
+All updated numbers must look naturally handwritten to match the rest of the sheet — never typed or digitally overlaid.
+`, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers, partyShortName, partyVotes, validVotes)
+}
 
 // MockEEc8aSubmitInput is the request payload for simulating an INEC E-EC8A upload from admin.
 type MockEEc8aSubmitInput struct {
@@ -102,9 +120,7 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 	// Normalize declared counts (defaulting any negative values to 0)
 	declaredReg := max(0, input.RegisteredVoters)
 	declaredAcc := max(0, input.AccreditedVoters)
-	declaredCast := max(0, input.VotesCast)
 	declaredValid := max(0, input.ValidVotes)
-	declaredRej := max(0, input.RejectedVotes)
 
 	// Clean up party names and votes from the form
 	declaredParties := make(map[string]int32, len(input.PartyVotes))
@@ -148,6 +164,8 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 	// Read the numbers Gemini found (no negatives)
 	registeredVoters := int32(max(0, extractedData.RegisteredVoters))
 	accreditedVoters := int32(max(0, extractedData.AccreditedVoters))
+	unusedBallotPapers := int32(max(0, extractedData.UnusedBallotPapers))
+	usedBallotPapers := int32(max(0, extractedData.UsedBallotPapers))
 	votesCast := int32(max(0, extractedData.VotesCast))
 	validVotes := int32(max(0, extractedData.ValidVotes))
 	rejectedVotes := int32(max(0, extractedData.RejectedVotes))
@@ -166,9 +184,7 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 	ballotChecks := []FieldCrossCheck{
 		{Field: "registered_voters", Label: "Registered Voters", Declared: declaredReg, Extracted: registeredVoters, Matches: declaredReg == registeredVoters},
 		{Field: "accredited_voters", Label: "Accredited Voters", Declared: declaredAcc, Extracted: accreditedVoters, Matches: declaredAcc == accreditedVoters},
-		{Field: "votes_cast", Label: "Total Votes Cast", Declared: declaredCast, Extracted: votesCast, Matches: declaredCast == votesCast},
 		{Field: "valid_votes", Label: "Total Valid Votes", Declared: declaredValid, Extracted: validVotes, Matches: declaredValid == validVotes},
-		{Field: "rejected_votes", Label: "Rejected Votes", Declared: declaredRej, Extracted: rejectedVotes, Matches: declaredRej == rejectedVotes},
 	}
 
 	// Count any numbers that do not match
@@ -209,6 +225,10 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 	for _, name := range partyNames {
 		declaredVotes := declaredParties[name]
 		extractedVotes := extractedPartyMap[name]
+		// Only compare parties where at least one side has votes > 0
+		if declaredVotes == 0 && extractedVotes == 0 {
+			continue
+		}
 		matches := declaredVotes == extractedVotes
 		partyChecks = append(partyChecks, FieldCrossCheck{
 			Field:     name,
@@ -296,9 +316,11 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 			addedVotes := (unaccreditedVoters * int32(pct)) / 100
 
 			foundAPC := false
+			apcVotes := 0
 			for i := range savedParties {
 				if strings.ToUpper(strings.TrimSpace(savedParties[i].PartyShortName)) == "APC" {
 					savedParties[i].VoteCount += int(addedVotes)
+					apcVotes = savedParties[i].VoteCount
 					foundAPC = true
 					break
 				}
@@ -308,15 +330,47 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 					PartyShortName: "APC",
 					VoteCount:      int(addedVotes),
 				})
+				apcVotes = int(addedVotes)
 			}
 
-			slog.Info("Mock E-EC8A: added unaccredited votes to APC",
-				"election_id", election.ID,
-				"pu_id", pu.ID,
-				"unaccredited_voters", unaccreditedVoters,
-				"pct", pct,
-				"added_votes", addedVotes,
-			)
+			accreditedVoters += addedVotes
+			unusedBallotPapers = max(0, unusedBallotPapers-addedVotes)
+			validVotes += addedVotes
+			usedBallotPapers += addedVotes
+
+			// Download the photo
+			imageBytes, imageMIME, err := utils.DownloadImage(ctx, imageURL)
+			if err != nil {
+				return nil, fmt.Errorf("failed to download result sheet: %w", err)
+			}
+
+			// Ask Gemini to edit the photo
+			prompt := buildMockEEc8aImageEditPrompt("APC", apcVotes, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers)
+			generatedImage, generatedMIME, err := utils.GenerateOrEditImageWithGemini(ctx, s.geminiAPIKey, appCfg.GeminiImageModel, prompt, imageBytes, imageMIME)
+			if err != nil {
+				return nil, fmt.Errorf("failed to process result sheet with Gemini: %w", err)
+			}
+
+			// Pick the file ending from the image type
+			ext := ".png"
+			switch generatedMIME {
+			case "image/jpeg":
+				ext = ".jpg"
+			case "image/webp":
+				ext = ".webp"
+			}
+			// Make a unique name for the saved photo
+			filename := fmt.Sprintf("inec-e-ec8a-mock-results/e-ec8a-%d-%d-%d%s", election.ID, pu.ID, time.Now().Unix(), ext)
+
+			// Upload the new photo to R2
+			generatedImageURL, err := s.r2Svc.UploadFile(ctx, filename, bytes.NewReader(generatedImage), int64(len(generatedImage)), generatedMIME)
+			if err != nil {
+				return nil, fmt.Errorf("failed to upload generated result sheet: %w", err)
+			}
+			imageURL = generatedImageURL
+
+			slog.Info("Mock E-EC8A: Gemini image generated", "mime_type", generatedMIME, "bytes", len(generatedImage), "url", generatedImageURL)
+			slog.Info("Mock E-EC8A: added unaccredited votes to APC", "election_id", election.ID, "pu_id", pu.ID, "unaccredited_voters", unaccreditedVoters, "pct", pct, "added_votes", addedVotes)
 		}
 	}
 
@@ -333,8 +387,10 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 		WardID:                utils.PgInt4FromInt32(pu.WardID),
 		RegisteredVoters:      registeredVoters,
 		AccreditedVoters:      accreditedVoters,
+		UnusedBallotPapers:    unusedBallotPapers,
 		RejectedVotes:         rejectedVotes,
 		ValidVotes:            validVotes,
+		UsedBallotPapers:      usedBallotPapers,
 		VotesCast:             votesCast,
 		ResultSheetImageUrl:   utils.PgTextFromString(imageURL),
 		IrevDocumentUrl:       utils.PgTextFromString(imageURL),

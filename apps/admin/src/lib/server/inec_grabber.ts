@@ -191,9 +191,7 @@ export type MockEEc8aSubmitInput = {
   result_sheet_image_url: string;
   registered_voters: number;
   accredited_voters: number;
-  votes_cast: number;
   valid_votes: number;
-  rejected_votes: number;
   party_votes: Record<string, number>;
 };
 
