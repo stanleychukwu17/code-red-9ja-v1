@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Layout, PageHeader } from "@repo/ui/components/custom/AdminLayouts";
 import { Ec8aSheetUploadCard } from "#/components/inec-e-ec8a/Ec8aSheetUploadCard";
@@ -132,8 +132,17 @@ function InecEEc8aPage() {
     Boolean(file),
   ].filter(Boolean).length;
 
+  // Ready when all 7 fields are picked
   const isReadyToSubmit = completedSteps === 7;
   const isSubmitting = submitPhase !== "idle";
+
+  // Add up all party votes typed in
+  const partyVotesSum = useMemo(() =>
+    Object.values(partyVotes).reduce(
+      (sum, val) => sum + parseIntOrZero(val),
+      0,
+    ), [partyVotes]
+  );
 
   const submitLabel =
     submitPhase === "uploading"
@@ -191,9 +200,10 @@ function InecEEc8aPage() {
       // 3. Confirm upload completed
       await confirmFileUpload({ data: { id: file_id, success: true } });
 
-      // 4. Send R2 URL and declared counts (only parties with votes > 0) to the backend
+      // 4. Show submitting state
       setSubmitPhase("submitting");
 
+      // Keep only parties with votes above 0
       const normalizedPartyVotes: Record<string, number> = {};
       for (const [shortName, val] of Object.entries(partyVotes)) {
         const votes = parseIntOrZero(val);
@@ -202,6 +212,7 @@ function InecEEc8aPage() {
         }
       }
 
+      // Send the photo and counts to the backend
       const submitRes = await submitINECMockEEc8a({
         data: {
           election_id: Number(selectedElection.id),
@@ -221,9 +232,7 @@ function InecEEc8aPage() {
       setSubmitResult(submitRes.data);
 
       if (!submitRes.data.saved) {
-        toast.warning(
-          `Values do not match the uploaded sheet (${submitRes.data.mismatch_count} mismatch(es)) — please recheck and resubmit.`,
-        );
+        toast.warning(`Values do not match the uploaded sheet (${submitRes.data.mismatch_count} mismatch(es)) — please recheck and resubmit.`);
       } else {
         toast.success("E-EC8A result matched and saved!");
       }
@@ -439,24 +448,29 @@ function InecEEc8aPage() {
               ? "Ready to upload the EC8A sheet and cross-check your declared figures."
               : "Complete all 6 selections and attach an EC8A image to enable upload."}
           </p>
-          <Button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!isReadyToSubmit || isSubmitting}
-            className="h-11 px-6 rounded-lg bg-[#3BA93B] hover:bg-[#329332] text-white font-semibold text-[14px] disabled:opacity-50 shrink-0"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="size-4 mr-2 animate-spin" />
-                {submitLabel || "Submitting..."}
-              </>
-            ) : (
-              <>
-                <Upload className="size-4 mr-2" />
-                Upload E-EC8A Result
-              </>
-            )}
-          </Button>
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="inline-flex items-center rounded-full bg-c-5 border border-c-15 px-3.5 py-2 text-[13px] font-medium text-c-70 tabular-nums">
+              Total Votes: <strong className="ml-1.5 text-c-100">{partyVotesSum.toLocaleString()}</strong>
+            </span>
+            <Button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!isReadyToSubmit || isSubmitting}
+              className="h-11 px-6 rounded-lg bg-[#3BA93B] hover:bg-[#329332] text-white font-semibold text-[14px] disabled:opacity-50 shrink-0"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4 mr-2 animate-spin" />
+                  {submitLabel || "Submitting..."}
+                </>
+              ) : (
+                <>
+                  <Upload className="size-4 mr-2" />
+                  Upload E-EC8A Result
+                </>
+              )}
+            </Button>
+          </div>
         </div>
 
         {submitResult && <Ec8aCrossCheckResultCard result={submitResult} />}

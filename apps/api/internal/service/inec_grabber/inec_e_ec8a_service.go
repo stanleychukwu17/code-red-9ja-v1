@@ -34,6 +34,7 @@ Edit the form, Update ONLY the following values, keeping the original handwritin
 
 Do not alter any other boxes, party scores, names, signatures, stamps, or serial numbers.
 All updated numbers must look naturally handwritten to match the rest of the sheet — never typed or digitally overlaid.
+Match the exact fadedness, contrast, and ink opacity of the surrounding handwriting so the updated numbers are not brighter or darker than the rest of the sheet.
 `, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers, partyShortName, partyVotes, validVotes)
 }
 
@@ -229,6 +230,7 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 		if declaredVotes == 0 && extractedVotes == 0 {
 			continue
 		}
+
 		matches := declaredVotes == extractedVotes
 		partyChecks = append(partyChecks, FieldCrossCheck{
 			Field:     name,
