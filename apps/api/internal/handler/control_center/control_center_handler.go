@@ -751,3 +751,45 @@ func (h *Handler) GetCollationResults(w http.ResponseWriter, r *http.Request) {
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Collation results fetched", page)
 }
+
+// GetCollationRollupComparison returns pre-aggregated agent and INEC rollups for a single EC8B/EC8C/EC8D scope
+// so the collation preview dialog can compare them side-by-side against the uploaded sheet.
+func (h *Handler) GetCollationRollupComparison(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+	q := r.URL.Query()
+
+	// Read the election ID
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Read the form type (EC8B, EC8C, or EC8D)
+	formType := strings.ToUpper(strings.TrimSpace(q.Get("form_type")))
+	if formType != "EC8B" && formType != "EC8C" && formType != "EC8D" {
+		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be EC8B, EC8C, or EC8D")
+		return
+	}
+
+	// Read the ward, LGA, or state ID
+	scopeID := utils.ParsePositiveQueryIntPtr[int32](q, "scope_id")
+	if scopeID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "scope_id is required")
+		return
+	}
+
+	// Load saved agent and INEC totals to compare
+	result, err := h.service.GetCollationRollupComparison(r.Context(), controlcenterservice.CollationRollupComparisonParams{
+		ElectionID: *electionID,
+		PartyID:    access.EffectiveDataPartyID(),
+		FormType:   formType,
+		ScopeID:    *scopeID,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch collation rollup comparison")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Collation rollup comparison fetched", result)
+}

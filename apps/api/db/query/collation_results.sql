@@ -171,7 +171,17 @@ SELECT
     WHEN form_type = 'EC8B' THEN ward_id
     WHEN form_type = 'EC8C' THEN lga_id
     WHEN form_type = 'EC8D' THEN state_id::int
-  END) FILTER (WHERE status = 'disputed')::bigint AS flagged_count
+  END) FILTER (WHERE status = 'disputed')::bigint AS flagged_count,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END) FILTER (WHERE matches_agent = FALSE)::bigint AS agent_mismatch_count,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
 FROM collation_results
 WHERE election_id = sqlc.arg('election_id')::int
   AND party_id = sqlc.arg('party_id')::smallint

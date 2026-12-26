@@ -25,7 +25,12 @@ type PartyScoreItem = {
 export type CollationResultRow = {
   id: number;
   election_id: number;
+  election_group_id?: number;
+  party_id?: number;
   form_type: CollationFormType;
+  state_id?: number;
+  lga_id?: number | null;
+  ward_id?: number | null;
   state_name: string;
   lga_name: string;
   ward_name: string;

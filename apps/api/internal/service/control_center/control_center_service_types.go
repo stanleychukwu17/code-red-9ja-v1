@@ -300,12 +300,14 @@ type ResultFiguresOverviewResult struct {
 }
 
 type CollationTierSummary struct {
-	Code      string  `json:"code"`
-	Total     int64   `json:"total"`
-	Processed int64   `json:"processed"`
-	Pending   int64   `json:"pending"`
-	Flagged   int64   `json:"flagged"`
-	Pct       float64 `json:"pct"`
+	Code          string  `json:"code"`
+	Total         int64   `json:"total"`
+	Processed     int64   `json:"processed"`
+	Pending       int64   `json:"pending"`
+	Flagged       int64   `json:"flagged"`
+	AgentMismatch int64   `json:"agent_mismatch"`
+	InecMismatch  int64   `json:"inec_mismatch"`
+	Pct           float64 `json:"pct"`
 }
 
 type CollationResultsSummaryParams struct {
@@ -350,6 +352,35 @@ type CollationResultsPage struct {
 	Results    []CollationResultItem `json:"results"`
 	NextCursor *int64                `json:"next_cursor,omitempty"`
 	HasMore    bool                  `json:"has_more"`
+}
+
+type CollationRollupPartyVote struct {
+	PartyShortName string `json:"party_short_name"`
+	VoteCount      int64  `json:"vote_count"`
+}
+
+type CollationRollupSnapshot struct {
+	UploadedCount    int32                      `json:"uploaded_count"`
+	RegisteredVoters int64                      `json:"registered_voters"`
+	AccreditedVoters int64                      `json:"accredited_voters"`
+	VotesCast        int64                      `json:"votes_cast"`
+	ValidVotes       int64                      `json:"valid_votes"`
+	RejectedVotes    int64                      `json:"rejected_votes"`
+	PartyVotes       []CollationRollupPartyVote `json:"party_votes"`
+}
+
+type CollationRollupComparisonParams struct {
+	ElectionID int32
+	PartyID    int16
+	FormType   string
+	ScopeID    int32
+}
+
+type CollationRollupComparisonResult struct {
+	ScopeType string                   `json:"scope_type"`
+	ScopeID   int32                    `json:"scope_id"`
+	Agent     *CollationRollupSnapshot `json:"agent"`
+	Inec      *CollationRollupSnapshot `json:"inec"`
 }
 
 type ListCollationResultsParams struct {

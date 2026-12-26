@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle } from "lucide-react";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
 import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
@@ -24,6 +23,8 @@ type CollationTierSummary = {
   processed: number;
   pending: number;
   flagged: number;
+  agent_mismatch: number;
+  inec_mismatch: number;
   pct: number;
 };
 
@@ -61,24 +62,16 @@ const COLLATION_TIER_META: CollationTierMeta[] = [
 ];
 
 const FLAGGED_TIERS = [
-  { key: "ec8b", code: "EC8B", label: "Wards Flagged" },
-  { key: "ec8c", code: "EC8C", label: "LGAs Flagged" },
-  { key: "ec8d", code: "EC8D", label: "States Flagged" },
+  { key: "ec8b", code: "EC8B", label: "Wards" },
+  { key: "ec8c", code: "EC8C", label: "LGAs" },
+  { key: "ec8d", code: "EC8D", label: "States" },
 ] as const;
 
 export function CollationSummaryCards() {
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const {
-    stateId,
-    selectorType,
-    senatorialDistrictId,
-    federalConstituencyId,
-    stateConstituencyId,
-    lgaId,
-    wardId,
-  } = useOperationalFilters();
+  const { stateId, selectorType, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId } = useOperationalFilters();
 
   // Filters sent to the server when loading the counts.
   const summaryFilters = {
@@ -147,61 +140,60 @@ export function CollationSummaryCards() {
         })}
       </div>
 
-      {/* Flagged Summary Cards */}
+      {/* Flagged & Mismatch Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {FLAGGED_TIERS.map((item) => {
-          const flagged = summary?.[item.key]?.flagged ?? 0;
-          const processed = summary?.[item.key]?.processed ?? 0;
-          const hasFlags = flagged > 0;
-          const flagPct = processed > 0 ? Math.round((flagged / processed) * 1000) / 10 : 0;
+          const stats = summary?.[item.key];
+          const processed = stats?.processed ?? 0;
+          const totalFlagged = stats?.flagged ?? 0;
+          const agentMismatch = stats?.agent_mismatch ?? 0;
+          const inecMismatch = stats?.inec_mismatch ?? 0;
+          const hasIssues = totalFlagged > 0 || agentMismatch > 0 || inecMismatch > 0;
+
+          const rows = [
+            { label: "Total Flagged", value: totalFlagged },
+            { label: "Agent Mismatch", value: agentMismatch },
+            { label: "INEC Mismatch", value: inecMismatch },
+          ];
 
           return (
             <div
               key={item.key}
-              className={`relative overflow-hidden p-4 rounded-2xl bg-card border shadow-xs transition-colors ${hasFlags
-                ? "border-amber-500/40"
-                : "border-border"
-                }`}
+              className={`p-4 rounded-2xl bg-card border shadow-xs space-y-3 ${hasIssues ? "border-red-500/35" : "border-border"}`}
             >
-              {/* Accent bar along the left edge when disputes exist */}
-              <div
-                className={`absolute inset-y-0 left-0 w-1 ${hasFlags ? "bg-amber-500" : "bg-muted-foreground/20"}`}
-              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm font-black text-foreground px-2 py-0.5 rounded bg-muted border border-border">
+                    {item.code}
+                  </span>
+                  <span className="text-base font-bold text-foreground">
+                    {item.label}
+                  </span>
+                </div>
+                <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                  {processed.toLocaleString()} uploaded
+                </span>
+              </div>
 
-              <div className="pl-2 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-foreground px-2 py-0.5 rounded bg-muted border border-border">
-                      {item.code}
+              <div className="divide-y divide-border">
+                {rows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between py-2 first:pt-1 last:pb-0 text-sm"
+                  >
+                    <span className="text-muted-foreground font-medium">
+                      {row.label}
                     </span>
-                    <span className="text-base font-semibold text-foreground">
-                      {item.label}
+                    <span
+                      className={`font-mono font-bold tabular-nums ${row.value > 0
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-foreground"
+                        }`}
+                    >
+                      {row.value.toLocaleString()}
                     </span>
                   </div>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums ${hasFlags
-                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-                      : "bg-muted text-muted-foreground border border-border"
-                      }`}
-                  >
-                    <AlertTriangle className="size-3.5" />
-                    {hasFlags ? `${flagPct}%` : "Clear"}
-                  </span>
-                </div>
-
-                <div className="flex items-baseline justify-between gap-2">
-                  <span
-                    className={`text-3xl font-mono font-black tracking-tight tabular-nums ${hasFlags
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-foreground"
-                      }`}
-                  >
-                    {flagged.toLocaleString()}
-                  </span>
-                  <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                    of {processed.toLocaleString()} uploaded
-                  </span>
-                </div>
+                ))}
               </div>
             </div>
           );

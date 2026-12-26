@@ -1432,18 +1432,18 @@ func (s *Service) GetResultFiguresOverview(ctx context.Context, params ResultFig
 }
 
 // buildCollationTierSummary formats processed/total counts with clamped pending, flagged count, and 1-decimal percentage.
-func buildCollationTierSummary(code string, total, processed, flagged int64) CollationTierSummary {
-	if processed < 0 {
-		processed = 0
-	}
-	if flagged < 0 {
-		flagged = 0
-	}
+func buildCollationTierSummary(code string, total, processed, flagged, agentMismatch, inecMismatch int64) CollationTierSummary {
+	processed = max(int64(0), processed)
+	flagged = max(int64(0), flagged)
+	agentMismatch = max(int64(0), agentMismatch)
+	inecMismatch = max(int64(0), inecMismatch)
 	if total <= 0 {
 		return CollationTierSummary{
-			Code:      code,
-			Processed: processed,
-			Flagged:   flagged,
+			Code:          code,
+			Processed:     processed,
+			Flagged:       flagged,
+			AgentMismatch: agentMismatch,
+			InecMismatch:  inecMismatch,
 		}
 	}
 
@@ -1454,12 +1454,14 @@ func buildCollationTierSummary(code string, total, processed, flagged int64) Col
 	}
 
 	return CollationTierSummary{
-		Code:      code,
-		Total:     total,
-		Processed: processed,
-		Pending:   pending,
-		Flagged:   flagged,
-		Pct:       pct,
+		Code:          code,
+		Total:         total,
+		Processed:     processed,
+		Pending:       pending,
+		Flagged:       flagged,
+		AgentMismatch: agentMismatch,
+		InecMismatch:  inecMismatch,
+		Pct:           pct,
 	}
 }
 
@@ -1556,25 +1558,33 @@ func (s *Service) GetCollationResultsSummary(ctx context.Context, params Collati
 
 	var ec8bProcessed, ec8cProcessed, ec8dProcessed int64
 	var ec8bFlagged, ec8cFlagged, ec8dFlagged int64
+	var ec8bAgentMismatch, ec8cAgentMismatch, ec8dAgentMismatch int64
+	var ec8bInecMismatch, ec8cInecMismatch, ec8dInecMismatch int64
 	for _, row := range rows {
 		switch row.FormType {
 		case "EC8B":
 			ec8bProcessed = row.UploadedCount
 			ec8bFlagged = row.FlaggedCount
+			ec8bAgentMismatch = row.AgentMismatchCount
+			ec8bInecMismatch = row.InecMismatchCount
 		case "EC8C":
 			ec8cProcessed = row.UploadedCount
 			ec8cFlagged = row.FlaggedCount
+			ec8cAgentMismatch = row.AgentMismatchCount
+			ec8cInecMismatch = row.InecMismatchCount
 		case "EC8D":
 			ec8dProcessed = row.UploadedCount
 			ec8dFlagged = row.FlaggedCount
+			ec8dAgentMismatch = row.AgentMismatchCount
+			ec8dInecMismatch = row.InecMismatchCount
 		}
 	}
 
 	return &CollationResultsSummaryResult{
-		EC8A: buildCollationTierSummary("EC8A", totalPUs, puSummary.UploadedCount, puSummary.AgentsFlaggedCount),
-		EC8B: buildCollationTierSummary("EC8B", totalWards, ec8bProcessed, ec8bFlagged),
-		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed, ec8cFlagged),
-		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed, ec8dFlagged),
+		EC8A: buildCollationTierSummary("EC8A", totalPUs, puSummary.UploadedCount, puSummary.AgentsFlaggedCount, 0, 0),
+		EC8B: buildCollationTierSummary("EC8B", totalWards, ec8bProcessed, ec8bFlagged, ec8bAgentMismatch, ec8bInecMismatch),
+		EC8C: buildCollationTierSummary("EC8C", totalLGAs, ec8cProcessed, ec8cFlagged, ec8cAgentMismatch, ec8cInecMismatch),
+		EC8D: buildCollationTierSummary("EC8D", totalStates, ec8dProcessed, ec8dFlagged, ec8dAgentMismatch, ec8dInecMismatch),
 	}, nil
 }
 
@@ -1700,5 +1710,86 @@ func (s *Service) ListCollationResults(ctx context.Context, params ListCollation
 		Results:    items,
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
+	}, nil
+}
+
+// GetCollationRollupComparison loads pre-aggregated agent and INEC rollups for a single EC8B/EC8C/EC8D scope
+// using instant PK lookups on election_result_rollups and election_party_vote_rollups.
+func (s *Service) GetCollationRollupComparison(ctx context.Context, params CollationRollupComparisonParams) (*CollationRollupComparisonResult, error) {
+	var scopeType string
+	switch params.FormType {
+	case "EC8B":
+		scopeType = "ward"
+	case "EC8C":
+		scopeType = "lga"
+	case "EC8D":
+		scopeType = "state"
+	default:
+		return nil, fmt.Errorf("invalid collation form_type: %s", params.FormType)
+	}
+
+	// Helper to load saved totals for one source
+	loadSnapshot := func(source string, partyID int16) (*CollationRollupSnapshot, error) {
+		rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
+			ElectionID: params.ElectionID,
+			Source:     source,
+			PartyID:    partyID,
+			ScopeType:  scopeType,
+			ScopeID:    params.ScopeID,
+		})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, nil
+			}
+			return nil, err
+		}
+
+		// Load each party's vote total
+		voteRows, err := s.queries.ListElectionPartyVoteRollups(ctx, queries.ListElectionPartyVoteRollupsParams{
+			ElectionID: params.ElectionID,
+			Source:     source,
+			PartyID:    partyID,
+			ScopeType:  scopeType,
+			ScopeID:    params.ScopeID,
+			LimitVal:   100,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Shape party votes into a clean list
+		partyVotes := make([]CollationRollupPartyVote, 0, len(voteRows))
+		for _, v := range voteRows {
+			partyVotes = append(partyVotes, CollationRollupPartyVote{
+				PartyShortName: v.PartyShortName,
+				VoteCount:      v.VoteCount,
+			})
+		}
+
+		return &CollationRollupSnapshot{
+			UploadedCount:    rollup.UploadedCount,
+			RegisteredVoters: rollup.RegisteredVoters,
+			AccreditedVoters: rollup.AccreditedVoters,
+			VotesCast:        rollup.VotesCast,
+			ValidVotes:       rollup.ValidVotes,
+			RejectedVotes:    rollup.RejectedVotes,
+			PartyVotes:       partyVotes,
+		}, nil
+	}
+
+	agentSnap, err := loadSnapshot("agent", params.PartyID)
+	if err != nil {
+		return nil, err
+	}
+	inecSnap, err := loadSnapshot("inec", 0)
+	if err != nil {
+		return nil, err
+	}
+
+	return &CollationRollupComparisonResult{
+		ScopeType: scopeType,
+		ScopeID:   params.ScopeID,
+		Agent:     agentSnap,
+		Inec:      inecSnap,
 	}, nil
 }

@@ -78,6 +78,7 @@ export const API_URL = {
   collationResultsSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/summary`, query),
   collationStateBreakdown: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/state-breakdown`, query),
   collationResultsList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results`, query),
+  collationRollupComparison: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/rollup-comparison`, query),
   resultsUploadedPartyTotals: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/party-totals`, query),
   resultFiguresOverview: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/result-figures/overview`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
@@ -130,6 +131,7 @@ export const QUERY_KEYS = {
     summary: ["collation-results-summary"],
     stateBreakdown: ["collation-state-breakdown"],
     list: ["collation-results-list"],
+    rollupComparison: ["collation-rollup-comparison"],
   },
 } as const;
 

@@ -192,7 +192,17 @@ SELECT
     WHEN form_type = 'EC8B' THEN ward_id
     WHEN form_type = 'EC8C' THEN lga_id
     WHEN form_type = 'EC8D' THEN state_id::int
-  END) FILTER (WHERE status = 'disputed')::bigint AS flagged_count
+  END) FILTER (WHERE status = 'disputed')::bigint AS flagged_count,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END) FILTER (WHERE matches_agent = FALSE)::bigint AS agent_mismatch_count,
+  COUNT(DISTINCT CASE
+    WHEN form_type = 'EC8B' THEN ward_id
+    WHEN form_type = 'EC8C' THEN lga_id
+    WHEN form_type = 'EC8D' THEN state_id::int
+  END) FILTER (WHERE matches_inec = FALSE)::bigint AS inec_mismatch_count
 FROM collation_results
 WHERE election_id = $1::int
   AND party_id = $2::smallint
@@ -214,9 +224,11 @@ type GetCollationResultSummaryCountsParams struct {
 }
 
 type GetCollationResultSummaryCountsRow struct {
-	FormType      string `json:"form_type"`
-	UploadedCount int64  `json:"uploaded_count"`
-	FlaggedCount  int64  `json:"flagged_count"`
+	FormType           string `json:"form_type"`
+	UploadedCount      int64  `json:"uploaded_count"`
+	FlaggedCount       int64  `json:"flagged_count"`
+	AgentMismatchCount int64  `json:"agent_mismatch_count"`
+	InecMismatchCount  int64  `json:"inec_mismatch_count"`
 }
 
 func (q *Queries) GetCollationResultSummaryCounts(ctx context.Context, arg GetCollationResultSummaryCountsParams) ([]GetCollationResultSummaryCountsRow, error) {
@@ -235,7 +247,13 @@ func (q *Queries) GetCollationResultSummaryCounts(ctx context.Context, arg GetCo
 	var items []GetCollationResultSummaryCountsRow
 	for rows.Next() {
 		var i GetCollationResultSummaryCountsRow
-		if err := rows.Scan(&i.FormType, &i.UploadedCount, &i.FlaggedCount); err != nil {
+		if err := rows.Scan(
+			&i.FormType,
+			&i.UploadedCount,
+			&i.FlaggedCount,
+			&i.AgentMismatchCount,
+			&i.InecMismatchCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

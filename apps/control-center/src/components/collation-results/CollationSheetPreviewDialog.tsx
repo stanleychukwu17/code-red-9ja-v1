@@ -1,9 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { AlertTriangle, Award, Calendar, Camera, CheckCircle2, FileCode, FileText, HardDrive, Image as ImageIcon, MapPin, Phone, Play, ShieldAlert, User, X } from "lucide-react";
 import { formatPhoneWithDashes } from "#/components/results-uploaded/PUAgentsContactModal";
 import { PreviewZoomableImage } from "#/components/results-uploaded/PreviewZoomableImage";
 import { useActiveParties } from "#/hooks/useActiveParties";
+import { useElectionGroup } from "#/hooks/useElectionGroup";
+import { useUserParty } from "#/hooks/useUserParty";
+import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
+import { getCollationRollupComparison } from "#/lib/server/election-results";
 import type { CollationResultRow } from "./CollationResultsTabView";
 
 type ParsedMediaMeta = {
@@ -121,7 +127,7 @@ function StatusBadge({ status }: { status: CollationResultRow["status"] }) {
 
   if (status === "disputed") {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20">
         <AlertTriangle className="size-3.5" />
         Disputed
       </span>
@@ -140,9 +146,26 @@ type CollationSheetPreviewDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
+function readInt(val: any): number | undefined {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  if (val && typeof val === "object" && "Int32" in val && val.Valid && Number(val.Int32) > 0) {
+    return Number(val.Int32);
+  }
+  return undefined;
+}
+
+function getScopeId(row: CollationResultRow | null): number | undefined {
+  if (!row) return undefined;
+  if (row.form_type === "EC8B") return readInt(row.ward_id);
+  if (row.form_type === "EC8C") return readInt(row.lga_id);
+  return readInt(row.state_id);
+}
+
 // Full-screen preview dialog for EC8B/EC8C/EC8D collation sheets with zoom, video toggle,
 // party vote bars, ballot accounting, sheet certification, and capture metadata.
 export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationSheetPreviewDialogProps) {
+  const { party } = useUserParty();
+  const { selectedGroup } = useElectionGroup();
   const { partyColorMap, partyLogoMap } = useActiveParties();
   const [showVideo, setShowVideo] = useState(false);
 
@@ -150,8 +173,79 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
     setShowVideo(false);
   }, [row?.id]);
 
-  const parties = row?.candidate_results ?? [];
-  const maxVotes = Math.max(...parties.map((p) => p.vote_count ?? 0), 1);
+  const scopeId = getScopeId(row);
+  const partyId = row?.party_id ?? party?.id;
+  const electionGroupId = row?.election_group_id ?? selectedGroup?.id;
+  const fetchRollups = useServerFn(getCollationRollupComparison);
+  const { data: rollupRes, isLoading: isLoadingRollups } = useQuery({
+    queryKey: [...QUERY_KEYS.collationResults.rollupComparison, partyId, electionGroupId, row?.election_id, row?.form_type, scopeId],
+    queryFn: () => fetchRollups({
+      data: {
+        partyId: partyId as number,
+        electionGroupId: electionGroupId as number,
+        electionId: row?.election_id as number,
+        formType: row?.form_type as "EC8B" | "EC8C" | "EC8D",
+        scopeId: scopeId as number,
+      },
+    }),
+    enabled: Boolean(row && partyId && electionGroupId && row.election_id && scopeId),
+    staleTime: RESULTS_STALE_TIME_MS,
+  });
+
+  const agentRollup = rollupRes?.data?.agent ?? null;
+  const inecRollup = rollupRes?.data?.inec ?? null;
+
+  // Build unified party comparison rows across the uploaded sheet, agent rollup, and INEC rollup
+  const { partyRows, maxVotes } = useMemo(() => {
+    const sheetParties = row?.candidate_results ?? [];
+    const sheetMap = new Map<string, { votes: number; hasSignature: boolean }>();
+    for (const p of sheetParties) {
+      const key = p.party_short_name?.trim().toUpperCase();
+      if (!key) continue;
+      sheetMap.set(key, {
+        votes: p.vote_count ?? 0,
+        hasSignature: Boolean(p.has_signature),
+      });
+    }
+
+    const agentMap = new Map<string, number>();
+    for (const v of agentRollup?.party_votes ?? []) {
+      const key = v.party_short_name?.trim().toUpperCase();
+      if (key) agentMap.set(key, v.vote_count ?? 0);
+    }
+
+    const inecMap = new Map<string, number>();
+    for (const v of inecRollup?.party_votes ?? []) {
+      const key = v.party_short_name?.trim().toUpperCase();
+      if (key) inecMap.set(key, v.vote_count ?? 0);
+    }
+
+    const allKeys = new Set<string>([
+      ...sheetMap.keys(),
+      ...agentMap.keys(),
+      ...inecMap.keys(),
+    ]);
+
+    const merged = Array.from(allKeys).map((key) => {
+      const sheetEntry = sheetMap.get(key);
+      const sheetVotes = sheetEntry?.votes;
+      const agentVotes = agentRollup ? (agentMap.get(key) ?? 0) : undefined;
+      const inecVotes = inecRollup ? (inecMap.get(key) ?? 0) : undefined;
+      return {
+        partyShortName: key,
+        hasSignature: sheetEntry?.hasSignature ?? false,
+        sheetVotes,
+        agentVotes,
+        inecVotes,
+        peak: Math.max(sheetVotes ?? 0, agentVotes ?? 0, inecVotes ?? 0),
+      };
+    });
+
+    merged.sort((a, b) => b.peak - a.peak || a.partyShortName.localeCompare(b.partyShortName));
+    const peakVotes = Math.max(...merged.map((m) => m.peak), 1);
+
+    return { partyRows: merged, maxVotes: peakVotes };
+  }, [row?.candidate_results, agentRollup, inecRollup]);
 
   const hasVideo = Boolean(row?.result_sheet_video_url);
   const metaCapturedAt = readText(
@@ -279,15 +373,18 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
               </div>
 
               {/* Right: Party votes sidebar */}
-              <aside className="w-full lg:w-[24%] shrink-0 bg-card p-5 border-t lg:border-t-0 lg:border-l border-border space-y-5 lg:max-h-[78vh] lg:overflow-y-auto">
-                <div>
+              <aside className="w-full lg:w-[27%] shrink-0 bg-card p-5 border-t lg:border-t-0 lg:border-l border-border space-y-5 lg:max-h-[78vh] lg:overflow-y-auto">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-semibold text-foreground inline-block border-b-2 border-emerald-400 pb-0.5">
                     Party totals
                   </h3>
+                  {isLoadingRollups && (
+                    <span className="text-[11px] text-muted-foreground">Loading rollups...</span>
+                  )}
                 </div>
 
                 {row.disputed_reason && (
-                  <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                  <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-400 space-y-1">
                     <p className="font-semibold">
                       Flagged
                       {row.dispute_codes?.length > 0 && (
@@ -300,75 +397,114 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
                   </div>
                 )}
 
-                {parties.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No party scores extracted yet.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {parties.map((p, idx) => {
-                      const votes = p.vote_count ?? 0;
-                      const widthPct = Math.max(8, Math.round((votes / maxVotes) * 100));
-                      const key = p.party_short_name?.toUpperCase() ?? "";
-                      const badgeColor = partyColorMap.get(key) || "#10b981";
-                      const logoUrl = partyLogoMap.get(key);
-                      const isLeader = votes > 0 && votes === maxVotes;
+                {
+                  partyRows.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No party scores extracted yet.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {
+                        partyRows.map((p) => {
+                          const primaryVotes = p.sheetVotes ?? p.agentVotes ?? p.inecVotes ?? 0;
+                          const widthPct = Math.max(8, Math.round((primaryVotes / maxVotes) * 100));
+                          const badgeColor = partyColorMap.get(p.partyShortName) || "#10b981";
+                          const logoUrl = partyLogoMap.get(p.partyShortName);
+                          const isLeader = p.peak > 0 && p.peak === maxVotes;
+                          const agentMismatch =
+                            p.sheetVotes !== undefined && p.agentVotes !== undefined && p.sheetVotes !== p.agentVotes;
+                          const inecMismatch =
+                            p.sheetVotes !== undefined && p.inecVotes !== undefined && p.sheetVotes !== p.inecVotes;
 
-                      return (
-                        <div key={`${p.party_short_name}-${idx}`} className="flex items-start gap-3">
-                          {logoUrl ? (
-                            <img
-                              src={logoUrl}
-                              alt={p.party_short_name}
-                              className="size-9 rounded-full object-cover border border-border bg-muted shrink-0"
-                            />
-                          ) : (
-                            <span className="size-9 rounded-full border border-border bg-muted flex items-center justify-center text-[10px] font-bold text-foreground shrink-0">
-                              {p.party_short_name}
-                            </span>
-                          )}
+                          return (
+                            <div key={p.partyShortName} className="flex items-start gap-3">
+                              {logoUrl ? (
+                                <img
+                                  src={logoUrl}
+                                  alt={p.partyShortName}
+                                  className="size-9 rounded-full object-cover border border-border bg-muted shrink-0"
+                                />
+                              ) : (
+                                <span className="size-9 rounded-full border border-border bg-muted flex items-center justify-center text-[10px] font-bold text-foreground shrink-0">
+                                  {p.partyShortName}
+                                </span>
+                              )}
 
-                          <div className="flex-1 min-w-0 space-y-1">
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-foreground inline-flex items-center gap-1.5 truncate">
-                                {p.party_short_name}
-                                {isLeader && (
-                                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                                    <Award className="size-2.5" />
-                                    Lead
+                              <div className="flex-1 min-w-0 space-y-1.5">
+                                <div className="flex items-center gap-1.5 text-xs">
+                                  <span className="font-semibold text-foreground inline-flex items-center gap-1.5 truncate">
+                                    {p.partyShortName}
+                                    {isLeader && (
+                                      <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                                        <Award className="size-2.5" />
+                                        Lead
+                                      </span>
+                                    )}
+                                    {
+                                      p.hasSignature && (
+                                        <span className="text-[10px] font-normal text-emerald-600 dark:text-emerald-400">
+                                          signed
+                                        </span>
+                                      )
+                                    }
                                   </span>
-                                )}
-                                {p.has_signature && (
-                                  <span className="text-[10px] font-normal text-emerald-600 dark:text-emerald-400">
-                                    signed
-                                  </span>
-                                )}
-                              </span>
-                              <span className="font-bold text-foreground tabular-nums shrink-0">
-                                {votes.toLocaleString()}
-                              </span>
-                            </div>
+                                </div>
 
-                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                              <div
-                                className="h-full rounded-full"
-                                style={{ width: `${widthPct}%`, backgroundColor: badgeColor }}
-                              />
+                                <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{ width: `${widthPct}%`, backgroundColor: badgeColor }}
+                                  />
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono tabular-nums">
+                                  <div>
+                                    <span className="font-sans text-[10px] text-muted-foreground block">Sheet</span>
+                                    <span className="font-bold text-foreground">
+                                      {p.sheetVotes !== undefined ? p.sheetVotes.toLocaleString() : "—"}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="font-sans text-[10px] text-indigo-600 dark:text-indigo-400 block">Agent</span>
+                                    <span className={`font-bold ${agentMismatch ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>
+                                      {p.agentVotes !== undefined ? p.agentVotes.toLocaleString() : "—"}
+                                    </span>
+                                  </div>
+                                  <div className="text-right">
+                                    <span className="font-sans text-[10px] text-cyan-600 dark:text-cyan-400 block">INEC</span>
+                                    <span className={`font-bold ${inecMismatch ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>
+                                      {p.inecVotes !== undefined ? p.inecVotes.toLocaleString() : "—"}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          );
+                        })}
+                    </div>
+                  )}
               </aside>
             </div>
 
             {/* Middle: Ballot Accounting & Sheet Certification */}
             <section className="px-5 py-4 border-t border-border bg-card space-y-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <FileText className="size-4 text-emerald-500 shrink-0" />
-                <h3 className="text-sm font-semibold text-foreground">
-                  Totals &amp; Sheet Details
-                </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="size-4 text-emerald-500 shrink-0" />
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Totals &amp; Sheet Details
+                  </h3>
+                </div>
+                {(agentRollup || inecRollup) && (
+                  <p className="text-xs font-mono text-muted-foreground tabular-nums">
+                    Rolled up PUs — Agent:{" "}
+                    <strong className="text-indigo-600 dark:text-indigo-400">
+                      {(agentRollup?.uploaded_count ?? 0).toLocaleString()}
+                    </strong>
+                    {" · "}INEC:{" "}
+                    <strong className="text-cyan-600 dark:text-cyan-400">
+                      {(inecRollup?.uploaded_count ?? 0).toLocaleString()}
+                    </strong>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -400,21 +536,50 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 font-mono tabular-nums">
                 {[
-                  { label: "Registered Voters", value: row.registered_voters },
-                  { label: "Accredited Voters", value: row.accredited_voters },
-                  { label: "Total Valid Votes", value: row.valid_votes },
-                  { label: "Rejected Votes", value: row.rejected_votes },
-                  { label: "Total Votes Cast", value: row.votes_cast },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-lg border border-border bg-muted/20 px-3 py-2">
-                    <p className="font-sans text-[10px] font-medium text-muted-foreground uppercase">
-                      {item.label}
-                    </p>
-                    <p className="text-sm font-bold text-foreground mt-0.5">
-                      {(item.value ?? 0).toLocaleString()}
-                    </p>
-                  </div>
-                ))}
+                  { label: "Registered Voters", sheet: row.registered_voters, agent: agentRollup?.registered_voters, inec: inecRollup?.registered_voters },
+                  { label: "Accredited Voters", sheet: row.accredited_voters, agent: agentRollup?.accredited_voters, inec: inecRollup?.accredited_voters },
+                  { label: "Total Valid Votes", sheet: row.valid_votes, agent: agentRollup?.valid_votes, inec: inecRollup?.valid_votes },
+                  { label: "Rejected Votes", sheet: row.rejected_votes, agent: agentRollup?.rejected_votes, inec: inecRollup?.rejected_votes },
+                  { label: "Total Votes Cast", sheet: row.votes_cast, agent: agentRollup?.votes_cast, inec: inecRollup?.votes_cast },
+                ].map((item) => {
+                  const agentMismatch = item.agent !== undefined && item.agent !== item.sheet;
+                  const inecMismatch = item.inec !== undefined && item.inec !== item.sheet;
+                  const hasMismatch = agentMismatch || inecMismatch;
+
+                  return (
+                    <div
+                      key={item.label}
+                      className={`rounded-lg border px-3 py-2.5 space-y-1.5 ${hasMismatch
+                        ? "border-red-500/30 bg-red-500/5"
+                        : "border-border bg-muted/20"
+                        }`}
+                    >
+                      <p className="font-sans text-[10px] font-medium text-muted-foreground uppercase">
+                        {item.label}
+                      </p>
+                      <div className="space-y-0.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-sans text-[10px] text-muted-foreground">Sheet</span>
+                          <span className="font-bold text-foreground">
+                            {(item.sheet ?? 0).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-sans text-[10px] text-indigo-600 dark:text-indigo-400">Agent Rollup</span>
+                          <span className={`font-bold ${agentMismatch ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>
+                            {item.agent !== undefined ? item.agent.toLocaleString() : "—"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-sans text-[10px] text-cyan-600 dark:text-cyan-400">INEC Rollup</span>
+                          <span className={`font-bold ${inecMismatch ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>
+                            {item.inec !== undefined ? item.inec.toLocaleString() : "—"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
@@ -525,7 +690,8 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
               )}
             </section>
           </div>
-        )}
+        )
+        }
       </DialogContent>
     </Dialog>
   );

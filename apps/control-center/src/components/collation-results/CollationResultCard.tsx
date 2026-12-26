@@ -56,7 +56,7 @@ function StatusBadge({ status }: { status: CollationResultRow["status"] }) {
 
   if (status === "disputed") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20">
         <AlertTriangle className="size-3.5" />
         Disputed
       </span>
@@ -139,7 +139,7 @@ export function CollationResultCard({ row, onPreview }: CollationResultCardProps
         </div>
 
         {row.disputed_reason && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 line-clamp-2">
+          <p className="text-xs text-red-700 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-2.5 py-1.5 line-clamp-2">
             {row.disputed_reason}
           </p>
         )}

@@ -302,3 +302,52 @@ export const getCollationResults = createServerFn({ method: "GET" })
     }
   });
 
+export type CollationRollupPartyVote = {
+  party_short_name: string;
+  vote_count: number;
+};
+
+export type CollationRollupSnapshot = {
+  uploaded_count: number;
+  registered_voters: number;
+  accredited_voters: number;
+  votes_cast: number;
+  valid_votes: number;
+  rejected_votes: number;
+  party_votes: CollationRollupPartyVote[];
+};
+
+export type CollationRollupComparisonData = {
+  scope_type: "ward" | "lga" | "state";
+  scope_id: number;
+  agent: CollationRollupSnapshot | null;
+  inec: CollationRollupSnapshot | null;
+};
+
+// Get pre-aggregated agent and INEC rollups for a single EC8B/EC8C/EC8D scope.
+export const getCollationRollupComparison = createServerFn({ method: "GET" })
+  .inputValidator(
+    (data: {
+      partyId: number;
+      electionGroupId: number;
+      electionId: number;
+      formType: "EC8B" | "EC8C" | "EC8D";
+      scopeId: number;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({
+        election_group_id: String(data.electionGroupId),
+        election_id: String(data.electionId),
+        form_type: data.formType,
+        scope_id: String(data.scopeId),
+      });
+
+      const response = await apiFetch(API_URL.collationRollupComparison(data.partyId, params));
+      return response.json() as Promise<{ success?: boolean; message?: string; data?: CollationRollupComparisonData }>;
+    } catch (error) {
+      return { success: false, message: "Failed to fetch collation rollup comparison: " + (error as Error).message };
+    }
+  });
+
