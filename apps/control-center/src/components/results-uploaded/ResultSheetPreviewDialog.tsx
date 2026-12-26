@@ -9,6 +9,7 @@ import { useUserParty } from "#/hooks/useUserParty";
 import { getPollingUnitResultDetails } from "#/lib/server/election-results";
 import { PreviewAgentSubmissionsStrip } from "./PreviewAgentSubmissionsStrip";
 import { PreviewBallotAccountingStrip } from "./PreviewBallotAccountingStrip";
+import { PreviewMediaMetadataStrip } from "./PreviewMediaMetadataStrip";
 import { PreviewPartyScoresSidebar } from "./PreviewPartyScoresSidebar";
 import { PreviewZoomableImage } from "./PreviewZoomableImage";
 
@@ -158,16 +159,13 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
   }, [puDetailsRes?.data?.agents]);
 
   // Highlight the clicked agent, or the agent whose submission is currently shown by default
-  let activeAgentId: number | string | undefined;
-  if (selectedAgent) {
-    activeAgentId = selectedAgent.assignment_id;
-  } else if (resolvedPuData?.polling_unit_result_id) {
-    const rawAgents: any[] = puDetailsRes?.data?.agents ?? [];
-    const matched = rawAgents.find(
-      (agent) => agent.polling_unit_result_id === resolvedPuData.polling_unit_result_id,
-    );
-    activeAgentId = matched?.assignment_id;
-  }
+  const rawAgents: any[] = puDetailsRes?.data?.agents ?? [];
+  const matchedAgent = resolvedPuData?.polling_unit_result_id
+    ? rawAgents.find((agent) => agent.polling_unit_result_id === resolvedPuData.polling_unit_result_id)
+    : undefined;
+  const activeAgent = selectedAgent ?? matchedAgent;
+  const activeAgentId: number | string | undefined = activeAgent?.assignment_id;
+  const agentMetaSource = activeAgent ?? fetchedFinalResult ?? resolvedPuData;
 
   // Reset back to the default sheet image and agent whenever a different PU preview is opened
   useEffect(() => {
@@ -269,6 +267,13 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
             <PreviewBallotAccountingStrip
               agentData={resolvedPuData}
               inecData={resolvedInecData}
+            />
+
+            {/* Capture & File Metadata */}
+            <PreviewMediaMetadataStrip
+              agentMetaSource={agentMetaSource}
+              inecData={resolvedInecData}
+              showingAgentVideo={showAgentVideo && Boolean(agentVideoUrl)}
             />
 
             {/* Bottom: Agent Submissions Strip */}

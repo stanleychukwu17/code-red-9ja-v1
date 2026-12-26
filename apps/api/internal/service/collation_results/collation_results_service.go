@@ -2,6 +2,7 @@ package collation_results
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -48,6 +49,8 @@ type SubmitCollationResultInput struct {
 	WardID                *int32
 	ResultSheetImageURL   string
 	ResultSheetVideoURL   string
+	ImageMetadata         json.RawMessage
+	VideoMetadata         json.RawMessage
 }
 
 // SubmitCollationResult verifies the election window, validates geographic scope according to supervisor role,
@@ -110,6 +113,8 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 	if input.ResultSheetVideoURL != "" {
 		videoURL = pgtype.Text{String: input.ResultSheetVideoURL, Valid: true}
 	}
+	imageCapturedAt, imageDeviceModel, imageMetadataBytes := utils.NormalizeAgentMediaMetadata(input.ImageMetadata)
+	videoCapturedAt, videoDeviceModel, videoMetadataBytes := utils.NormalizeAgentMediaMetadata(input.VideoMetadata)
 
 	params := queries.SubmitCollationResultParams{
 		ElectionID:            input.ElectionID,
@@ -126,6 +131,12 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 		WardID:                wardID,
 		ResultSheetImageUrl:   input.ResultSheetImageURL,
 		ResultSheetVideoUrl:   videoURL,
+		ImageCapturedAt:       imageCapturedAt,
+		ImageDeviceModel:      imageDeviceModel,
+		ImageMetadata:         imageMetadataBytes,
+		VideoCapturedAt:       videoCapturedAt,
+		VideoDeviceModel:      videoDeviceModel,
+		VideoMetadata:         videoMetadataBytes,
 	}
 
 	// Save the result to the database

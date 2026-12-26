@@ -314,6 +314,14 @@ CREATE TABLE IF NOT EXISTS collation_results (
   matches_agent            BOOLEAN,
   matches_inec             BOOLEAN,
 
+  -- Forensic capture metadata extracted from original image & video files before compression
+  image_captured_at        TIMESTAMPTZ,
+  image_device_model       VARCHAR(150),
+  image_metadata           JSONB,
+  video_captured_at        TIMESTAMPTZ,
+  video_device_model       VARCHAR(150),
+  video_metadata           JSONB,
+
   -- Manual override / discrepancy resolution
   dispute_codes            TEXT[] NOT NULL DEFAULT '{}',
   disputed_reason          TEXT,

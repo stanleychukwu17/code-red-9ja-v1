@@ -402,6 +402,8 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 		WardID:                wardID,
 		ResultSheetImageURL:   req.ResultSheetImageURL,
 		ResultSheetVideoURL:   req.ResultSheetVideoURL,
+		ImageMetadata:         req.ImageMetadata,
+		VideoMetadata:         req.VideoMetadata,
 	})
 	if err != nil {
 		if errors.Is(err, collation_results.ErrDuplicateCollationResult) {

@@ -58,7 +58,7 @@ func (q *Queries) CountControlCenterCollationResults(ctx context.Context, arg Co
 }
 
 const getCollationResultByID = `-- name: GetCollationResultByID :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE id = $1
 `
 
@@ -98,6 +98,12 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -107,7 +113,7 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 }
 
 const getCollationResultBySupervisorSubmission = `-- name: GetCollationResultBySupervisorSubmission :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_id = $1
   AND submitted_by = $2
   AND form_type = $3
@@ -156,6 +162,12 @@ func (q *Queries) GetCollationResultBySupervisorSubmission(ctx context.Context, 
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -324,7 +336,7 @@ func (q *Queries) GetCollationStateBreakdown(ctx context.Context, arg GetCollati
 }
 
 const getLatestCollationResultForFigures = `-- name: GetLatestCollationResultForFigures :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM collation_results
 WHERE election_id = $1
   AND party_id = $2
@@ -388,6 +400,12 @@ func (q *Queries) GetLatestCollationResultForFigures(ctx context.Context, arg Ge
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -397,7 +415,7 @@ func (q *Queries) GetLatestCollationResultForFigures(ctx context.Context, arg Ge
 }
 
 const listCollationResultsByScope = `-- name: ListCollationResultsByScope :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND ($2::int IS NULL OR election_id = $2)
   AND ($3::varchar IS NULL OR form_type = $3)
@@ -470,6 +488,12 @@ func (q *Queries) ListCollationResultsByScope(ctx context.Context, arg ListColla
 			&i.AiConfidenceScore,
 			&i.MatchesAgent,
 			&i.MatchesInec,
+			&i.ImageCapturedAt,
+			&i.ImageDeviceModel,
+			&i.ImageMetadata,
+			&i.VideoCapturedAt,
+			&i.VideoDeviceModel,
+			&i.VideoMetadata,
 			&i.DisputeCodes,
 			&i.DisputedReason,
 			&i.CreatedAt,
@@ -560,6 +584,12 @@ SELECT
   cr.candidate_results,
   cr.result_sheet_image_url,
   COALESCE(cr.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  cr.image_captured_at,
+  cr.image_device_model,
+  cr.image_metadata,
+  cr.video_captured_at,
+  cr.video_device_model,
+  cr.video_metadata,
   COALESCE(cr.serial_number, '')::text AS serial_number,
   cr.sheet_date,
   COALESCE(cr.collation_officer_name, '')::text AS collation_officer_name,
@@ -631,6 +661,12 @@ type ListControlCenterCollationResultsRow struct {
 	CandidateResults             []byte             `json:"candidate_results"`
 	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl          string             `json:"result_sheet_video_url"`
+	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
+	ImageMetadata                []byte             `json:"image_metadata"`
+	VideoCapturedAt              pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel             pgtype.Text        `json:"video_device_model"`
+	VideoMetadata                []byte             `json:"video_metadata"`
 	SerialNumber                 string             `json:"serial_number"`
 	SheetDate                    pgtype.Date        `json:"sheet_date"`
 	CollationOfficerName         string             `json:"collation_officer_name"`
@@ -691,6 +727,12 @@ func (q *Queries) ListControlCenterCollationResults(ctx context.Context, arg Lis
 			&i.CandidateResults,
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
+			&i.ImageCapturedAt,
+			&i.ImageDeviceModel,
+			&i.ImageMetadata,
+			&i.VideoCapturedAt,
+			&i.VideoDeviceModel,
+			&i.VideoMetadata,
 			&i.SerialNumber,
 			&i.SheetDate,
 			&i.CollationOfficerName,
@@ -717,7 +759,7 @@ func (q *Queries) ListControlCenterCollationResults(ctx context.Context, arg Lis
 }
 
 const listMyCollationResultsByElectionGroup = `-- name: ListMyCollationResultsByElectionGroup :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND submitted_by = $2
 `
@@ -769,6 +811,12 @@ func (q *Queries) ListMyCollationResultsByElectionGroup(ctx context.Context, arg
 			&i.AiConfidenceScore,
 			&i.MatchesAgent,
 			&i.MatchesInec,
+			&i.ImageCapturedAt,
+			&i.ImageDeviceModel,
+			&i.ImageMetadata,
+			&i.VideoCapturedAt,
+			&i.VideoDeviceModel,
+			&i.VideoMetadata,
 			&i.DisputeCodes,
 			&i.DisputedReason,
 			&i.CreatedAt,
@@ -853,6 +901,12 @@ INSERT INTO collation_results (
   candidate_results,
   result_sheet_image_url,
   result_sheet_video_url,
+  image_captured_at,
+  image_device_model,
+  image_metadata,
+  video_captured_at,
+  video_device_model,
+  video_metadata,
   serial_number,
   collation_officer_name,
   has_collation_officer_signature,
@@ -883,42 +937,54 @@ INSERT INTO collation_results (
   $20,
   $21,
   $22,
-  COALESCE($23, false),
-  COALESCE($24::varchar(30), 'submitted'),
+  $23,
+  $24,
   $25,
-  COALESCE($26, false),
-  $27
-) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
+  $26,
+  $27,
+  $28,
+  COALESCE($29, false),
+  COALESCE($30::varchar(30), 'submitted'),
+  $31,
+  COALESCE($32, false),
+  $33
+) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type SubmitCollationResultParams struct {
-	ElectionID                   int32          `json:"election_id"`
-	ElectionGroupID              int32          `json:"election_group_id"`
-	SubmittedBy                  pgtype.Int8    `json:"submitted_by"`
-	PartyID                      int16          `json:"party_id"`
-	FormType                     string         `json:"form_type"`
-	RoleType                     string         `json:"role_type"`
-	StateID                      int16          `json:"state_id"`
-	SenatorialDistrictID         pgtype.Int4    `json:"senatorial_district_id"`
-	FederalConstituencyID        pgtype.Int4    `json:"federal_constituency_id"`
-	StateConstituencyID          pgtype.Int4    `json:"state_constituency_id"`
-	LgaID                        pgtype.Int4    `json:"lga_id"`
-	WardID                       pgtype.Int4    `json:"ward_id"`
-	RegisteredVoters             interface{}    `json:"registered_voters"`
-	AccreditedVoters             interface{}    `json:"accredited_voters"`
-	VotesCast                    interface{}    `json:"votes_cast"`
-	ValidVotes                   interface{}    `json:"valid_votes"`
-	RejectedVotes                interface{}    `json:"rejected_votes"`
-	CandidateResults             []byte         `json:"candidate_results"`
-	ResultSheetImageUrl          string         `json:"result_sheet_image_url"`
-	ResultSheetVideoUrl          pgtype.Text    `json:"result_sheet_video_url"`
-	SerialNumber                 pgtype.Text    `json:"serial_number"`
-	CollationOfficerName         pgtype.Text    `json:"collation_officer_name"`
-	HasCollationOfficerSignature interface{}    `json:"has_collation_officer_signature"`
-	Status                       pgtype.Text    `json:"status"`
-	AiExtractedData              []byte         `json:"ai_extracted_data"`
-	ResultIsAiGenerated          interface{}    `json:"result_is_ai_generated"`
-	AiConfidenceScore            pgtype.Numeric `json:"ai_confidence_score"`
+	ElectionID                   int32              `json:"election_id"`
+	ElectionGroupID              int32              `json:"election_group_id"`
+	SubmittedBy                  pgtype.Int8        `json:"submitted_by"`
+	PartyID                      int16              `json:"party_id"`
+	FormType                     string             `json:"form_type"`
+	RoleType                     string             `json:"role_type"`
+	StateID                      int16              `json:"state_id"`
+	SenatorialDistrictID         pgtype.Int4        `json:"senatorial_district_id"`
+	FederalConstituencyID        pgtype.Int4        `json:"federal_constituency_id"`
+	StateConstituencyID          pgtype.Int4        `json:"state_constituency_id"`
+	LgaID                        pgtype.Int4        `json:"lga_id"`
+	WardID                       pgtype.Int4        `json:"ward_id"`
+	RegisteredVoters             interface{}        `json:"registered_voters"`
+	AccreditedVoters             interface{}        `json:"accredited_voters"`
+	VotesCast                    interface{}        `json:"votes_cast"`
+	ValidVotes                   interface{}        `json:"valid_votes"`
+	RejectedVotes                interface{}        `json:"rejected_votes"`
+	CandidateResults             []byte             `json:"candidate_results"`
+	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl          pgtype.Text        `json:"result_sheet_video_url"`
+	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
+	ImageMetadata                []byte             `json:"image_metadata"`
+	VideoCapturedAt              pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel             pgtype.Text        `json:"video_device_model"`
+	VideoMetadata                []byte             `json:"video_metadata"`
+	SerialNumber                 pgtype.Text        `json:"serial_number"`
+	CollationOfficerName         pgtype.Text        `json:"collation_officer_name"`
+	HasCollationOfficerSignature interface{}        `json:"has_collation_officer_signature"`
+	Status                       pgtype.Text        `json:"status"`
+	AiExtractedData              []byte             `json:"ai_extracted_data"`
+	ResultIsAiGenerated          interface{}        `json:"result_is_ai_generated"`
+	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
 }
 
 func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollationResultParams) (CollationResult, error) {
@@ -943,6 +1009,12 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 		arg.CandidateResults,
 		arg.ResultSheetImageUrl,
 		arg.ResultSheetVideoUrl,
+		arg.ImageCapturedAt,
+		arg.ImageDeviceModel,
+		arg.ImageMetadata,
+		arg.VideoCapturedAt,
+		arg.VideoDeviceModel,
+		arg.VideoMetadata,
 		arg.SerialNumber,
 		arg.CollationOfficerName,
 		arg.HasCollationOfficerSignature,
@@ -985,6 +1057,12 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -1015,7 +1093,7 @@ SET
   disputed_reason                 = $18,
   updated_at                      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultAIExtractionParams struct {
@@ -1094,6 +1172,12 @@ func (q *Queries) UpdateCollationResultAIExtraction(ctx context.Context, arg Upd
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,
@@ -1142,7 +1226,7 @@ SET
   disputed_reason = $4,
   updated_at      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultStatusParams struct {
@@ -1193,6 +1277,12 @@ func (q *Queries) UpdateCollationResultStatus(ctx context.Context, arg UpdateCol
 		&i.AiConfidenceScore,
 		&i.MatchesAgent,
 		&i.MatchesInec,
+		&i.ImageCapturedAt,
+		&i.ImageDeviceModel,
+		&i.ImageMetadata,
+		&i.VideoCapturedAt,
+		&i.VideoDeviceModel,
+		&i.VideoMetadata,
 		&i.DisputeCodes,
 		&i.DisputedReason,
 		&i.CreatedAt,

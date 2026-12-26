@@ -240,6 +240,12 @@ type CollationResult struct {
 	AiConfidenceScore            pgtype.Numeric     `json:"ai_confidence_score"`
 	MatchesAgent                 pgtype.Bool        `json:"matches_agent"`
 	MatchesInec                  pgtype.Bool        `json:"matches_inec"`
+	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
+	ImageMetadata                []byte             `json:"image_metadata"`
+	VideoCapturedAt              pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel             pgtype.Text        `json:"video_device_model"`
+	VideoMetadata                []byte             `json:"video_metadata"`
 	DisputeCodes                 []string           `json:"dispute_codes"`
 	DisputedReason               pgtype.Text        `json:"disputed_reason"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`

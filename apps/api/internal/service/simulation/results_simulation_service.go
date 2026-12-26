@@ -59,7 +59,6 @@ func normalizeMix(mix ResultsSimulationMixPercentages) ResultsSimulationMixPerce
 	return mix
 }
 
-// DONE:
 // GetResultsSimulationStats returns counts of assigned agents, existing results, and available simulation media for an election.
 func (s *Service) GetResultsSimulationStats(ctx context.Context, req ResultsSimulationStatsRequest) (*ResultsSimulationStatsResponse, error) {
 	// Get the election so we know its area
