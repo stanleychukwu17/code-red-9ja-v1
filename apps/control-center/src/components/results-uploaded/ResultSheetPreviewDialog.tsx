@@ -8,6 +8,7 @@ import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useUserParty } from "#/hooks/useUserParty";
 import { getPollingUnitResultDetails } from "#/lib/server/election-results";
 import { PreviewAgentSubmissionsStrip } from "./PreviewAgentSubmissionsStrip";
+import { PreviewBallotAccountingStrip } from "./PreviewBallotAccountingStrip";
 import { PreviewPartyScoresSidebar } from "./PreviewPartyScoresSidebar";
 import { PreviewZoomableImage } from "./PreviewZoomableImage";
 
@@ -83,6 +84,7 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
   const fetchedInecResult = puDetailsRes?.data?.inec_result; // the inec
   const fetchedFinalResult = puDetailsRes?.data?.final_result;
   const resolvedPuData = puData ?? fetchedFinalResult;
+  const resolvedInecData = inecData ?? fetchedInecResult;
 
   // Show the clicked agent's image, or the main PU sheet image
   const agentImageUrl = selectedAgent
@@ -262,6 +264,12 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
               {/* Right: Parties Scores Sidebar */}
               <PreviewPartyScoresSidebar scores={scores} />
             </div>
+
+            {/* Middle: Ballot Accounting & Sheet Details */}
+            <PreviewBallotAccountingStrip
+              agentData={resolvedPuData}
+              inecData={resolvedInecData}
+            />
 
             {/* Bottom: Agent Submissions Strip */}
             <PreviewAgentSubmissionsStrip

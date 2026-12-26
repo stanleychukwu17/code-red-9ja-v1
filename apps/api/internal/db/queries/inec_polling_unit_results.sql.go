@@ -327,8 +327,12 @@ SELECT
   r.ward_id,
   r.registered_voters,
   r.accredited_voters,
+  r.ballot_papers_issued,
+  r.unused_ballot_papers,
+  r.spoiled_ballot_papers,
   r.rejected_votes,
   r.valid_votes,
+  r.used_ballot_papers,
   r.votes_cast,
   r.result_sheet_image_url,
   r.irev_document_url,
@@ -396,8 +400,12 @@ type ListINECPollingUnitResultsRow struct {
 	WardID                       pgtype.Int4        `json:"ward_id"`
 	RegisteredVoters             int32              `json:"registered_voters"`
 	AccreditedVoters             int32              `json:"accredited_voters"`
+	BallotPapersIssued           int32              `json:"ballot_papers_issued"`
+	UnusedBallotPapers           int32              `json:"unused_ballot_papers"`
+	SpoiledBallotPapers          int32              `json:"spoiled_ballot_papers"`
 	RejectedVotes                int32              `json:"rejected_votes"`
 	ValidVotes                   int32              `json:"valid_votes"`
+	UsedBallotPapers             int32              `json:"used_ballot_papers"`
 	VotesCast                    int32              `json:"votes_cast"`
 	ResultSheetImageUrl          pgtype.Text        `json:"result_sheet_image_url"`
 	IrevDocumentUrl              pgtype.Text        `json:"irev_document_url"`
@@ -457,8 +465,12 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 			&i.WardID,
 			&i.RegisteredVoters,
 			&i.AccreditedVoters,
+			&i.BallotPapersIssued,
+			&i.UnusedBallotPapers,
+			&i.SpoiledBallotPapers,
 			&i.RejectedVotes,
 			&i.ValidVotes,
+			&i.UsedBallotPapers,
 			&i.VotesCast,
 			&i.ResultSheetImageUrl,
 			&i.IrevDocumentUrl,

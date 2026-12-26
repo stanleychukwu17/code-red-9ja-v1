@@ -912,13 +912,26 @@ func (s *Service) GetPollingUnitDetails(ctx context.Context, params GetPollingUn
 
 			// Pack the INEC sheet info and party scores together
 			inecResult = &PUDetailsINECResult{
-				ID:                  inecRow.ID,
-				ResultSheetImageURL: inecRow.ResultSheetImageUrl.String,
-				Status:              inecRow.Status,
-				DocumentCapturedAt:  inecRow.DocumentCapturedAt,
-				DocumentDeviceModel: inecRow.DocumentDeviceModel,
-				DocumentMetadata:    json.RawMessage(inecRow.DocumentMetadata),
-				Scores:              scores,
+				ID:                           inecRow.ID,
+				ResultSheetImageURL:          inecRow.ResultSheetImageUrl.String,
+				Status:                       inecRow.Status,
+				RegisteredVoters:             inecRow.RegisteredVoters,
+				AccreditedVoters:             inecRow.AccreditedVoters,
+				BallotPapersIssued:           inecRow.BallotPapersIssued,
+				UnusedBallotPapers:           inecRow.UnusedBallotPapers,
+				SpoiledBallotPapers:          inecRow.SpoiledBallotPapers,
+				RejectedVotes:                inecRow.RejectedVotes,
+				ValidVotes:                   inecRow.ValidVotes,
+				UsedBallotPapers:             inecRow.UsedBallotPapers,
+				VotesCast:                    inecRow.VotesCast,
+				SerialNumber:                 inecRow.SerialNumber.String,
+				SheetDate:                    inecRow.SheetDate,
+				PresidingOfficerName:         inecRow.PresidingOfficerName.String,
+				HasPresidingOfficerSignature: inecRow.HasPresidingOfficerSignature,
+				DocumentCapturedAt:           inecRow.DocumentCapturedAt,
+				DocumentDeviceModel:          inecRow.DocumentDeviceModel,
+				DocumentMetadata:             json.RawMessage(inecRow.DocumentMetadata),
+				Scores:                       scores,
 			}
 		}
 	}

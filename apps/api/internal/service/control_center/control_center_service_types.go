@@ -151,13 +151,26 @@ type ListAgentsNotUploadedParams struct {
 }
 
 type PUDetailsINECResult struct {
-	ID                  int64                                `json:"id"`
-	ResultSheetImageURL string                               `json:"result_sheet_image_url"`
-	Status              string                               `json:"status"`
-	DocumentCapturedAt  pgtype.Timestamptz                   `json:"document_captured_at"`
-	DocumentDeviceModel pgtype.Text                          `json:"document_device_model"`
-	DocumentMetadata    json.RawMessage                      `json:"document_metadata,omitempty"`
-	Scores              []queries.InecPollingUnitResultScore `json:"scores"`
+	ID                           int64                                `json:"id"`
+	ResultSheetImageURL          string                               `json:"result_sheet_image_url"`
+	Status                       string                               `json:"status"`
+	RegisteredVoters             int32                                `json:"registered_voters"`
+	AccreditedVoters             int32                                `json:"accredited_voters"`
+	BallotPapersIssued           int32                                `json:"ballot_papers_issued"`
+	UnusedBallotPapers           int32                                `json:"unused_ballot_papers"`
+	SpoiledBallotPapers          int32                                `json:"spoiled_ballot_papers"`
+	RejectedVotes                int32                                `json:"rejected_votes"`
+	ValidVotes                   int32                                `json:"valid_votes"`
+	UsedBallotPapers             int32                                `json:"used_ballot_papers"`
+	VotesCast                    int32                                `json:"votes_cast"`
+	SerialNumber                 string                               `json:"serial_number"`
+	SheetDate                    pgtype.Date                          `json:"sheet_date"`
+	PresidingOfficerName         string                               `json:"presiding_officer_name"`
+	HasPresidingOfficerSignature bool                                 `json:"has_presiding_officer_signature"`
+	DocumentCapturedAt           pgtype.Timestamptz                   `json:"document_captured_at"`
+	DocumentDeviceModel          pgtype.Text                          `json:"document_device_model"`
+	DocumentMetadata             json.RawMessage                      `json:"document_metadata,omitempty"`
+	Scores                       []queries.InecPollingUnitResultScore `json:"scores"`
 }
 
 type PUDetailsFinalResult struct {

@@ -140,6 +140,15 @@ const getControlCenterPUFinalResult = `-- name: GetControlCenterPUFinalResult :o
 SELECT
   fr.id,
   fr.polling_unit_result_id,
+  fr.registered_voters,
+  fr.accredited_voters,
+  COALESCE(r.ballot_papers_issued, 0)::int AS ballot_papers_issued,
+  COALESCE(r.unused_ballot_papers, 0)::int AS unused_ballot_papers,
+  COALESCE(r.spoiled_ballot_papers, 0)::int AS spoiled_ballot_papers,
+  fr.votes_cast,
+  fr.valid_votes,
+  fr.rejected_votes,
+  COALESCE(r.used_ballot_papers, 0)::int AS used_ballot_papers,
   fr.candidate_results,
   fr.matching_submissions_count,
   fr.total_submissions_count,
@@ -151,6 +160,10 @@ SELECT
   fr.disruption_code,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.serial_number, '')::text AS serial_number,
+  r.sheet_date,
+  COALESCE(r.presiding_officer_name, '')::text AS presiding_officer_name,
+  COALESCE(r.has_presiding_officer_signature, false)::boolean AS has_presiding_officer_signature,
   COALESCE(r.status, '')::text AS status,
   r.image_captured_at,
   r.image_device_model,
@@ -173,26 +186,39 @@ type GetControlCenterPUFinalResultParams struct {
 }
 
 type GetControlCenterPUFinalResultRow struct {
-	ID                       int64              `json:"id"`
-	PollingUnitResultID      pgtype.Int8        `json:"polling_unit_result_id"`
-	CandidateResults         []byte             `json:"candidate_results"`
-	MatchingSubmissionsCount int32              `json:"matching_submissions_count"`
-	TotalSubmissionsCount    int32              `json:"total_submissions_count"`
-	MatchesInec              pgtype.Bool        `json:"matches_inec"`
-	InecMismatchCodes        []string           `json:"inec_mismatch_codes"`
-	InecMismatchReasons      []string           `json:"inec_mismatch_reasons"`
-	AllAgentsMatched         pgtype.Bool        `json:"all_agents_matched"`
-	PuOutcome                string             `json:"pu_outcome"`
-	DisruptionCode           pgtype.Text        `json:"disruption_code"`
-	ResultSheetImageUrl      string             `json:"result_sheet_image_url"`
-	ResultSheetVideoUrl      string             `json:"result_sheet_video_url"`
-	Status                   string             `json:"status"`
-	ImageCapturedAt          pgtype.Timestamptz `json:"image_captured_at"`
-	ImageDeviceModel         pgtype.Text        `json:"image_device_model"`
-	ImageMetadata            []byte             `json:"image_metadata"`
-	VideoCapturedAt          pgtype.Timestamptz `json:"video_captured_at"`
-	VideoDeviceModel         pgtype.Text        `json:"video_device_model"`
-	VideoMetadata            []byte             `json:"video_metadata"`
+	ID                           int64              `json:"id"`
+	PollingUnitResultID          pgtype.Int8        `json:"polling_unit_result_id"`
+	RegisteredVoters             int32              `json:"registered_voters"`
+	AccreditedVoters             int32              `json:"accredited_voters"`
+	BallotPapersIssued           int32              `json:"ballot_papers_issued"`
+	UnusedBallotPapers           int32              `json:"unused_ballot_papers"`
+	SpoiledBallotPapers          int32              `json:"spoiled_ballot_papers"`
+	VotesCast                    int32              `json:"votes_cast"`
+	ValidVotes                   int32              `json:"valid_votes"`
+	RejectedVotes                int32              `json:"rejected_votes"`
+	UsedBallotPapers             int32              `json:"used_ballot_papers"`
+	CandidateResults             []byte             `json:"candidate_results"`
+	MatchingSubmissionsCount     int32              `json:"matching_submissions_count"`
+	TotalSubmissionsCount        int32              `json:"total_submissions_count"`
+	MatchesInec                  pgtype.Bool        `json:"matches_inec"`
+	InecMismatchCodes            []string           `json:"inec_mismatch_codes"`
+	InecMismatchReasons          []string           `json:"inec_mismatch_reasons"`
+	AllAgentsMatched             pgtype.Bool        `json:"all_agents_matched"`
+	PuOutcome                    string             `json:"pu_outcome"`
+	DisruptionCode               pgtype.Text        `json:"disruption_code"`
+	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl          string             `json:"result_sheet_video_url"`
+	SerialNumber                 string             `json:"serial_number"`
+	SheetDate                    pgtype.Date        `json:"sheet_date"`
+	PresidingOfficerName         string             `json:"presiding_officer_name"`
+	HasPresidingOfficerSignature bool               `json:"has_presiding_officer_signature"`
+	Status                       string             `json:"status"`
+	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
+	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
+	ImageMetadata                []byte             `json:"image_metadata"`
+	VideoCapturedAt              pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel             pgtype.Text        `json:"video_device_model"`
+	VideoMetadata                []byte             `json:"video_metadata"`
 }
 
 func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetControlCenterPUFinalResultParams) (GetControlCenterPUFinalResultRow, error) {
@@ -201,6 +227,15 @@ func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetCont
 	err := row.Scan(
 		&i.ID,
 		&i.PollingUnitResultID,
+		&i.RegisteredVoters,
+		&i.AccreditedVoters,
+		&i.BallotPapersIssued,
+		&i.UnusedBallotPapers,
+		&i.SpoiledBallotPapers,
+		&i.VotesCast,
+		&i.ValidVotes,
+		&i.RejectedVotes,
+		&i.UsedBallotPapers,
 		&i.CandidateResults,
 		&i.MatchingSubmissionsCount,
 		&i.TotalSubmissionsCount,
@@ -212,6 +247,10 @@ func (q *Queries) GetControlCenterPUFinalResult(ctx context.Context, arg GetCont
 		&i.DisruptionCode,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.SerialNumber,
+		&i.SheetDate,
+		&i.PresidingOfficerName,
+		&i.HasPresidingOfficerSignature,
 		&i.Status,
 		&i.ImageCapturedAt,
 		&i.ImageDeviceModel,
@@ -342,9 +381,13 @@ SELECT
   fr.polling_unit_result_id,
   fr.registered_voters,
   fr.accredited_voters,
+  COALESCE(r.ballot_papers_issued, 0)::int AS ballot_papers_issued,
+  COALESCE(r.unused_ballot_papers, 0)::int AS unused_ballot_papers,
+  COALESCE(r.spoiled_ballot_papers, 0)::int AS spoiled_ballot_papers,
   fr.votes_cast,
   fr.valid_votes,
   fr.rejected_votes,
+  COALESCE(r.used_ballot_papers, 0)::int AS used_ballot_papers,
   fr.candidate_results,
   fr.matches_inec,
   fr.pu_outcome,
@@ -356,6 +399,10 @@ SELECT
   fr.updated_at,
   COALESCE(r.result_sheet_image_url, '')::text AS result_sheet_image_url,
   COALESCE(r.result_sheet_video_url, '')::text AS result_sheet_video_url,
+  COALESCE(r.serial_number, '')::text AS serial_number,
+  r.sheet_date,
+  COALESCE(r.presiding_officer_name, '')::text AS presiding_officer_name,
+  COALESCE(r.has_presiding_officer_signature, false)::boolean AS has_presiding_officer_signature,
   COALESCE(r.status, '')::text AS status,
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
@@ -398,39 +445,47 @@ type ListControlCenterFinalResultsParams struct {
 }
 
 type ListControlCenterFinalResultsRow struct {
-	ID                  int64              `json:"id"`
-	ElectionGroupID     int32              `json:"election_group_id"`
-	ElectionID          int32              `json:"election_id"`
-	PartyID             pgtype.Int2        `json:"party_id"`
-	PollingUnitID       int32              `json:"polling_unit_id"`
-	StateID             pgtype.Int2        `json:"state_id"`
-	LgaID               pgtype.Int4        `json:"lga_id"`
-	WardID              pgtype.Int4        `json:"ward_id"`
-	PollingUnitResultID pgtype.Int8        `json:"polling_unit_result_id"`
-	RegisteredVoters    int32              `json:"registered_voters"`
-	AccreditedVoters    int32              `json:"accredited_voters"`
-	VotesCast           int32              `json:"votes_cast"`
-	ValidVotes          int32              `json:"valid_votes"`
-	RejectedVotes       int32              `json:"rejected_votes"`
-	CandidateResults    []byte             `json:"candidate_results"`
-	MatchesInec         pgtype.Bool        `json:"matches_inec"`
-	PuOutcome           string             `json:"pu_outcome"`
-	DisruptionCode      pgtype.Text        `json:"disruption_code"`
-	ResultStatus        string             `json:"result_status"`
-	DisputeCodes        []string           `json:"dispute_codes"`
-	DisputedReason      pgtype.Text        `json:"disputed_reason"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	ResultSheetImageUrl string             `json:"result_sheet_image_url"`
-	ResultSheetVideoUrl string             `json:"result_sheet_video_url"`
-	Status              string             `json:"status"`
-	PollingUnitName     string             `json:"polling_unit_name"`
-	PollingUnitCode     pgtype.Text        `json:"polling_unit_code"`
-	WardName            string             `json:"ward_name"`
-	InecWardID          string             `json:"inec_ward_id"`
-	LgaName             string             `json:"lga_name"`
-	InecLgaID           string             `json:"inec_lga_id"`
-	StateName           string             `json:"state_name"`
+	ID                           int64              `json:"id"`
+	ElectionGroupID              int32              `json:"election_group_id"`
+	ElectionID                   int32              `json:"election_id"`
+	PartyID                      pgtype.Int2        `json:"party_id"`
+	PollingUnitID                int32              `json:"polling_unit_id"`
+	StateID                      pgtype.Int2        `json:"state_id"`
+	LgaID                        pgtype.Int4        `json:"lga_id"`
+	WardID                       pgtype.Int4        `json:"ward_id"`
+	PollingUnitResultID          pgtype.Int8        `json:"polling_unit_result_id"`
+	RegisteredVoters             int32              `json:"registered_voters"`
+	AccreditedVoters             int32              `json:"accredited_voters"`
+	BallotPapersIssued           int32              `json:"ballot_papers_issued"`
+	UnusedBallotPapers           int32              `json:"unused_ballot_papers"`
+	SpoiledBallotPapers          int32              `json:"spoiled_ballot_papers"`
+	VotesCast                    int32              `json:"votes_cast"`
+	ValidVotes                   int32              `json:"valid_votes"`
+	RejectedVotes                int32              `json:"rejected_votes"`
+	UsedBallotPapers             int32              `json:"used_ballot_papers"`
+	CandidateResults             []byte             `json:"candidate_results"`
+	MatchesInec                  pgtype.Bool        `json:"matches_inec"`
+	PuOutcome                    string             `json:"pu_outcome"`
+	DisruptionCode               pgtype.Text        `json:"disruption_code"`
+	ResultStatus                 string             `json:"result_status"`
+	DisputeCodes                 []string           `json:"dispute_codes"`
+	DisputedReason               pgtype.Text        `json:"disputed_reason"`
+	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
+	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
+	ResultSheetVideoUrl          string             `json:"result_sheet_video_url"`
+	SerialNumber                 string             `json:"serial_number"`
+	SheetDate                    pgtype.Date        `json:"sheet_date"`
+	PresidingOfficerName         string             `json:"presiding_officer_name"`
+	HasPresidingOfficerSignature bool               `json:"has_presiding_officer_signature"`
+	Status                       string             `json:"status"`
+	PollingUnitName              string             `json:"polling_unit_name"`
+	PollingUnitCode              pgtype.Text        `json:"polling_unit_code"`
+	WardName                     string             `json:"ward_name"`
+	InecWardID                   string             `json:"inec_ward_id"`
+	LgaName                      string             `json:"lga_name"`
+	InecLgaID                    string             `json:"inec_lga_id"`
+	StateName                    string             `json:"state_name"`
 }
 
 func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error) {
@@ -466,9 +521,13 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.PollingUnitResultID,
 			&i.RegisteredVoters,
 			&i.AccreditedVoters,
+			&i.BallotPapersIssued,
+			&i.UnusedBallotPapers,
+			&i.SpoiledBallotPapers,
 			&i.VotesCast,
 			&i.ValidVotes,
 			&i.RejectedVotes,
+			&i.UsedBallotPapers,
 			&i.CandidateResults,
 			&i.MatchesInec,
 			&i.PuOutcome,
@@ -480,6 +539,10 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 			&i.UpdatedAt,
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
+			&i.SerialNumber,
+			&i.SheetDate,
+			&i.PresidingOfficerName,
+			&i.HasPresidingOfficerSignature,
 			&i.Status,
 			&i.PollingUnitName,
 			&i.PollingUnitCode,
