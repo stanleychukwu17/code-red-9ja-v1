@@ -229,6 +229,8 @@ type CollationResult struct {
 	CandidateResults             []byte             `json:"candidate_results"`
 	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl          pgtype.Text        `json:"result_sheet_video_url"`
+	ResultSheetImageFileID       pgtype.Int8        `json:"result_sheet_image_file_id"`
+	ResultSheetVideoFileID       pgtype.Int8        `json:"result_sheet_video_file_id"`
 	SerialNumber                 pgtype.Text        `json:"serial_number"`
 	SheetDate                    pgtype.Date        `json:"sheet_date"`
 	CollationOfficerName         pgtype.Text        `json:"collation_officer_name"`

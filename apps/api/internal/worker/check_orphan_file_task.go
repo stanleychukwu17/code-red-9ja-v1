@@ -93,9 +93,9 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskCheckOrphanFile(ctx con
 	case strings.HasPrefix(file.Folder, "situation-updates"):
 		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_update_media WHERE file_id = $1)`
 	case file.Folder == "results/images":
-		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_image_file_id = $1)`
+		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_image_file_id = $1) OR EXISTS (SELECT 1 FROM collation_results WHERE result_sheet_image_file_id = $1)`
 	case file.Folder == "results/videos":
-		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_video_file_id = $1)`
+		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_video_file_id = $1) OR EXISTS (SELECT 1 FROM collation_results WHERE result_sheet_video_file_id = $1)`
 	default:
 		slog.Debug("untracked folder for orphan check, skipping", "file_id", payload.FileID, "folder", file.Folder)
 		return nil

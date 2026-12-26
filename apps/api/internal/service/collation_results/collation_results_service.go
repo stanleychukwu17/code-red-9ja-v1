@@ -36,21 +36,23 @@ func NewService(q *queries.Queries, pool *pgxpool.Pool, distributor worker.TaskD
 
 // SubmitCollationResultInput carries all parameters needed to submit an EC8B, EC8C, or EC8D collation sheet.
 type SubmitCollationResultInput struct {
-	UserID                int64
-	ElectionID            int32
-	ElectionGroupID       int32
-	RoleType              string
-	PartyID               int16
-	StateID               int16
-	SenatorialDistrictID  pgtype.Int4
-	FederalConstituencyID pgtype.Int4
-	StateConstituencyID   pgtype.Int4
-	LgaID                 *int32
-	WardID                *int32
-	ResultSheetImageURL   string
-	ResultSheetVideoURL   string
-	ImageMetadata         json.RawMessage
-	VideoMetadata         json.RawMessage
+	UserID                 int64
+	ElectionID             int32
+	ElectionGroupID        int32
+	RoleType               string
+	PartyID                int16
+	StateID                int16
+	SenatorialDistrictID   pgtype.Int4
+	FederalConstituencyID  pgtype.Int4
+	StateConstituencyID    pgtype.Int4
+	LgaID                  *int32
+	WardID                 *int32
+	ResultSheetImageURL    string
+	ResultSheetVideoURL    string
+	ResultSheetImageFileID *int64
+	ResultSheetVideoFileID *int64
+	ImageMetadata          json.RawMessage
+	VideoMetadata          json.RawMessage
 }
 
 // SubmitCollationResult verifies the election window, validates geographic scope according to supervisor role,
@@ -117,26 +119,28 @@ func (s *Service) SubmitCollationResult(ctx context.Context, input SubmitCollati
 	videoCapturedAt, videoDeviceModel, videoMetadataBytes := utils.NormalizeAgentMediaMetadata(input.VideoMetadata)
 
 	params := queries.SubmitCollationResultParams{
-		ElectionID:            input.ElectionID,
-		ElectionGroupID:       input.ElectionGroupID,
-		SubmittedBy:           pgtype.Int8{Int64: input.UserID, Valid: true},
-		PartyID:               input.PartyID,
-		FormType:              formType,
-		RoleType:              input.RoleType,
-		StateID:               input.StateID,
-		SenatorialDistrictID:  input.SenatorialDistrictID,
-		FederalConstituencyID: input.FederalConstituencyID,
-		StateConstituencyID:   input.StateConstituencyID,
-		LgaID:                 lgaID,
-		WardID:                wardID,
-		ResultSheetImageUrl:   input.ResultSheetImageURL,
-		ResultSheetVideoUrl:   videoURL,
-		ImageCapturedAt:       imageCapturedAt,
-		ImageDeviceModel:      imageDeviceModel,
-		ImageMetadata:         imageMetadataBytes,
-		VideoCapturedAt:       videoCapturedAt,
-		VideoDeviceModel:      videoDeviceModel,
-		VideoMetadata:         videoMetadataBytes,
+		ElectionID:             input.ElectionID,
+		ElectionGroupID:        input.ElectionGroupID,
+		SubmittedBy:            pgtype.Int8{Int64: input.UserID, Valid: true},
+		PartyID:                input.PartyID,
+		FormType:               formType,
+		RoleType:               input.RoleType,
+		StateID:                input.StateID,
+		SenatorialDistrictID:   input.SenatorialDistrictID,
+		FederalConstituencyID:  input.FederalConstituencyID,
+		StateConstituencyID:    input.StateConstituencyID,
+		LgaID:                  lgaID,
+		WardID:                 wardID,
+		ResultSheetImageUrl:    input.ResultSheetImageURL,
+		ResultSheetVideoUrl:    videoURL,
+		ResultSheetImageFileID: utils.PgInt8FromPositivePtr(input.ResultSheetImageFileID),
+		ResultSheetVideoFileID: utils.PgInt8FromPositivePtr(input.ResultSheetVideoFileID),
+		ImageCapturedAt:        imageCapturedAt,
+		ImageDeviceModel:       imageDeviceModel,
+		ImageMetadata:          imageMetadataBytes,
+		VideoCapturedAt:        videoCapturedAt,
+		VideoDeviceModel:       videoDeviceModel,
+		VideoMetadata:          videoMetadataBytes,
 	}
 
 	// Save the result to the database

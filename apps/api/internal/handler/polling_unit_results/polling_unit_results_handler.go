@@ -389,21 +389,23 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 
 	// Save the supervisor's result
 	collationResult, err := h.collationService.SubmitCollationResult(r.Context(), collation_results.SubmitCollationResultInput{
-		UserID:                claims.UserID,
-		ElectionID:            req.ElectionID,
-		ElectionGroupID:       req.ElectionGroupID,
-		RoleType:              roleType,
-		PartyID:               partyID,
-		StateID:               stateID,
-		SenatorialDistrictID:  senatorialDistrictID,
-		FederalConstituencyID: federalConstituencyID,
-		StateConstituencyID:   stateConstituencyID,
-		LgaID:                 lgaID,
-		WardID:                wardID,
-		ResultSheetImageURL:   req.ResultSheetImageURL,
-		ResultSheetVideoURL:   req.ResultSheetVideoURL,
-		ImageMetadata:         req.ImageMetadata,
-		VideoMetadata:         req.VideoMetadata,
+		UserID:                 claims.UserID,
+		ElectionID:             req.ElectionID,
+		ElectionGroupID:        req.ElectionGroupID,
+		RoleType:               roleType,
+		PartyID:                partyID,
+		StateID:                stateID,
+		SenatorialDistrictID:   senatorialDistrictID,
+		FederalConstituencyID:  federalConstituencyID,
+		StateConstituencyID:    stateConstituencyID,
+		LgaID:                  lgaID,
+		WardID:                 wardID,
+		ResultSheetImageURL:    req.ResultSheetImageURL,
+		ResultSheetVideoURL:    req.ResultSheetVideoURL,
+		ResultSheetImageFileID: req.ResultSheetImageFileID,
+		ResultSheetVideoFileID: req.ResultSheetVideoFileID,
+		ImageMetadata:          req.ImageMetadata,
+		VideoMetadata:          req.VideoMetadata,
 	})
 	if err != nil {
 		if errors.Is(err, collation_results.ErrDuplicateCollationResult) {

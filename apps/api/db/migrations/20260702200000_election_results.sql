@@ -293,9 +293,11 @@ CREATE TABLE IF NOT EXISTS collation_results (
   -- Per-candidate breakdown: [{party_short_name, vote_count, vote_share, agent_name, has_signature}]
   candidate_results        JSONB    NOT NULL DEFAULT '[]'::jsonb,
 
-  -- Evidence (result sheet photo + optional verification video)
-  result_sheet_image_url   TEXT     NOT NULL,
-  result_sheet_video_url   TEXT,
+  -- Evidence (result sheet photo + optional verification video + backing files.id references)
+  result_sheet_image_url     TEXT     NOT NULL,
+  result_sheet_video_url     TEXT,
+  result_sheet_image_file_id BIGINT,
+  result_sheet_video_file_id BIGINT,
 
   -- Sheet authenticity & Collation Officer certification
   serial_number                   VARCHAR(50),
@@ -342,8 +344,10 @@ CREATE UNIQUE INDEX uq_collation_supervisor_submission ON collation_results (ele
 -- Fast lookup for a supervisor's own submissions within an election group (GET /api/v1/collation-results/mine)
 CREATE INDEX IF NOT EXISTS idx_collation_results_eg_submitted_by ON collation_results (election_group_id, submitted_by);
 -- Fast lookup for GetLatestCollationResultForFigures across EC8B (ward), EC8C (LGA), and EC8D (state)
-CREATE INDEX IF NOT EXISTS idx_collation_results_figures_lookup
-  ON collation_results (election_id, party_id, form_type, state_id, lga_id, ward_id);
+CREATE INDEX IF NOT EXISTS idx_collation_results_figures_lookup ON collation_results (election_id, party_id, form_type, state_id, lga_id, ward_id);
+-- Partial indexes so orphan-file checks can quickly see if an image or video file is still in use
+CREATE INDEX IF NOT EXISTS idx_collation_results_image_file_id ON collation_results (result_sheet_image_file_id) WHERE result_sheet_image_file_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_collation_results_video_file_id ON collation_results (result_sheet_video_file_id) WHERE result_sheet_video_file_id IS NOT NULL;
 
 
 

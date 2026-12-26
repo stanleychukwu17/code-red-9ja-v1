@@ -58,7 +58,7 @@ func (q *Queries) CountControlCenterCollationResults(ctx context.Context, arg Co
 }
 
 const getCollationResultByID = `-- name: GetCollationResultByID :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE id = $1
 `
 
@@ -87,6 +87,8 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
@@ -113,7 +115,7 @@ func (q *Queries) GetCollationResultByID(ctx context.Context, id int64) (Collati
 }
 
 const getCollationResultBySupervisorSubmission = `-- name: GetCollationResultBySupervisorSubmission :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_id = $1
   AND submitted_by = $2
   AND form_type = $3
@@ -151,6 +153,8 @@ func (q *Queries) GetCollationResultBySupervisorSubmission(ctx context.Context, 
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
@@ -336,7 +340,7 @@ func (q *Queries) GetCollationStateBreakdown(ctx context.Context, arg GetCollati
 }
 
 const getLatestCollationResultForFigures = `-- name: GetLatestCollationResultForFigures :one
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 FROM collation_results
 WHERE election_id = $1
   AND party_id = $2
@@ -389,6 +393,8 @@ func (q *Queries) GetLatestCollationResultForFigures(ctx context.Context, arg Ge
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
@@ -415,7 +421,7 @@ func (q *Queries) GetLatestCollationResultForFigures(ctx context.Context, arg Ge
 }
 
 const listCollationResultsByScope = `-- name: ListCollationResultsByScope :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND ($2::int IS NULL OR election_id = $2)
   AND ($3::varchar IS NULL OR form_type = $3)
@@ -477,6 +483,8 @@ func (q *Queries) ListCollationResultsByScope(ctx context.Context, arg ListColla
 			&i.CandidateResults,
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
+			&i.ResultSheetImageFileID,
+			&i.ResultSheetVideoFileID,
 			&i.SerialNumber,
 			&i.SheetDate,
 			&i.CollationOfficerName,
@@ -759,7 +767,7 @@ func (q *Queries) ListControlCenterCollationResults(ctx context.Context, arg Lis
 }
 
 const listMyCollationResultsByElectionGroup = `-- name: ListMyCollationResultsByElectionGroup :many
-SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
+SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
   AND submitted_by = $2
 `
@@ -800,6 +808,8 @@ func (q *Queries) ListMyCollationResultsByElectionGroup(ctx context.Context, arg
 			&i.CandidateResults,
 			&i.ResultSheetImageUrl,
 			&i.ResultSheetVideoUrl,
+			&i.ResultSheetImageFileID,
+			&i.ResultSheetVideoFileID,
 			&i.SerialNumber,
 			&i.SheetDate,
 			&i.CollationOfficerName,
@@ -901,6 +911,8 @@ INSERT INTO collation_results (
   candidate_results,
   result_sheet_image_url,
   result_sheet_video_url,
+  result_sheet_image_file_id,
+  result_sheet_video_file_id,
   image_captured_at,
   image_device_model,
   image_metadata,
@@ -943,12 +955,14 @@ INSERT INTO collation_results (
   $26,
   $27,
   $28,
-  COALESCE($29, false),
-  COALESCE($30::varchar(30), 'submitted'),
-  $31,
-  COALESCE($32, false),
-  $33
-) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
+  $29,
+  $30,
+  COALESCE($31, false),
+  COALESCE($32::varchar(30), 'submitted'),
+  $33,
+  COALESCE($34, false),
+  $35
+) RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type SubmitCollationResultParams struct {
@@ -972,6 +986,8 @@ type SubmitCollationResultParams struct {
 	CandidateResults             []byte             `json:"candidate_results"`
 	ResultSheetImageUrl          string             `json:"result_sheet_image_url"`
 	ResultSheetVideoUrl          pgtype.Text        `json:"result_sheet_video_url"`
+	ResultSheetImageFileID       pgtype.Int8        `json:"result_sheet_image_file_id"`
+	ResultSheetVideoFileID       pgtype.Int8        `json:"result_sheet_video_file_id"`
 	ImageCapturedAt              pgtype.Timestamptz `json:"image_captured_at"`
 	ImageDeviceModel             pgtype.Text        `json:"image_device_model"`
 	ImageMetadata                []byte             `json:"image_metadata"`
@@ -1009,6 +1025,8 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 		arg.CandidateResults,
 		arg.ResultSheetImageUrl,
 		arg.ResultSheetVideoUrl,
+		arg.ResultSheetImageFileID,
+		arg.ResultSheetVideoFileID,
 		arg.ImageCapturedAt,
 		arg.ImageDeviceModel,
 		arg.ImageMetadata,
@@ -1046,6 +1064,8 @@ func (q *Queries) SubmitCollationResult(ctx context.Context, arg SubmitCollation
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
@@ -1093,7 +1113,7 @@ SET
   disputed_reason                 = $18,
   updated_at                      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultAIExtractionParams struct {
@@ -1161,6 +1181,8 @@ func (q *Queries) UpdateCollationResultAIExtraction(ctx context.Context, arg Upd
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
@@ -1226,7 +1248,7 @@ SET
   disputed_reason = $4,
   updated_at      = NOW()
 WHERE id = $1
-RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
+RETURNING id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at
 `
 
 type UpdateCollationResultStatusParams struct {
@@ -1266,6 +1288,8 @@ func (q *Queries) UpdateCollationResultStatus(ctx context.Context, arg UpdateCol
 		&i.CandidateResults,
 		&i.ResultSheetImageUrl,
 		&i.ResultSheetVideoUrl,
+		&i.ResultSheetImageFileID,
+		&i.ResultSheetVideoFileID,
 		&i.SerialNumber,
 		&i.SheetDate,
 		&i.CollationOfficerName,
