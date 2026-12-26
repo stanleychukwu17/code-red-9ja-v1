@@ -194,32 +194,6 @@ func (q *Queries) GetFileByKey(ctx context.Context, fileKey string) (File, error
 	return i, err
 }
 
-const getFileByPublicUrl = `-- name: GetFileByPublicUrl :one
-SELECT id, original_name, mime_type, file_size, file_key, public_url, folder, is_public, status, uploaded_by, owner_id, uploaded_at, created_at, updated_at FROM files WHERE public_url = $1 AND status != 'deleted'
-`
-
-func (q *Queries) GetFileByPublicUrl(ctx context.Context, publicUrl string) (File, error) {
-	row := q.db.QueryRow(ctx, getFileByPublicUrl, publicUrl)
-	var i File
-	err := row.Scan(
-		&i.ID,
-		&i.OriginalName,
-		&i.MimeType,
-		&i.FileSize,
-		&i.FileKey,
-		&i.PublicUrl,
-		&i.Folder,
-		&i.IsPublic,
-		&i.Status,
-		&i.UploadedBy,
-		&i.OwnerID,
-		&i.UploadedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const hardDeleteFile = `-- name: HardDeleteFile :exec
 DELETE FROM files WHERE id = $1
 `

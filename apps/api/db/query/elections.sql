@@ -66,9 +66,6 @@ INSERT INTO election_candidates (election_id, election_group_id, candidate_id, p
 VALUES ($1, $2, $3, $4)
 RETURNING *;
 
--- name: ListElectionCandidatesByElectionID :many
-SELECT * FROM election_candidates WHERE election_id = $1;
-
 -- name: ListElectionCandidatesDetailedByElectionID :many
 SELECT
     ec.id,
@@ -272,13 +269,3 @@ WHERE e.election_group_id = sqlc.arg('election_group_id')::int
     OR e.state_id = sqlc.arg('state_id')::smallint
   )
 ORDER BY e.office_id ASC, e.id ASC;
-
--- name: GetElectionCandidatesByPartyShortNames :many
-SELECT
-  UPPER(TRIM(p.short_name))::text AS party_short_name,
-  COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.first_name || ' ' || u.last_name), '')::text AS candidate_name
-FROM election_candidates ec
-JOIN users u ON ec.candidate_id = u.id
-JOIN parties p ON ec.party_id = p.id
-WHERE ec.election_id = sqlc.arg('election_id')
-  AND UPPER(TRIM(p.short_name)) = ANY(sqlc.arg('party_short_names')::text[]);

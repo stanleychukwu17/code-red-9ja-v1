@@ -315,59 +315,6 @@ func (q *Queries) GetPartyResultUploadSummaryCounts(ctx context.Context, arg Get
 	return i, err
 }
 
-const getPollingUnitFinalResult = `-- name: GetPollingUnitFinalResult :one
-SELECT id, election_group_id, election_id, party_id, polling_unit_id, state_id, lga_id, ward_id, senatorial_district_id, federal_constituency_id, state_constituency_id, polling_unit_result_id, registered_voters, accredited_voters, ballot_papers_issued, unused_ballot_papers, spoiled_ballot_papers, votes_cast, valid_votes, rejected_votes, used_ballot_papers, candidate_results, matching_submissions_count, total_submissions_count, matches_inec, inec_mismatch_codes, inec_mismatch_reasons, all_agents_matched, result_status, dispute_codes, disputed_reason, pu_outcome, disruption_code, created_at, updated_at FROM election_polling_unit_final_results
-WHERE election_id = $1 AND polling_unit_id = $2
-`
-
-type GetPollingUnitFinalResultParams struct {
-	ElectionID    int32 `json:"election_id"`
-	PollingUnitID int32 `json:"polling_unit_id"`
-}
-
-func (q *Queries) GetPollingUnitFinalResult(ctx context.Context, arg GetPollingUnitFinalResultParams) (ElectionPollingUnitFinalResult, error) {
-	row := q.db.QueryRow(ctx, getPollingUnitFinalResult, arg.ElectionID, arg.PollingUnitID)
-	var i ElectionPollingUnitFinalResult
-	err := row.Scan(
-		&i.ID,
-		&i.ElectionGroupID,
-		&i.ElectionID,
-		&i.PartyID,
-		&i.PollingUnitID,
-		&i.StateID,
-		&i.LgaID,
-		&i.WardID,
-		&i.SenatorialDistrictID,
-		&i.FederalConstituencyID,
-		&i.StateConstituencyID,
-		&i.PollingUnitResultID,
-		&i.RegisteredVoters,
-		&i.AccreditedVoters,
-		&i.BallotPapersIssued,
-		&i.UnusedBallotPapers,
-		&i.SpoiledBallotPapers,
-		&i.VotesCast,
-		&i.ValidVotes,
-		&i.RejectedVotes,
-		&i.UsedBallotPapers,
-		&i.CandidateResults,
-		&i.MatchingSubmissionsCount,
-		&i.TotalSubmissionsCount,
-		&i.MatchesInec,
-		&i.InecMismatchCodes,
-		&i.InecMismatchReasons,
-		&i.AllAgentsMatched,
-		&i.ResultStatus,
-		&i.DisputeCodes,
-		&i.DisputedReason,
-		&i.PuOutcome,
-		&i.DisruptionCode,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const listControlCenterFinalResults = `-- name: ListControlCenterFinalResults :many
 SELECT
   fr.id,
@@ -562,67 +509,6 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 	return items, nil
 }
 
-const listControlCenterPUAgents = `-- name: ListControlCenterPUAgents :many
-SELECT
-  pua.id AS assignment_id,
-  pua.user_id,
-  u.first_name,
-  u.last_name,
-  COALESCE(u.username, '')::text AS username,
-  COALESCE(u.avatar, '')::text AS avatar,
-  COALESCE(u.phone, '')::text AS phone
-FROM polling_unit_assignments pua
-JOIN users u ON pua.user_id = u.id
-WHERE pua.election_group_id = $1
-  AND pua.party_id = $2
-  AND pua.polling_unit_id = $3
-ORDER BY pua.id ASC
-`
-
-type ListControlCenterPUAgentsParams struct {
-	ElectionGroupID int32 `json:"election_group_id"`
-	PartyID         int16 `json:"party_id"`
-	PollingUnitID   int32 `json:"polling_unit_id"`
-}
-
-type ListControlCenterPUAgentsRow struct {
-	AssignmentID int64       `json:"assignment_id"`
-	UserID       int64       `json:"user_id"`
-	FirstName    pgtype.Text `json:"first_name"`
-	LastName     pgtype.Text `json:"last_name"`
-	Username     string      `json:"username"`
-	Avatar       string      `json:"avatar"`
-	Phone        string      `json:"phone"`
-}
-
-func (q *Queries) ListControlCenterPUAgents(ctx context.Context, arg ListControlCenterPUAgentsParams) ([]ListControlCenterPUAgentsRow, error) {
-	rows, err := q.db.Query(ctx, listControlCenterPUAgents, arg.ElectionGroupID, arg.PartyID, arg.PollingUnitID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListControlCenterPUAgentsRow
-	for rows.Next() {
-		var i ListControlCenterPUAgentsRow
-		if err := rows.Scan(
-			&i.AssignmentID,
-			&i.UserID,
-			&i.FirstName,
-			&i.LastName,
-			&i.Username,
-			&i.Avatar,
-			&i.Phone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listControlCenterPUAgentsWithSubmissions = `-- name: ListControlCenterPUAgentsWithSubmissions :many
 SELECT
   pua.id AS assignment_id,
@@ -731,68 +617,6 @@ func (q *Queries) ListControlCenterPUAgentsWithSubmissions(ctx context.Context, 
 			&i.VideoCapturedAt,
 			&i.VideoDeviceModel,
 			&i.VideoMetadata,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listControlCenterWardSupervisorsByPU = `-- name: ListControlCenterWardSupervisorsByPU :many
-SELECT
-  wes.id AS assignment_id,
-  wes.user_id,
-  u.first_name,
-  u.last_name,
-  COALESCE(u.username, '')::text AS username,
-  COALESCE(u.avatar, '')::text AS avatar,
-  COALESCE(u.phone, '')::text AS phone
-FROM ward_election_supervisors wes
-JOIN users u ON wes.user_id = u.id
-JOIN polling_units pu ON pu.id = $1
-WHERE wes.election_group_id = $2
-  AND wes.party_id = $3
-  AND wes.ward_id = pu.ward_id
-ORDER BY wes.id ASC
-`
-
-type ListControlCenterWardSupervisorsByPUParams struct {
-	PollingUnitID   int32 `json:"polling_unit_id"`
-	ElectionGroupID int32 `json:"election_group_id"`
-	PartyID         int16 `json:"party_id"`
-}
-
-type ListControlCenterWardSupervisorsByPURow struct {
-	AssignmentID int64       `json:"assignment_id"`
-	UserID       int64       `json:"user_id"`
-	FirstName    pgtype.Text `json:"first_name"`
-	LastName     pgtype.Text `json:"last_name"`
-	Username     string      `json:"username"`
-	Avatar       string      `json:"avatar"`
-	Phone        string      `json:"phone"`
-}
-
-func (q *Queries) ListControlCenterWardSupervisorsByPU(ctx context.Context, arg ListControlCenterWardSupervisorsByPUParams) ([]ListControlCenterWardSupervisorsByPURow, error) {
-	rows, err := q.db.Query(ctx, listControlCenterWardSupervisorsByPU, arg.PollingUnitID, arg.ElectionGroupID, arg.PartyID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListControlCenterWardSupervisorsByPURow
-	for rows.Next() {
-		var i ListControlCenterWardSupervisorsByPURow
-		if err := rows.Scan(
-			&i.AssignmentID,
-			&i.UserID,
-			&i.FirstName,
-			&i.LastName,
-			&i.Username,
-			&i.Avatar,
-			&i.Phone,
 		); err != nil {
 			return nil, err
 		}

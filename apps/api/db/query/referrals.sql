@@ -71,15 +71,6 @@ ON CONFLICT (user_id, election_group_id) DO UPDATE SET
   updated_at = NOW()
 RETURNING id;
 
--- name: GetUserReferredByID :one
--- Returns the referrer_user_id for a user given their internal user ID.
-SELECT referrer_user_id FROM referrals WHERE referred_user_id = $1 LIMIT 1;
-
--- name: GetReferrerUserReferralsForParty :many
--- Returns all user_referrals records for a referrer under a specific party.
-SELECT * FROM user_referrals
-WHERE user_id = $1 AND party_id = $2;
-
 -- name: UpdateReferralOnAgentAcceptance :exec
 -- Updates the referrals row when the referred user is accepted as an agent.
 -- Sets milestone, amount_to_pay_kobo, party_id, election_group_id.
@@ -101,10 +92,6 @@ SET user_referral_id   = $2,
     milestone          = COALESCE(NULLIF(sqlc.arg('milestone')::text, ''), milestone),
     updated_at         = NOW()
 WHERE id = $1;
-
--- name: GetUserReferralByID :one
-SELECT * FROM user_referrals
-WHERE id = $1 LIMIT 1;
 
 -- name: GetUserReferralByUserAndElectionGroup :one
 SELECT * FROM user_referrals

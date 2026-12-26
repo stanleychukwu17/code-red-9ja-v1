@@ -89,17 +89,6 @@ SELECT * FROM collation_results
 WHERE election_group_id = $1
   AND submitted_by = $2;
 
--- name: ListCollationResultsByScope :many
-SELECT * FROM collation_results
-WHERE election_group_id = sqlc.arg('election_group_id')
-  AND (sqlc.narg('election_id')::int IS NULL OR election_id = sqlc.narg('election_id'))
-  AND (sqlc.narg('form_type')::varchar IS NULL OR form_type = sqlc.narg('form_type'))
-  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id'))
-  AND (sqlc.narg('lga_id')::int IS NULL OR lga_id = sqlc.narg('lga_id'))
-  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id'))
-ORDER BY created_at DESC
-LIMIT sqlc.arg('limit_count') OFFSET sqlc.arg('offset_count');
-
 -- name: UpdateCollationResultAIExtraction :one
 UPDATE collation_results
 SET

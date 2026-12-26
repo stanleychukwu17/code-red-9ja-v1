@@ -45,24 +45,3 @@ WHERE party_id = $1
   AND (sqlc.narg('chapter_id')::int IS NULL OR chapter_id = sqlc.narg('chapter_id') OR tier = 'national')
 ORDER BY starts_at ASC
 LIMIT $2;
-
--- name: UpdatePartyEvent :one
-UPDATE party_events
-SET
-    title = COALESCE(sqlc.narg('title')::varchar, title),
-    description = COALESCE(sqlc.narg('description')::text, description),
-    category = COALESCE(sqlc.narg('category')::varchar, category),
-    venue_name = COALESCE(sqlc.narg('venue_name')::varchar, venue_name),
-    location = COALESCE(sqlc.narg('location')::text, location),
-    is_virtual = COALESCE(sqlc.narg('is_virtual')::boolean, is_virtual),
-    virtual_url = COALESCE(sqlc.narg('virtual_url')::varchar, virtual_url),
-    starts_at = COALESCE(sqlc.narg('starts_at')::timestamptz, starts_at),
-    ends_at = COALESCE(sqlc.narg('ends_at')::timestamptz, ends_at),
-    status = COALESCE(sqlc.narg('status')::varchar, status),
-    updated_at = NOW()
-WHERE id = $1 AND party_id = $2
-RETURNING *;
-
--- name: DeletePartyEvent :exec
-DELETE FROM party_events
-WHERE id = $1 AND party_id = $2;

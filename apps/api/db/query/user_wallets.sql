@@ -6,9 +6,6 @@ RETURNING *;
 -- name: GetUserWalletByUserID :one
 SELECT * FROM user_wallets WHERE user_id = $1;
 
--- name: GetUserWalletByID :one
-SELECT * FROM user_wallets WHERE id = $1;
-
 -- name: GetUserWalletByAccountReference :one
 SELECT * FROM user_wallets WHERE account_reference = $1;
 

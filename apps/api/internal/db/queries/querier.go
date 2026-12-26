@@ -28,10 +28,6 @@ type Querier interface {
 	// ========================================================
 	// USER BLOCKS
 	// ========================================================
-	BlockUser(ctx context.Context, arg BlockUserParams) (UserBlock, error)
-	// ========================================================
-	// PARTY USER BLOCKS
-	// ========================================================
 	BlockUserByParty(ctx context.Context, arg BlockUserByPartyParams) (PartyUserBlock, error)
 	BulkDeleteElectionInstances(ctx context.Context, electionIds []int32) error
 	BulkUpdateElectionCandidatesGroup(ctx context.Context, arg BulkUpdateElectionCandidatesGroupParams) error
@@ -41,10 +37,8 @@ type Querier interface {
 	CheckIfPageHasAnyVerification(ctx context.Context, arg CheckIfPageHasAnyVerificationParams) (bool, error)
 	CheckIfUserEverContested(ctx context.Context, candidateID int64) (bool, error)
 	CheckIfUserHasActivePositionByChapterType(ctx context.Context, arg CheckIfUserHasActivePositionByChapterTypeParams) (bool, error)
-	CheckReferralCodeExists(ctx context.Context, referralCode pgtype.Text) (bool, error)
 	CheckUnmatchedPollingUnitResultExists(ctx context.Context, arg CheckUnmatchedPollingUnitResultExistsParams) (bool, error)
 	CheckUserHasAnyRole(ctx context.Context, userID int64) (bool, error)
-	CheckUserInCampaignGroup(ctx context.Context, arg CheckUserInCampaignGroupParams) (bool, error)
 	CheckUserInPartyCampaignGroup(ctx context.Context, arg CheckUserInPartyCampaignGroupParams) (bool, error)
 	ClearElectionPartyVoteRollups(ctx context.Context, arg ClearElectionPartyVoteRollupsParams) error
 	ClearElectionResultRollups(ctx context.Context, arg ClearElectionResultRollupsParams) error
@@ -53,7 +47,6 @@ type Querier interface {
 	CountActivePositionOccupants(ctx context.Context, arg CountActivePositionOccupantsParams) (int64, error)
 	CountAllUserPhoneNumbers(ctx context.Context, userID int64) (int64, error)
 	CountAndSaveGrabberTotalPollingUnits(ctx context.Context, id int64) (int32, error)
-	CountCandidatesInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountControlCenterCollationResults(ctx context.Context, arg CountControlCenterCollationResultsParams) (int64, error)
 	CountDistinctSubmittedResultsForAssignment(ctx context.Context, dollar_1 int64) (int32, error)
 	CountElectionsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
@@ -82,12 +75,7 @@ type Querier interface {
 	CreateINECResultGrabberLog(ctx context.Context, arg CreateINECResultGrabberLogParams) (InecResultGrabberLog, error)
 	CreateLGA(ctx context.Context, arg CreateLGAParams) (Lga, error)
 	CreateLgaSupervisor(ctx context.Context, arg CreateLgaSupervisorParams) (LgaElectionSupervisor, error)
-	// ============================================================================
-	// MEDIA ASSETS QUERIES
-	// ============================================================================
 	CreateMediaAsset(ctx context.Context, arg CreateMediaAssetParams) (MediaAsset, error)
-	CreateMoreInfoAboutThisUser(ctx context.Context, arg CreateMoreInfoAboutThisUserParams) (int64, error)
-	CreateNationalChapter(ctx context.Context, arg CreateNationalChapterParams) (int32, error)
 	// ============================================================================
 	// USER NOTIFICATIONS
 	// ============================================================================
@@ -153,7 +141,6 @@ type Querier interface {
 	DeleteNotification(ctx context.Context, arg DeleteNotificationParams) error
 	DeleteOffice(ctx context.Context, id int16) error
 	DeleteParty(ctx context.Context, id int16) error
-	DeletePartyEvent(ctx context.Context, arg DeletePartyEventParams) error
 	DeletePartyMarketingCampaign(ctx context.Context, id int32) error
 	DeletePartyMembership(ctx context.Context, arg DeletePartyMembershipParams) ([]int32, error)
 	DeletePartyVoteRollupsForWards(ctx context.Context, arg DeletePartyVoteRollupsForWardsParams) error
@@ -194,8 +181,6 @@ type Querier interface {
 	GetAssignmentForEarnings(ctx context.Context, id int64) (GetAssignmentForEarningsRow, error)
 	GetAssignmentIDByUserAndElectionGroup(ctx context.Context, arg GetAssignmentIDByUserAndElectionGroupParams) (int64, error)
 	GetBlockedPartyIDsForUser(ctx context.Context, blockedUserID int64) ([]int16, error)
-	// Helper for filtering feeds / search results
-	GetBlockedUserIDsForUser(ctx context.Context, blockerID int64) ([]int64, error)
 	GetCampaignGroupByID(ctx context.Context, id int64) (GetCampaignGroupByIDRow, error)
 	GetCampaignGroupIDByTerritory(ctx context.Context, arg GetCampaignGroupIDByTerritoryParams) (int64, error)
 	GetCampaignGroupLGAStats(ctx context.Context, arg GetCampaignGroupLGAStatsParams) ([]GetCampaignGroupLGAStatsRow, error)
@@ -217,7 +202,6 @@ type Querier interface {
 	GetCountryByID(ctx context.Context, id int16) (GetCountryByIDRow, error)
 	GetDistinctVerifiedPartiesForPU(ctx context.Context, arg GetDistinctVerifiedPartiesForPUParams) ([]int16, error)
 	GetElectionCandidateForParty(ctx context.Context, arg GetElectionCandidateForPartyParams) (ElectionCandidate, error)
-	GetElectionCandidatesByPartyShortNames(ctx context.Context, arg GetElectionCandidatesByPartyShortNamesParams) ([]GetElectionCandidatesByPartyShortNamesRow, error)
 	GetElectionCandidatesCount(ctx context.Context, electionID int32) (int64, error)
 	GetElectionGroupByFakeID(ctx context.Context, fakeID pgtype.Int8) (ElectionGroup, error)
 	GetElectionGroupByID(ctx context.Context, id int32) (ElectionGroup, error)
@@ -240,11 +224,9 @@ type Querier interface {
 	GetFederalConstituencyByID(ctx context.Context, id int32) (FederalConstituency, error)
 	GetFileByID(ctx context.Context, id int64) (File, error)
 	GetFileByKey(ctx context.Context, fileKey string) (File, error)
-	GetFileByPublicUrl(ctx context.Context, publicUrl string) (File, error)
 	GetINECPartyVoteTotals(ctx context.Context, arg GetINECPartyVoteTotalsParams) ([]GetINECPartyVoteTotalsRow, error)
 	GetINECPollingUnitResultByElectionAndPU(ctx context.Context, arg GetINECPollingUnitResultByElectionAndPUParams) (InecPollingUnitResult, error)
 	GetINECPollingUnitResultScoresByResultID(ctx context.Context, inecResultID int64) ([]InecPollingUnitResultScore, error)
-	GetINECResultGrabberByElectionID(ctx context.Context, electionID int32) (GetINECResultGrabberByElectionIDRow, error)
 	GetINECResultGrabberByID(ctx context.Context, id int64) (GetINECResultGrabberByIDRow, error)
 	GetInecUploadSummaryCounts(ctx context.Context, arg GetInecUploadSummaryCountsParams) (GetInecUploadSummaryCountsRow, error)
 	GetIssueOptionByID(ctx context.Context, id int16) (GetIssueOptionByIDRow, error)
@@ -256,12 +238,10 @@ type Querier interface {
 	GetLatestPollingUnitResultForFigures(ctx context.Context, arg GetLatestPollingUnitResultForFiguresParams) (PollingUnitResult, error)
 	GetLgaSupervisorByElectionGroup(ctx context.Context, arg GetLgaSupervisorByElectionGroupParams) (GetLgaSupervisorByElectionGroupRow, error)
 	GetMediaAssetByID(ctx context.Context, id int32) (MediaAsset, error)
-	GetMediaAssetByKey(ctx context.Context, r2Key string) (MediaAsset, error)
 	GetMoreInfoAboutThisUser(ctx context.Context, userID int64) (UserMoreInfo, error)
 	GetMyLatestPollingUnitUpdate(ctx context.Context, arg GetMyLatestPollingUnitUpdateParams) (GetMyLatestPollingUnitUpdateRow, error)
 	GetNationalChapter(ctx context.Context, arg GetNationalChapterParams) (int32, error)
 	GetNationalMetrics(ctx context.Context) (NationalMetric, error)
-	GetNotificationByID(ctx context.Context, id int64) (Notification, error)
 	// ============================================================================
 	// NOTIFICATION PREFERENCES
 	// ============================================================================
@@ -280,7 +260,6 @@ type Querier interface {
 	GetPartyBasicInfo(ctx context.Context, id int16) (GetPartyBasicInfoRow, error)
 	GetPartyByID(ctx context.Context, id int16) (Party, error)
 	GetPartyChapterByID(ctx context.Context, id int32) (PartyChapter, error)
-	GetPartyElectionGroupCoverageDistribution(ctx context.Context, arg GetPartyElectionGroupCoverageDistributionParams) ([]GetPartyElectionGroupCoverageDistributionRow, error)
 	GetPartyEventByID(ctx context.Context, arg GetPartyEventByIDParams) (PartyEvent, error)
 	GetPartyFollowersCount(ctx context.Context, arg GetPartyFollowersCountParams) (int64, error)
 	GetPartyMarketingCampaigns(ctx context.Context, partyID int16) ([]GetPartyMarketingCampaignsRow, error)
@@ -288,17 +267,13 @@ type Querier interface {
 	GetPartyResultUploadSummaryCounts(ctx context.Context, arg GetPartyResultUploadSummaryCountsParams) (GetPartyResultUploadSummaryCountsRow, error)
 	GetPartySampleMemberAvatars(ctx context.Context, arg GetPartySampleMemberAvatarsParams) ([]GetPartySampleMemberAvatarsRow, error)
 	GetPartyWalletByAccountReference(ctx context.Context, accountReference string) (PartyWallet, error)
-	GetPartyWalletByID(ctx context.Context, id int64) (PartyWallet, error)
 	GetPartyWalletByPartyID(ctx context.Context, partyID int16) (PartyWallet, error)
-	GetPendingApplicationForAutoAccept(ctx context.Context, arg GetPendingApplicationForAutoAcceptParams) (GetPendingApplicationForAutoAcceptRow, error)
-	GetPendingApplicationsForUserAutoAccept(ctx context.Context, userID int64) ([]GetPendingApplicationsForUserAutoAcceptRow, error)
 	GetPlanByID(ctx context.Context, id int32) (Plan, error)
 	// Pass empty string '' to skip a filter.
 	// $1 = type filter ('' = all types), $2 = is_active filter ('' = all, 'true'/'false' to filter)
 	GetPlans(ctx context.Context, arg GetPlansParams) ([]Plan, error)
 	GetPollingUnitByID(ctx context.Context, id int32) (PollingUnit, error)
 	GetPollingUnitByPUCode(ctx context.Context, puCode pgtype.Text) (PollingUnit, error)
-	GetPollingUnitFinalResult(ctx context.Context, arg GetPollingUnitFinalResultParams) (ElectionPollingUnitFinalResult, error)
 	GetPollingUnitResultByUserAndElection(ctx context.Context, arg GetPollingUnitResultByUserAndElectionParams) (PollingUnitResult, error)
 	GetPollingUnitResultScoresByResultIDs(ctx context.Context, resultIds []int64) ([]PollingUnitResultScore, error)
 	// =====================================================
@@ -309,12 +284,9 @@ type Querier interface {
 	GetPollingUnitsPaginated(ctx context.Context, arg GetPollingUnitsPaginatedParams) ([]PollingUnit, error)
 	GetPollingUnitsWithAgentCounts(ctx context.Context, arg GetPollingUnitsWithAgentCountsParams) ([]GetPollingUnitsWithAgentCountsRow, error)
 	GetPollingUnitsWithPartyCount(ctx context.Context, arg GetPollingUnitsWithPartyCountParams) ([]GetPollingUnitsWithPartyCountRow, error)
-	GetPracticeTest(ctx context.Context, arg GetPracticeTestParams) (UserPracticeTest, error)
 	GetReferral(ctx context.Context, id int64) (Referral, error)
 	GetReferralByReferredUserID(ctx context.Context, referredUserID int64) (Referral, error)
 	GetReferrerNameByCode(ctx context.Context, referralCode pgtype.Text) (GetReferrerNameByCodeRow, error)
-	// Returns all user_referrals records for a referrer under a specific party.
-	GetReferrerUserReferralsForParty(ctx context.Context, arg GetReferrerUserReferralsForPartyParams) ([]UserReferral, error)
 	GetResultsSimulationStats(ctx context.Context, arg GetResultsSimulationStatsParams) (GetResultsSimulationStatsRow, error)
 	GetRoleByCode(ctx context.Context, code string) (Role, error)
 	GetSenatorialDistrictByID(ctx context.Context, id int32) (SenatorialDistrict, error)
@@ -353,23 +325,15 @@ type Querier interface {
 	GetUserForAuthByPhone(ctx context.Context, phone pgtype.Text) (GetUserForAuthByPhoneRow, error)
 	GetUserForAuthByUsername(ctx context.Context, username pgtype.Text) (GetUserForAuthByUsernameRow, error)
 	GetUserIDByNIN(ctx context.Context, nin string) (int64, error)
-	GetUserIdByReferralCode(ctx context.Context, referralCode pgtype.Text) (int64, error)
-	GetUserNINByUserID(ctx context.Context, userID int64) (UsersNin, error)
 	GetUserOtherPartyMembership(ctx context.Context, arg GetUserOtherPartyMembershipParams) (int16, error)
 	GetUserPartyChapters(ctx context.Context, arg GetUserPartyChaptersParams) ([]GetUserPartyChaptersRow, error)
-	GetUserPasswordHashByFakeID(ctx context.Context, fakeID pgtype.Int8) (string, error)
 	GetUserPhoneNumbersByUserID(ctx context.Context, userID int64) ([]UsersPhoneNumber, error)
-	GetUserPollingUnitResultInElectionGroup(ctx context.Context, arg GetUserPollingUnitResultInElectionGroupParams) (int32, error)
 	GetUserPreferencesByUserID(ctx context.Context, userID int64) (UserPreference, error)
 	GetUserPrimaryBankAccount(ctx context.Context, userID int64) (UserBankAccount, error)
-	GetUserReferralByID(ctx context.Context, id int64) (UserReferral, error)
 	GetUserReferralByUserAndElectionGroup(ctx context.Context, arg GetUserReferralByUserAndElectionGroupParams) (UserReferral, error)
 	GetUserReferralStats(ctx context.Context, arg GetUserReferralStatsParams) (GetUserReferralStatsRow, error)
-	// Returns the referrer_user_id for a user given their internal user ID.
-	GetUserReferredByID(ctx context.Context, referredUserID int64) (int64, error)
 	GetUserRoles(ctx context.Context, userID int64) ([]GetUserRolesRow, error)
 	GetUserWalletByAccountReference(ctx context.Context, accountReference string) (UserWallet, error)
-	GetUserWalletByID(ctx context.Context, id int64) (UserWallet, error)
 	GetUserWalletByUserID(ctx context.Context, userID int64) (UserWallet, error)
 	GetUserWalletTransactionByReference(ctx context.Context, transactionReference string) (UserWalletTransaction, error)
 	GetWalletTransactionByReference(ctx context.Context, transactionReference string) (PartyWalletTransaction, error)
@@ -398,21 +362,14 @@ type Querier interface {
 	InsertInecPartyVoteRollupsForWards(ctx context.Context, arg InsertInecPartyVoteRollupsForWardsParams) error
 	InsertInecResultRollupsAllScopes(ctx context.Context, arg InsertInecResultRollupsAllScopesParams) error
 	InsertInecResultRollupsForWards(ctx context.Context, arg InsertInecResultRollupsForWardsParams) error
-	InsertUserBankAccount(ctx context.Context, arg InsertUserBankAccountParams) (UserBankAccount, error)
-	InsertUserPreferences(ctx context.Context, arg InsertUserPreferencesParams) (UserPreference, error)
 	IsFollowingParty(ctx context.Context, arg IsFollowingPartyParams) (bool, error)
 	IsFollowingUser(ctx context.Context, arg IsFollowingUserParams) (bool, error)
 	IsPartyAcceptingApplications(ctx context.Context, id int16) (bool, error)
 	IsPartyChapterMember(ctx context.Context, arg IsPartyChapterMemberParams) (bool, error)
 	IsPartyMember(ctx context.Context, arg IsPartyMemberParams) (bool, error)
 	IsPollingUnitInElectionGroup(ctx context.Context, arg IsPollingUnitInElectionGroupParams) (bool, error)
-	// Checks if blocker_id has blocked blocked_user_id
-	IsUserBlocked(ctx context.Context, arg IsUserBlockedParams) (bool, error)
-	// Useful for chat/DMs/feed: true if either user has blocked the other
-	IsUserBlockedBidirectional(ctx context.Context, arg IsUserBlockedBidirectionalParams) (bool, error)
 	IsUserBlockedByParty(ctx context.Context, arg IsUserBlockedByPartyParams) (bool, error)
 	LiftPartyMemberSuspension(ctx context.Context, arg LiftPartyMemberSuspensionParams) (PartyMemberSuspension, error)
-	ListAcceptingParties(ctx context.Context) ([]ListAcceptingPartiesRow, error)
 	ListActiveINECResultGrabbers(ctx context.Context, activeSyncDaysLimit int32) ([]ListActiveINECResultGrabbersRow, error)
 	ListActivePartyIDs(ctx context.Context) ([]int16, error)
 	ListActivePollingUnitIssues(ctx context.Context, pollingUnitID pgtype.Int4) ([]ListActivePollingUnitIssuesRow, error)
@@ -422,19 +379,14 @@ type Querier interface {
 	ListAssignmentUpdatesCoordinates(ctx context.Context, assignmentID pgtype.Int8) ([]ListAssignmentUpdatesCoordinatesRow, error)
 	ListAssignments(ctx context.Context, arg ListAssignmentsParams) ([]ListAssignmentsRow, error)
 	ListBlockedUsersByParty(ctx context.Context, arg ListBlockedUsersByPartyParams) ([]ListBlockedUsersByPartyRow, error)
-	ListBlockedUsersByUser(ctx context.Context, arg ListBlockedUsersByUserParams) ([]ListBlockedUsersByUserRow, error)
 	ListCampaignGroupMembers(ctx context.Context, groupID int64) ([]ListCampaignGroupMembersRow, error)
 	ListCampaignGroupOfficials(ctx context.Context, groupID int64) ([]int64, error)
-	ListCollationResultsByScope(ctx context.Context, arg ListCollationResultsByScopeParams) ([]CollationResult, error)
 	ListCollationResultsForReconciliation(ctx context.Context, arg ListCollationResultsForReconciliationParams) ([]ListCollationResultsForReconciliationRow, error)
-	ListContestedOffices(ctx context.Context) ([]Office, error)
 	ListControlCenterCollationResults(ctx context.Context, arg ListControlCenterCollationResultsParams) ([]ListControlCenterCollationResultsRow, error)
 	ListControlCenterFinalResults(ctx context.Context, arg ListControlCenterFinalResultsParams) ([]ListControlCenterFinalResultsRow, error)
 	ListControlCenterIncidents(ctx context.Context, arg ListControlCenterIncidentsParams) ([]ListControlCenterIncidentsRow, error)
-	ListControlCenterPUAgents(ctx context.Context, arg ListControlCenterPUAgentsParams) ([]ListControlCenterPUAgentsRow, error)
 	ListControlCenterPUAgentsWithSubmissions(ctx context.Context, arg ListControlCenterPUAgentsWithSubmissionsParams) ([]ListControlCenterPUAgentsWithSubmissionsRow, error)
 	ListControlCenterPollingUnitUpdates(ctx context.Context, arg ListControlCenterPollingUnitUpdatesParams) ([]ListControlCenterPollingUnitUpdatesRow, error)
-	ListControlCenterWardSupervisorsByPU(ctx context.Context, arg ListControlCenterWardSupervisorsByPUParams) ([]ListControlCenterWardSupervisorsByPURow, error)
 	ListCountries(ctx context.Context) ([]ListCountriesRow, error)
 	ListCustomPartyPositions(ctx context.Context, partyID pgtype.Int2) ([]PartyPosition, error)
 	ListDefaultPartyPositions(ctx context.Context) ([]PartyPosition, error)
@@ -444,7 +396,6 @@ type Querier interface {
 	// =============================================================================
 	ListDirtyRollupWardsForSlice(ctx context.Context, arg ListDirtyRollupWardsForSliceParams) ([]ListDirtyRollupWardsForSliceRow, error)
 	ListElectionCandidacyUsers(ctx context.Context, electionIds []int32) ([]ListElectionCandidacyUsersRow, error)
-	ListElectionCandidatesByElectionID(ctx context.Context, electionID int32) ([]ElectionCandidate, error)
 	ListElectionCandidatesDetailedByElectionID(ctx context.Context, electionID int32) ([]ListElectionCandidatesDetailedByElectionIDRow, error)
 	ListElectionGroups(ctx context.Context, active pgtype.Bool) ([]ElectionGroup, error)
 	ListElectionInstances(ctx context.Context, arg ListElectionInstancesParams) ([]ListElectionInstancesRow, error)
@@ -464,11 +415,9 @@ type Querier interface {
 	ListMyCollationResultsByElectionGroup(ctx context.Context, arg ListMyCollationResultsByElectionGroupParams) ([]CollationResult, error)
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]ListNotificationsForUserRow, error)
 	ListOffices(ctx context.Context) ([]Office, error)
-	ListOfficesByCategory(ctx context.Context, category string) ([]Office, error)
 	ListParties(ctx context.Context) ([]ListPartiesRow, error)
 	ListPartiesWithoutWallet(ctx context.Context) ([]Party, error)
 	ListPartyApplicationsForAdmin(ctx context.Context, arg ListPartyApplicationsForAdminParams) ([]ListPartyApplicationsForAdminRow, error)
-	ListPartyChapters(ctx context.Context, arg ListPartyChaptersParams) ([]PartyChapter, error)
 	ListPartyEvents(ctx context.Context, arg ListPartyEventsParams) ([]PartyEvent, error)
 	// Returns party notifications relevant to the user's active chapter positions
 	ListPartyNotificationsForUser(ctx context.Context, arg ListPartyNotificationsForUserParams) ([]ListPartyNotificationsForUserRow, error)
@@ -495,8 +444,6 @@ type Querier interface {
 	ListSuspendedPartyMembers(ctx context.Context, arg ListSuspendedPartyMembersParams) ([]ListSuspendedPartyMembersRow, error)
 	ListUnmatchedPollingUnitResults(ctx context.Context, arg ListUnmatchedPollingUnitResultsParams) ([]UnmatchedPollingUnitResult, error)
 	ListUserApplications(ctx context.Context, arg ListUserApplicationsParams) ([]ListUserApplicationsRow, error)
-	ListUserPartyMilestones(ctx context.Context, userID int64) ([]ListUserPartyMilestonesRow, error)
-	ListUserPracticeTests(ctx context.Context, arg ListUserPracticeTestsParams) ([]ListUserPracticeTestsRow, error)
 	ListUserWalletTransactions(ctx context.Context, arg ListUserWalletTransactionsParams) ([]UserWalletTransaction, error)
 	// ListUsers fetches a paginated list of users with optional filtering.
 	// We use sqlc.narg() (nullable argument) to make filters optional:
@@ -516,8 +463,6 @@ type Querier interface {
 	MarkNotificationAsRead(ctx context.Context, arg MarkNotificationAsReadParams) (Notification, error)
 	MarkPartyNotificationAsRead(ctx context.Context, arg MarkPartyNotificationAsReadParams) error
 	MarkPartyVoteRollupLeaders(ctx context.Context, arg MarkPartyVoteRollupLeadersParams) error
-	// Sets been_paid=true on every attempt that currently has been_paid=false and increments earned_amount_kobo.
-	MarkPracticeTestAttemptsPaid(ctx context.Context, arg MarkPracticeTestAttemptsPaidParams) (UserPracticeTest, error)
 	// =============================================================================
 	// Election Result Rollups (write, rebuild, dirty queue, and <5ms read queries)
 	// =============================================================================
@@ -538,36 +483,26 @@ type Querier interface {
 	RemoveUserFromCampaignGroups(ctx context.Context, arg RemoveUserFromCampaignGroupsParams) ([]int64, error)
 	RemoveUserRole(ctx context.Context, arg RemoveUserRoleParams) error
 	RequestAgentEarningsPayout(ctx context.Context, arg RequestAgentEarningsPayoutParams) (AgentEarning, error)
-	RequestAgentEarningsPayoutByID(ctx context.Context, id int64) (AgentEarning, error)
 	ResetPartyLogo(ctx context.Context, id int16) error
 	ResetSimulatedFinalResults(ctx context.Context, arg ResetSimulatedFinalResultsParams) (int64, error)
 	ResetSimulatedInecResults(ctx context.Context, arg ResetSimulatedInecResultsParams) (int64, error)
 	ResetSimulatedPollingUnitResults(ctx context.Context, arg ResetSimulatedPollingUnitResultsParams) (int64, error)
-	ResolvePollingUnitIssues(ctx context.Context, arg ResolvePollingUnitIssuesParams) error
 	RollupPartyVoteParentsFromWards(ctx context.Context, arg RollupPartyVoteParentsFromWardsParams) error
 	RollupResultParentsFromWards(ctx context.Context, arg RollupResultParentsFromWardsParams) error
-	SearchAssetFolders(ctx context.Context, arg SearchAssetFoldersParams) ([]AssetFolder, error)
-	SearchMediaAssets(ctx context.Context, arg SearchMediaAssetsParams) ([]MediaAsset, error)
 	// Citizen-facing user search: requires active or placeholder accounts and filters by text, state, party, politician, and verification.
 	SearchUsers(ctx context.Context, arg SearchUsersParams) ([]SearchUsersRow, error)
-	SeedUser(ctx context.Context, arg SeedUserParams) (int64, error)
 	SoftDeletePartyCustomPosition(ctx context.Context, arg SoftDeletePartyCustomPositionParams) error
 	SubmitCollationResult(ctx context.Context, arg SubmitCollationResultParams) (CollationResult, error)
 	SubmitPollingUnitResult(ctx context.Context, arg SubmitPollingUnitResultParams) (PollingUnitResult, error)
-	SubmitPracticeTest(ctx context.Context, arg SubmitPracticeTestParams) (UserPracticeTest, error)
 	SumLGAPollingUnitsCountByIDs(ctx context.Context, lgaIds []int32) (int64, error)
 	SuspendAllUserPositionsInParty(ctx context.Context, arg SuspendAllUserPositionsInPartyParams) ([]SuspendAllUserPositionsInPartyRow, error)
 	SuspendPartyMembership(ctx context.Context, arg SuspendPartyMembershipParams) ([]int32, error)
 	ToggleINECResultGrabberPause(ctx context.Context, id int64) (InecResultGrabber, error)
-	UnblockUser(ctx context.Context, arg UnblockUserParams) error
-	UnblockUserByID(ctx context.Context, arg UnblockUserByIDParams) error
 	UnblockUserByParty(ctx context.Context, arg UnblockUserByPartyParams) error
-	UnblockUserByPartyBlockID(ctx context.Context, arg UnblockUserByPartyBlockIDParams) error
 	UnfollowParty(ctx context.Context, arg UnfollowPartyParams) error
 	UnfollowUser(ctx context.Context, arg UnfollowUserParams) error
 	UpdateApplicationApproval(ctx context.Context, arg UpdateApplicationApprovalParams) (PartyAgentApplication, error)
 	UpdateApplicationStatus(ctx context.Context, arg UpdateApplicationStatusParams) (PartyAgentApplication, error)
-	UpdateAssetFolder(ctx context.Context, arg UpdateAssetFolderParams) (AssetFolder, error)
 	UpdateAssignmentTracking(ctx context.Context, arg UpdateAssignmentTrackingParams) (UpdateAssignmentTrackingRow, error)
 	UpdateCollationResultAIExtraction(ctx context.Context, arg UpdateCollationResultAIExtractionParams) (CollationResult, error)
 	UpdateCollationResultMatchesAgent(ctx context.Context, arg UpdateCollationResultMatchesAgentParams) error
@@ -583,7 +518,6 @@ type Querier interface {
 	UpdateINECGrabberINECElectionIDForThatYear(ctx context.Context, arg UpdateINECGrabberINECElectionIDForThatYearParams) error
 	UpdateINECResultGrabberSyncStatus(ctx context.Context, arg UpdateINECResultGrabberSyncStatusParams) (InecResultGrabber, error)
 	UpdateLGA(ctx context.Context, arg UpdateLGAParams) (Lga, error)
-	UpdateLgaSupervisorEarnedAmountKobo(ctx context.Context, arg UpdateLgaSupervisorEarnedAmountKoboParams) (LgaElectionSupervisor, error)
 	UpdateLgaSupervisorTracking(ctx context.Context, arg UpdateLgaSupervisorTrackingParams) (LgaElectionSupervisor, error)
 	UpdateMarketingCampaignStatus(ctx context.Context, arg UpdateMarketingCampaignStatusParams) (PartyMarketingCampaign, error)
 	UpdateMissingFederalConstituencySenatorialDistricts(ctx context.Context) error
@@ -594,12 +528,10 @@ type Querier interface {
 	UpdatePartyAgentAcquisitionTargets(ctx context.Context, arg UpdatePartyAgentAcquisitionTargetsParams) (UpdatePartyAgentAcquisitionTargetsRow, error)
 	UpdatePartyAgentPaymentAllocationKobo(ctx context.Context, arg UpdatePartyAgentPaymentAllocationKoboParams) (UpdatePartyAgentPaymentAllocationKoboRow, error)
 	UpdatePartyCustomPosition(ctx context.Context, arg UpdatePartyCustomPositionParams) (PartyPosition, error)
-	UpdatePartyEvent(ctx context.Context, arg UpdatePartyEventParams) (PartyEvent, error)
 	UpdatePartyIsVerified(ctx context.Context, arg UpdatePartyIsVerifiedParams) error
 	UpdatePhoneNumber(ctx context.Context, arg UpdatePhoneNumberParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)
 	UpdatePollingUnit(ctx context.Context, arg UpdatePollingUnitParams) (PollingUnit, error)
-	UpdatePollingUnitResult(ctx context.Context, arg UpdatePollingUnitResultParams) (PollingUnitResult, error)
 	UpdatePollingUnitResultAIExtraction(ctx context.Context, arg UpdatePollingUnitResultAIExtractionParams) (PollingUnitResult, error)
 	UpdateReferral(ctx context.Context, arg UpdateReferralParams) (Referral, error)
 	// Updates the referrals row when the referred user is accepted as an agent.
@@ -611,28 +543,21 @@ type Querier interface {
 	UpdateSenatorialDistrict(ctx context.Context, arg UpdateSenatorialDistrictParams) (SenatorialDistrict, error)
 	UpdateState(ctx context.Context, arg UpdateStateParams) (CState, error)
 	UpdateStateConstituency(ctx context.Context, arg UpdateStateConstituencyParams) (StateConstituency, error)
-	UpdateStateSupervisorEarnedAmountKobo(ctx context.Context, arg UpdateStateSupervisorEarnedAmountKoboParams) (StateElectionSupervisor, error)
 	UpdateStateSupervisorTracking(ctx context.Context, arg UpdateStateSupervisorTrackingParams) (StateElectionSupervisor, error)
 	UpdateSystemSetting(ctx context.Context, arg UpdateSystemSettingParams) (SystemSetting, error)
 	UpdateUnmatchedPollingUnitResultStatus(ctx context.Context, arg UpdateUnmatchedPollingUnitResultStatusParams) (UnmatchedPollingUnitResult, error)
 	UpdateUserAgentDetails(ctx context.Context, arg UpdateUserAgentDetailsParams) (UpdateUserAgentDetailsRow, error)
 	UpdateUserAgentMoreInfo(ctx context.Context, arg UpdateUserAgentMoreInfoParams) error
 	UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) error
-	UpdateUserBankAccountsToNonPrimary(ctx context.Context, userID int64) error
 	UpdateUserDegreeCertificateUrl(ctx context.Context, arg UpdateUserDegreeCertificateUrlParams) error
-	UpdateUserFakeID(ctx context.Context, arg UpdateUserFakeIDParams) error
 	UpdateUserHasRole(ctx context.Context, arg UpdateUserHasRoleParams) error
 	UpdateUserIsVerified(ctx context.Context, arg UpdateUserIsVerifiedParams) error
 	UpdateUserParty(ctx context.Context, arg UpdateUserPartyParams) error
 	UpdateUserPasswordByFid(ctx context.Context, arg UpdateUserPasswordByFidParams) error
 	UpdateUserPhoneNumberIsVerified(ctx context.Context, arg UpdateUserPhoneNumberIsVerifiedParams) error
-	UpdateUserPreferencesByUserID(ctx context.Context, arg UpdateUserPreferencesByUserIDParams) (UserPreference, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpdateUserReferralCode(ctx context.Context, arg UpdateUserReferralCodeParams) error
-	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error
-	UpdateUserVotersCard(ctx context.Context, arg UpdateUserVotersCardParams) error
 	UpdateWard(ctx context.Context, arg UpdateWardParams) (Ward, error)
-	UpdateWardSupervisorEarnedAmountKobo(ctx context.Context, arg UpdateWardSupervisorEarnedAmountKoboParams) (WardElectionSupervisor, error)
 	UpdateWardSupervisorTracking(ctx context.Context, arg UpdateWardSupervisorTrackingParams) (WardElectionSupervisor, error)
 	UpsertAgentEarnings(ctx context.Context, arg UpsertAgentEarningsParams) (AgentEarning, error)
 	UpsertFederalConstituency(ctx context.Context, arg UpsertFederalConstituencyParams) (FederalConstituency, error)
@@ -648,7 +573,6 @@ type Querier interface {
 	UpsertPrimaryBankAccount(ctx context.Context, arg UpsertPrimaryBankAccountParams) error
 	UpsertSenatorialDistrict(ctx context.Context, arg UpsertSenatorialDistrictParams) (SenatorialDistrict, error)
 	UpsertStateConstituency(ctx context.Context, arg UpsertStateConstituencyParams) (StateConstituency, error)
-	UpsertUserPhoneNumber(ctx context.Context, arg UpsertUserPhoneNumberParams) (int64, error)
 	UpsertUserPreferences(ctx context.Context, arg UpsertUserPreferencesParams) (UserPreference, error)
 	UpsertUserReferralRecord(ctx context.Context, arg UpsertUserReferralRecordParams) (int64, error)
 	UpsertWard(ctx context.Context, arg UpsertWardParams) (Ward, error)

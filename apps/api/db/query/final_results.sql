@@ -68,10 +68,6 @@ DO UPDATE SET
   updated_at = NOW()
 RETURNING *;
 
--- name: GetPollingUnitFinalResult :one
-SELECT * FROM election_polling_unit_final_results
-WHERE election_id = $1 AND polling_unit_id = $2;
-
 -- name: ListPollingUnitFinalResults :many
 SELECT 
   fr.id,
@@ -340,39 +336,6 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND fr.party_id = sqlc.arg('party_id')
   AND fr.polling_unit_id = sqlc.arg('polling_unit_id')
 LIMIT 1;
-
--- name: ListControlCenterPUAgents :many
-SELECT
-  pua.id AS assignment_id,
-  pua.user_id,
-  u.first_name,
-  u.last_name,
-  COALESCE(u.username, '')::text AS username,
-  COALESCE(u.avatar, '')::text AS avatar,
-  COALESCE(u.phone, '')::text AS phone
-FROM polling_unit_assignments pua
-JOIN users u ON pua.user_id = u.id
-WHERE pua.election_group_id = sqlc.arg('election_group_id')
-  AND pua.party_id = sqlc.arg('party_id')
-  AND pua.polling_unit_id = sqlc.arg('polling_unit_id')
-ORDER BY pua.id ASC;
-
--- name: ListControlCenterWardSupervisorsByPU :many
-SELECT
-  wes.id AS assignment_id,
-  wes.user_id,
-  u.first_name,
-  u.last_name,
-  COALESCE(u.username, '')::text AS username,
-  COALESCE(u.avatar, '')::text AS avatar,
-  COALESCE(u.phone, '')::text AS phone
-FROM ward_election_supervisors wes
-JOIN users u ON wes.user_id = u.id
-JOIN polling_units pu ON pu.id = sqlc.arg('polling_unit_id')
-WHERE wes.election_group_id = sqlc.arg('election_group_id')
-  AND wes.party_id = sqlc.arg('party_id')
-  AND wes.ward_id = pu.ward_id
-ORDER BY wes.id ASC;
 
 -- name: GetAgentPartyVoteTotals :many
 SELECT

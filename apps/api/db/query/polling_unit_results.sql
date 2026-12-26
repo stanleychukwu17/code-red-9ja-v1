@@ -61,20 +61,6 @@ INSERT INTO polling_unit_results (
   sqlc.narg('ai_confidence_score')
 ) RETURNING *;
 
--- name: UpdatePollingUnitResult :one
-UPDATE polling_unit_results
-SET
-  accredited_voters = $2,
-  votes_cast = $3,
-  valid_votes = $4,
-  rejected_votes = $5,
-  result_sheet_image_url = $6,
-  result_sheet_video_url = $7,
-  status = 'submitted',
-  updated_at = NOW()
-WHERE id = $1
-RETURNING *;
-
 -- name: ListPollingUnitResults :many
 SELECT *
 FROM polling_unit_results
@@ -151,12 +137,6 @@ SET
   updated_at                      = NOW()
 WHERE id = sqlc.arg('id')
 RETURNING *;
-
--- name: GetUserPollingUnitResultInElectionGroup :one
-SELECT polling_unit_id
-FROM polling_unit_results
-WHERE submitted_by = $1 AND election_group_id = $2
-LIMIT 1;
 
 -- name: GetPollingUnitResultByUserAndElection :one
 SELECT *

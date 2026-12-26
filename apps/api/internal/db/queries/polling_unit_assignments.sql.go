@@ -281,50 +281,6 @@ func (q *Queries) GetAssignmentByID(ctx context.Context, id int64) (GetAssignmen
 	return i, err
 }
 
-const getPartyElectionGroupCoverageDistribution = `-- name: GetPartyElectionGroupCoverageDistribution :many
-WITH counts AS (
-  SELECT polling_unit_id, COUNT(*) as agent_count
-  FROM polling_unit_assignments
-  WHERE party_id = $1 AND election_group_id = $2
-  GROUP BY polling_unit_id
-)
-SELECT gs.threshold::integer AS threshold, COALESCE(COUNT(c.polling_unit_id), 0)::bigint AS count
-FROM generate_series(1, 10) AS gs(threshold)
-LEFT JOIN counts c ON c.agent_count >= gs.threshold
-GROUP BY gs.threshold
-ORDER BY gs.threshold
-`
-
-type GetPartyElectionGroupCoverageDistributionParams struct {
-	PartyID         int16 `json:"party_id"`
-	ElectionGroupID int32 `json:"election_group_id"`
-}
-
-type GetPartyElectionGroupCoverageDistributionRow struct {
-	Threshold int32 `json:"threshold"`
-	Count     int64 `json:"count"`
-}
-
-func (q *Queries) GetPartyElectionGroupCoverageDistribution(ctx context.Context, arg GetPartyElectionGroupCoverageDistributionParams) ([]GetPartyElectionGroupCoverageDistributionRow, error) {
-	rows, err := q.db.Query(ctx, getPartyElectionGroupCoverageDistribution, arg.PartyID, arg.ElectionGroupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetPartyElectionGroupCoverageDistributionRow
-	for rows.Next() {
-		var i GetPartyElectionGroupCoverageDistributionRow
-		if err := rows.Scan(&i.Threshold, &i.Count); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getUserActiveAssignment = `-- name: GetUserActiveAssignment :one
 SELECT 
   a.id,

@@ -181,27 +181,6 @@ func (q *Queries) GetUserWalletByAccountReference(ctx context.Context, accountRe
 	return i, err
 }
 
-const getUserWalletByID = `-- name: GetUserWalletByID :one
-SELECT id, user_id, account_reference, account_numbers, balance_kobo, currency_code, status, created_at, updated_at FROM user_wallets WHERE id = $1
-`
-
-func (q *Queries) GetUserWalletByID(ctx context.Context, id int64) (UserWallet, error) {
-	row := q.db.QueryRow(ctx, getUserWalletByID, id)
-	var i UserWallet
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.AccountReference,
-		&i.AccountNumbers,
-		&i.BalanceKobo,
-		&i.CurrencyCode,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getUserWalletByUserID = `-- name: GetUserWalletByUserID :one
 SELECT id, user_id, account_reference, account_numbers, balance_kobo, currency_code, status, created_at, updated_at FROM user_wallets WHERE user_id = $1
 `

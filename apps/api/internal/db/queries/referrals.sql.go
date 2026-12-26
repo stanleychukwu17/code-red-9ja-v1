@@ -114,73 +114,6 @@ func (q *Queries) GetReferralByReferredUserID(ctx context.Context, referredUserI
 	return i, err
 }
 
-const getReferrerUserReferralsForParty = `-- name: GetReferrerUserReferralsForParty :many
-SELECT id, user_id, party_id, election_group_id, amount_kobo, status, requested_at, approved_at, paid_at, created_at, updated_at FROM user_referrals
-WHERE user_id = $1 AND party_id = $2
-`
-
-type GetReferrerUserReferralsForPartyParams struct {
-	UserID  int64       `json:"user_id"`
-	PartyID pgtype.Int2 `json:"party_id"`
-}
-
-// Returns all user_referrals records for a referrer under a specific party.
-func (q *Queries) GetReferrerUserReferralsForParty(ctx context.Context, arg GetReferrerUserReferralsForPartyParams) ([]UserReferral, error) {
-	rows, err := q.db.Query(ctx, getReferrerUserReferralsForParty, arg.UserID, arg.PartyID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserReferral
-	for rows.Next() {
-		var i UserReferral
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.PartyID,
-			&i.ElectionGroupID,
-			&i.AmountKobo,
-			&i.Status,
-			&i.RequestedAt,
-			&i.ApprovedAt,
-			&i.PaidAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getUserReferralByID = `-- name: GetUserReferralByID :one
-SELECT id, user_id, party_id, election_group_id, amount_kobo, status, requested_at, approved_at, paid_at, created_at, updated_at FROM user_referrals
-WHERE id = $1 LIMIT 1
-`
-
-func (q *Queries) GetUserReferralByID(ctx context.Context, id int64) (UserReferral, error) {
-	row := q.db.QueryRow(ctx, getUserReferralByID, id)
-	var i UserReferral
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.PartyID,
-		&i.ElectionGroupID,
-		&i.AmountKobo,
-		&i.Status,
-		&i.RequestedAt,
-		&i.ApprovedAt,
-		&i.PaidAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getUserReferralByUserAndElectionGroup = `-- name: GetUserReferralByUserAndElectionGroup :one
 SELECT id, user_id, party_id, election_group_id, amount_kobo, status, requested_at, approved_at, paid_at, created_at, updated_at FROM user_referrals
 WHERE user_id = $1 AND election_group_id = $2
@@ -247,18 +180,6 @@ func (q *Queries) GetUserReferralStats(ctx context.Context, arg GetUserReferralS
 		&i.EarnedAmountKobo,
 	)
 	return i, err
-}
-
-const getUserReferredByID = `-- name: GetUserReferredByID :one
-SELECT referrer_user_id FROM referrals WHERE referred_user_id = $1 LIMIT 1
-`
-
-// Returns the referrer_user_id for a user given their internal user ID.
-func (q *Queries) GetUserReferredByID(ctx context.Context, referredUserID int64) (int64, error) {
-	row := q.db.QueryRow(ctx, getUserReferredByID, referredUserID)
-	var referrer_user_id int64
-	err := row.Scan(&referrer_user_id)
-	return referrer_user_id, err
 }
 
 const listReferrals = `-- name: ListReferrals :many

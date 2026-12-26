@@ -68,33 +68,6 @@ SELECT EXISTS (
     )
 ) AS is_accepting;
 
--- name: ListAcceptingParties :many
-SELECT 
-  id, short_name, name, logo, display_order, status, slots, is_verified,
-  discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets,
-  color_hex, dark_color_hex,
-  created_at, updated_at
-FROM parties
-WHERE 
-  -- Ensure targets are set
-  agent_acquisition_targets IS NOT NULL 
-  AND agent_acquisition_targets != '{}'::jsonb
-  
-  -- Ensure allocation is set
-  AND agent_payment_allocation_kobo IS NOT NULL 
-  AND agent_payment_allocation_kobo != '{}'::jsonb
-  
-  -- Ensure balance is sufficient
-  AND agent_payment_balance_kobo > 0
-  AND agent_payment_balance_kobo >= COALESCE(
-    (
-      SELECT MAX((value->>'default')::bigint)
-      FROM jsonb_each(agent_payment_allocation_kobo)
-      WHERE value->>'default' IS NOT NULL
-    ), 0
-  )
-ORDER BY display_order ASC, name ASC;
-
 -- name: UpdateParty :one
 UPDATE parties
 SET short_name = $1, name = $2, logo = $3, logo_file_id = $4, display_order = $5, color_hex = $6, dark_color_hex = $7,
@@ -139,33 +112,11 @@ RETURNING chapter_id;
 INSERT INTO party_member_milestones (user_id, party_id, chapter_id, milestone_type, metadata)
 VALUES ($1, $2, $3, $4, $5);
 
--- name: ListUserPartyMilestones :many
-SELECT 
-    m.id,
-    m.user_id,
-    m.party_id,
-    p.name AS party_name,
-    p.short_name AS party_short_name,
-    p.color_hex AS party_color,
-    m.chapter_id,
-    m.milestone_type,
-    m.metadata,
-    m.created_at
-FROM party_member_milestones m
-JOIN parties p ON p.id = m.party_id
-WHERE m.user_id = $1
-ORDER BY m.id DESC;
-
 -- name: GetNationalChapter :one
 SELECT id FROM party_chapters 
 WHERE party_id = $1 AND chapter_type = 'national'
   AND (sqlc.narg('country_id')::smallint IS NULL OR country_id = sqlc.narg('country_id'))
 LIMIT 1;
-
--- name: CreateNationalChapter :one
-INSERT INTO party_chapters (party_id, chapter_type, country_id)
-VALUES ($1, 'national', $2)
-RETURNING id;
 
 -- name: GetPartyChapterByID :one
 SELECT * FROM party_chapters
@@ -224,14 +175,6 @@ WHERE party_id = $1 AND chapter_type = 'lga' AND lga_id = $2 LIMIT 1;
 SELECT id FROM party_chapters
 WHERE party_id = $1 AND chapter_type = 'ward' AND ward_id = $2 LIMIT 1;
 
--- name: ListPartyChapters :many
-SELECT * FROM party_chapters
-WHERE party_id = $1 
-  AND (sqlc.narg('chapter_type')::varchar IS NULL OR chapter_type = sqlc.narg('chapter_type'))
-  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id'))
-  AND (sqlc.narg('lga_id')::int IS NULL OR lga_id = sqlc.narg('lga_id'))
-ORDER BY id ASC;
-
 -- name: AddPartyMembership :exec
 INSERT INTO party_membership (user_id, party_id, chapter_id, status)
 VALUES ($1, $2, $3, 'active')
@@ -272,7 +215,6 @@ SET agent_payment_balance_kobo = agent_payment_balance_kobo - $1,
     updated_at = NOW()
 WHERE id = $2 AND agent_payment_balance_kobo >= $1
 RETURNING id, agent_payment_balance_kobo;
-
 
 -- name: GetPartySampleMemberAvatars :many
 SELECT pm.party_id, u.id AS user_id, u.first_name, u.last_name, u.username, u.avatar

@@ -117,19 +117,6 @@ LIMIT $1 OFFSET $2;
 DELETE FROM polling_unit_assignments
 WHERE id = $1;
 
--- name: GetPartyElectionGroupCoverageDistribution :many
-WITH counts AS (
-  SELECT polling_unit_id, COUNT(*) as agent_count
-  FROM polling_unit_assignments
-  WHERE party_id = $1 AND election_group_id = $2
-  GROUP BY polling_unit_id
-)
-SELECT gs.threshold::integer AS threshold, COALESCE(COUNT(c.polling_unit_id), 0)::bigint AS count
-FROM generate_series(1, 10) AS gs(threshold)
-LEFT JOIN counts c ON c.agent_count >= gs.threshold
-GROUP BY gs.threshold
-ORDER BY gs.threshold;
-
 -- name: UpdateAssignmentTracking :one
 UPDATE polling_unit_assignments
 SET 

@@ -13,16 +13,6 @@ SELECT * FROM offices WHERE name = $1;
 SELECT * FROM offices
 ORDER BY rank ASC;
 
--- name: ListContestedOffices :many
-SELECT * FROM offices
-WHERE is_contested = true
-ORDER BY rank ASC;
-
--- name: ListOfficesByCategory :many
-SELECT * FROM offices
-WHERE category = $1
-ORDER BY rank ASC;
-
 -- name: UpdateOffice :one
 UPDATE offices
 SET name = $1, category = $2, election = $3, scope = $4, rank = $5, inec_election_type_id = $6, is_contested = $7, parent_office_id = $8, appointing_office_id = $9, updated_at = NOW()

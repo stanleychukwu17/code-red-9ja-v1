@@ -52,24 +52,6 @@ func (q *Queries) AddPartyMembership(ctx context.Context, arg AddPartyMembership
 	return err
 }
 
-const createNationalChapter = `-- name: CreateNationalChapter :one
-INSERT INTO party_chapters (party_id, chapter_type, country_id)
-VALUES ($1, 'national', $2)
-RETURNING id
-`
-
-type CreateNationalChapterParams struct {
-	PartyID   int16       `json:"party_id"`
-	CountryID pgtype.Int2 `json:"country_id"`
-}
-
-func (q *Queries) CreateNationalChapter(ctx context.Context, arg CreateNationalChapterParams) (int32, error) {
-	row := q.db.QueryRow(ctx, createNationalChapter, arg.PartyID, arg.CountryID)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
-}
-
 const createParty = `-- name: CreateParty :one
 INSERT INTO parties (short_name, name, logo, logo_file_id, display_order, color_hex, dark_color_hex, cover_image, cover_image_file_id, cover_position_y, date_founded)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -1033,90 +1015,6 @@ func (q *Queries) LiftPartyMemberSuspension(ctx context.Context, arg LiftPartyMe
 	return i, err
 }
 
-const listAcceptingParties = `-- name: ListAcceptingParties :many
-SELECT 
-  id, short_name, name, logo, display_order, status, slots, is_verified,
-  discount_percentage, agent_payment_balance_kobo, agent_payment_allocation_kobo, agent_acquisition_targets,
-  color_hex, dark_color_hex,
-  created_at, updated_at
-FROM parties
-WHERE 
-  -- Ensure targets are set
-  agent_acquisition_targets IS NOT NULL 
-  AND agent_acquisition_targets != '{}'::jsonb
-  
-  -- Ensure allocation is set
-  AND agent_payment_allocation_kobo IS NOT NULL 
-  AND agent_payment_allocation_kobo != '{}'::jsonb
-  
-  -- Ensure balance is sufficient
-  AND agent_payment_balance_kobo > 0
-  AND agent_payment_balance_kobo >= COALESCE(
-    (
-      SELECT MAX((value->>'default')::bigint)
-      FROM jsonb_each(agent_payment_allocation_kobo)
-      WHERE value->>'default' IS NOT NULL
-    ), 0
-  )
-ORDER BY display_order ASC, name ASC
-`
-
-type ListAcceptingPartiesRow struct {
-	ID                         int16              `json:"id"`
-	ShortName                  string             `json:"short_name"`
-	Name                       string             `json:"name"`
-	Logo                       string             `json:"logo"`
-	DisplayOrder               int32              `json:"display_order"`
-	Status                     string             `json:"status"`
-	Slots                      int32              `json:"slots"`
-	IsVerified                 pgtype.Bool        `json:"is_verified"`
-	DiscountPercentage         pgtype.Numeric     `json:"discount_percentage"`
-	AgentPaymentBalanceKobo    int64              `json:"agent_payment_balance_kobo"`
-	AgentPaymentAllocationKobo []byte             `json:"agent_payment_allocation_kobo"`
-	AgentAcquisitionTargets    []byte             `json:"agent_acquisition_targets"`
-	ColorHex                   pgtype.Text        `json:"color_hex"`
-	DarkColorHex               pgtype.Text        `json:"dark_color_hex"`
-	CreatedAt                  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt                  pgtype.Timestamptz `json:"updated_at"`
-}
-
-func (q *Queries) ListAcceptingParties(ctx context.Context) ([]ListAcceptingPartiesRow, error) {
-	rows, err := q.db.Query(ctx, listAcceptingParties)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListAcceptingPartiesRow
-	for rows.Next() {
-		var i ListAcceptingPartiesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ShortName,
-			&i.Name,
-			&i.Logo,
-			&i.DisplayOrder,
-			&i.Status,
-			&i.Slots,
-			&i.IsVerified,
-			&i.DiscountPercentage,
-			&i.AgentPaymentBalanceKobo,
-			&i.AgentPaymentAllocationKobo,
-			&i.AgentAcquisitionTargets,
-			&i.ColorHex,
-			&i.DarkColorHex,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listActivePartyIDs = `-- name: ListActivePartyIDs :many
 SELECT id FROM parties
 WHERE status = 'active'
@@ -1227,57 +1125,6 @@ func (q *Queries) ListParties(ctx context.Context) ([]ListPartiesRow, error) {
 	return items, nil
 }
 
-const listPartyChapters = `-- name: ListPartyChapters :many
-SELECT id, party_id, chapter_type, country_id, zonal_id, state_id, lga_id, ward_id, created_at FROM party_chapters
-WHERE party_id = $1 
-  AND ($2::varchar IS NULL OR chapter_type = $2)
-  AND ($3::smallint IS NULL OR state_id = $3)
-  AND ($4::int IS NULL OR lga_id = $4)
-ORDER BY id ASC
-`
-
-type ListPartyChaptersParams struct {
-	PartyID     int16       `json:"party_id"`
-	ChapterType pgtype.Text `json:"chapter_type"`
-	StateID     pgtype.Int2 `json:"state_id"`
-	LgaID       pgtype.Int4 `json:"lga_id"`
-}
-
-func (q *Queries) ListPartyChapters(ctx context.Context, arg ListPartyChaptersParams) ([]PartyChapter, error) {
-	rows, err := q.db.Query(ctx, listPartyChapters,
-		arg.PartyID,
-		arg.ChapterType,
-		arg.StateID,
-		arg.LgaID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PartyChapter
-	for rows.Next() {
-		var i PartyChapter
-		if err := rows.Scan(
-			&i.ID,
-			&i.PartyID,
-			&i.ChapterType,
-			&i.CountryID,
-			&i.ZonalID,
-			&i.StateID,
-			&i.LgaID,
-			&i.WardID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSuspendedPartyMembers = `-- name: ListSuspendedPartyMembers :many
 SELECT
     pms.id,
@@ -1375,68 +1222,6 @@ func (q *Queries) ListSuspendedPartyMembers(ctx context.Context, arg ListSuspend
 			&i.CurrentCity,
 			&i.StateOfOrigin,
 			&i.SuspendedByUsername,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUserPartyMilestones = `-- name: ListUserPartyMilestones :many
-SELECT 
-    m.id,
-    m.user_id,
-    m.party_id,
-    p.name AS party_name,
-    p.short_name AS party_short_name,
-    p.color_hex AS party_color,
-    m.chapter_id,
-    m.milestone_type,
-    m.metadata,
-    m.created_at
-FROM party_member_milestones m
-JOIN parties p ON p.id = m.party_id
-WHERE m.user_id = $1
-ORDER BY m.id DESC
-`
-
-type ListUserPartyMilestonesRow struct {
-	ID             int64              `json:"id"`
-	UserID         int64              `json:"user_id"`
-	PartyID        int16              `json:"party_id"`
-	PartyName      string             `json:"party_name"`
-	PartyShortName string             `json:"party_short_name"`
-	PartyColor     pgtype.Text        `json:"party_color"`
-	ChapterID      pgtype.Int4        `json:"chapter_id"`
-	MilestoneType  string             `json:"milestone_type"`
-	Metadata       []byte             `json:"metadata"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-}
-
-func (q *Queries) ListUserPartyMilestones(ctx context.Context, userID int64) ([]ListUserPartyMilestonesRow, error) {
-	rows, err := q.db.Query(ctx, listUserPartyMilestones, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListUserPartyMilestonesRow
-	for rows.Next() {
-		var i ListUserPartyMilestonesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.PartyID,
-			&i.PartyName,
-			&i.PartyShortName,
-			&i.PartyColor,
-			&i.ChapterID,
-			&i.MilestoneType,
-			&i.Metadata,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

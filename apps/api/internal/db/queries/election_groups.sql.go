@@ -11,19 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countCandidatesInElectionGroup = `-- name: CountCandidatesInElectionGroup :one
-SELECT COUNT(*)::bigint
-FROM election_candidates ec
-WHERE ec.election_group_id = $1
-`
-
-func (q *Queries) CountCandidatesInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error) {
-	row := q.db.QueryRow(ctx, countCandidatesInElectionGroup, electionGroupID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countElectionsInElectionGroup = `-- name: CountElectionsInElectionGroup :one
 SELECT COUNT(*)::bigint
 FROM elections e

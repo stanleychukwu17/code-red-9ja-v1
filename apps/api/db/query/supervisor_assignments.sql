@@ -76,27 +76,6 @@ LEFT JOIN wards wd ON wd.id = w.ward_id
 WHERE w.user_id = $1 AND w.election_group_id = $2
 LIMIT 1;
 
--- name: UpdateStateSupervisorEarnedAmountKobo :one
-UPDATE state_election_supervisors
-SET earned_amount_kobo = earned_amount_kobo + sqlc.arg(earned_delta_kobo)::bigint,
-    updated_at = NOW()
-WHERE user_id = sqlc.arg(user_id) AND election_group_id = sqlc.arg(election_group_id)
-RETURNING *;
-
--- name: UpdateLgaSupervisorEarnedAmountKobo :one
-UPDATE lga_election_supervisors
-SET earned_amount_kobo = earned_amount_kobo + sqlc.arg(earned_delta_kobo)::bigint,
-    updated_at = NOW()
-WHERE user_id = sqlc.arg(user_id) AND election_group_id = sqlc.arg(election_group_id)
-RETURNING *;
-
--- name: UpdateWardSupervisorEarnedAmountKobo :one
-UPDATE ward_election_supervisors
-SET earned_amount_kobo = earned_amount_kobo + sqlc.arg(earned_delta_kobo)::bigint,
-    updated_at = NOW()
-WHERE user_id = sqlc.arg(user_id) AND election_group_id = sqlc.arg(election_group_id)
-RETURNING *;
-
 -- name: UpdateWardSupervisorTracking :one
 UPDATE ward_election_supervisors
 SET arrived_at = COALESCE(sqlc.narg(arrived_at), arrived_at),

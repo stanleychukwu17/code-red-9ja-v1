@@ -39,7 +39,6 @@ type PollingUnitResultsService interface {
 type CollationResultsService interface {
 	SubmitCollationResult(ctx context.Context, input collation_results.SubmitCollationResultInput) (queries.CollationResult, error)
 	GetCollationResultByID(ctx context.Context, id int64) (queries.CollationResult, error)
-	ListCollationResults(ctx context.Context, params queries.ListCollationResultsByScopeParams) ([]queries.CollationResult, error)
 	ListMyCollationResults(ctx context.Context, userID int64, electionGroupID int32) ([]queries.CollationResult, error)
 	GetLatestCollationResultForFigures(ctx context.Context, params queries.GetLatestCollationResultForFiguresParams) (queries.CollationResult, error)
 }

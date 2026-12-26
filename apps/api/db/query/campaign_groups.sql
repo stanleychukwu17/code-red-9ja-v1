@@ -39,12 +39,6 @@ LEFT JOIN lgas l ON l.id = cg.lga_id
 LEFT JOIN wards w ON w.id = cg.ward_id
 WHERE cg.id = $1;
 
--- name: CheckUserInCampaignGroup :one
-SELECT EXISTS (
-  SELECT 1 FROM campaign_group_members
-  WHERE group_id = $1 AND user_id = $2
-);
-
 -- name: CheckUserInPartyCampaignGroup :one
 SELECT EXISTS (
   SELECT 1 FROM campaign_group_members

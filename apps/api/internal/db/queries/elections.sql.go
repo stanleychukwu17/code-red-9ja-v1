@@ -273,47 +273,6 @@ func (q *Queries) GetElectionCandidateForParty(ctx context.Context, arg GetElect
 	return i, err
 }
 
-const getElectionCandidatesByPartyShortNames = `-- name: GetElectionCandidatesByPartyShortNames :many
-SELECT
-  UPPER(TRIM(p.short_name))::text AS party_short_name,
-  COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.first_name || ' ' || u.last_name), '')::text AS candidate_name
-FROM election_candidates ec
-JOIN users u ON ec.candidate_id = u.id
-JOIN parties p ON ec.party_id = p.id
-WHERE ec.election_id = $1
-  AND UPPER(TRIM(p.short_name)) = ANY($2::text[])
-`
-
-type GetElectionCandidatesByPartyShortNamesParams struct {
-	ElectionID      int32    `json:"election_id"`
-	PartyShortNames []string `json:"party_short_names"`
-}
-
-type GetElectionCandidatesByPartyShortNamesRow struct {
-	PartyShortName string `json:"party_short_name"`
-	CandidateName  string `json:"candidate_name"`
-}
-
-func (q *Queries) GetElectionCandidatesByPartyShortNames(ctx context.Context, arg GetElectionCandidatesByPartyShortNamesParams) ([]GetElectionCandidatesByPartyShortNamesRow, error) {
-	rows, err := q.db.Query(ctx, getElectionCandidatesByPartyShortNames, arg.ElectionID, arg.PartyShortNames)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetElectionCandidatesByPartyShortNamesRow
-	for rows.Next() {
-		var i GetElectionCandidatesByPartyShortNamesRow
-		if err := rows.Scan(&i.PartyShortName, &i.CandidateName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getElectionCandidatesCount = `-- name: GetElectionCandidatesCount :one
 SELECT COUNT(*) FROM election_candidates WHERE election_id = $1
 `
@@ -704,39 +663,6 @@ func (q *Queries) ListElectionCandidacyUsers(ctx context.Context, electionIds []
 	for rows.Next() {
 		var i ListElectionCandidacyUsersRow
 		if err := rows.Scan(&i.ID, &i.FakeID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listElectionCandidatesByElectionID = `-- name: ListElectionCandidatesByElectionID :many
-SELECT id, election_id, election_group_id, candidate_id, running_mate_id, party_id, updated_at, created_at FROM election_candidates WHERE election_id = $1
-`
-
-func (q *Queries) ListElectionCandidatesByElectionID(ctx context.Context, electionID int32) ([]ElectionCandidate, error) {
-	rows, err := q.db.Query(ctx, listElectionCandidatesByElectionID, electionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ElectionCandidate
-	for rows.Next() {
-		var i ElectionCandidate
-		if err := rows.Scan(
-			&i.ID,
-			&i.ElectionID,
-			&i.ElectionGroupID,
-			&i.CandidateID,
-			&i.RunningMateID,
-			&i.PartyID,
-			&i.UpdatedAt,
-			&i.CreatedAt,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

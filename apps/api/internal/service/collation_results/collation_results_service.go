@@ -170,11 +170,6 @@ func (s *Service) GetCollationResultByID(ctx context.Context, id int64) (queries
 	return s.queries.GetCollationResultByID(ctx, id)
 }
 
-// ListCollationResults returns collation results scoped by geography and election.
-func (s *Service) ListCollationResults(ctx context.Context, params queries.ListCollationResultsByScopeParams) ([]queries.CollationResult, error) {
-	return s.queries.ListCollationResultsByScope(ctx, params)
-}
-
 // ListMyCollationResults returns all collation results submitted by the given supervisor for an election group.
 func (s *Service) ListMyCollationResults(ctx context.Context, userID int64, electionGroupID int32) ([]queries.CollationResult, error) {
 	return s.queries.ListMyCollationResultsByElectionGroup(ctx, queries.ListMyCollationResultsByElectionGroupParams{

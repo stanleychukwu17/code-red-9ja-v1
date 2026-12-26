@@ -42,9 +42,6 @@ SELECT * FROM files WHERE id = $1 AND status != 'deleted';
 -- name: GetFileByKey :one
 SELECT * FROM files WHERE file_key = $1 AND status != 'deleted';
 
--- name: GetFileByPublicUrl :one
-SELECT * FROM files WHERE public_url = $1 AND status != 'deleted';
-
 -- name: ListFiles :many
 SELECT * FROM files
 WHERE

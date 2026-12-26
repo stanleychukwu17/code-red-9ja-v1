@@ -41,10 +41,6 @@ DO UPDATE SET
     updated_at = NOW()
 RETURNING *;
 
--- name: GetNotificationByID :one
-SELECT * FROM notifications
-WHERE id = $1 LIMIT 1;
-
 -- name: ListNotificationsForUser :many
 SELECT 
     n.id,
@@ -88,7 +84,6 @@ WHERE recipient_user_id = $1 AND read_at IS NULL;
 -- name: DeleteNotification :exec
 DELETE FROM notifications
 WHERE id = $1 AND recipient_user_id = $2;
-
 
 -- ============================================================================
 -- PARTY NOTIFICATIONS
@@ -192,7 +187,6 @@ INSERT INTO party_notification_reads (
     $1, $2, NOW()
 )
 ON CONFLICT (party_notification_id, user_id) DO NOTHING;
-
 
 -- ============================================================================
 -- NOTIFICATION PREFERENCES

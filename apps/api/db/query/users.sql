@@ -7,7 +7,6 @@ INSERT INTO users (
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id, fake_id;
 
-
 -- name: CreateCandidatePlaceholder :one
 INSERT INTO users (
   email, password_hash, username, last_name, first_name, middle_name,
@@ -16,7 +15,6 @@ INSERT INTO users (
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'placeholder')
 RETURNING id, fake_id;
-
 
 -- name: CreateUserNIN :one
 INSERT INTO users_nin (user_id, nin)
@@ -27,19 +25,6 @@ RETURNING id;
 INSERT INTO users_phone_numbers (user_id, phone, phonecode, raw_input, on_whatsapp, is_default)
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id;
-
--- name: UpsertUserPhoneNumber :one
-INSERT INTO users_phone_numbers (user_id, phone, phonecode, raw_input, on_whatsapp, is_default)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (phone) DO UPDATE
-SET on_whatsapp = EXCLUDED.on_whatsapp,
-    is_active = true
-RETURNING id;
-
--- name: UpdateUserFakeID :exec
-UPDATE users
-SET fake_id = $2
-WHERE id = $1;
 
 -- name: UpdateUserPasswordByFid :exec
 UPDATE users
@@ -61,11 +46,6 @@ SELECT u.id, u.fake_id, u.email, u.avatar, u.avatar_file_id, u.phone, u.username
        u.referral_code
 FROM users u
 WHERE u.fake_id = $1 LIMIT 1;
-
--- name: UpdateUserStatus :exec
-UPDATE users
-SET account_status = $2
-WHERE id = $1;
 
 -- name: UpdateUserAvatar :exec
 UPDATE users
@@ -186,16 +166,6 @@ UPDATE users
 SET account_status = 'deleted'
 WHERE id = $1;
 
--- name: SeedUser :one
-INSERT INTO users (
-  email, avatar, phone, username, password_hash, last_name, first_name, middle_name,
-  gender, date_of_birth, current_country, current_state, current_lga, current_city,
-  state_of_origin, voters_card_image,
-  account_status, party_id, is_politician, is_verified
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-RETURNING id;
-
 -- name: AdminUpdateUser :exec
 UPDATE users
 SET first_name = $2,
@@ -212,24 +182,9 @@ SET first_name = $2,
     updated_at = NOW()
 WHERE id = $1;
 
--- name: GetUserNINByUserID :one
-SELECT * FROM users_nin
-WHERE user_id = $1 LIMIT 1;
-
--- name: UpdateUserVotersCard :exec
-UPDATE users
-SET voters_card_image = $2, updated_at = NOW()
-WHERE id = $1;
-
 -- name: GetMoreInfoAboutThisUser :one
 SELECT * FROM user_more_infos
 WHERE user_id = $1 LIMIT 1;
-
--- name: CreateMoreInfoAboutThisUser :one
-INSERT INTO user_more_infos (
-  user_id, occupation_id, educational_status, highest_degree, graduation_year, school_name, religion, marital_status, address
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING user_id;
 
 -- name: UpdateMoreInfoAboutThisUser :exec
 INSERT INTO user_more_infos (
@@ -246,10 +201,6 @@ SET occupation_id = EXCLUDED.occupation_id,
     address = EXCLUDED.address,
     updated_at = NOW();
 
--- name: GetUserIdByReferralCode :one
-SELECT id FROM users
-WHERE referral_code = $1 LIMIT 1;
-
 -- name: GetReferrerNameByCode :one
 SELECT id, first_name, last_name 
 FROM users
@@ -265,10 +216,6 @@ SELECT u.id, u.fake_id, u.username, u.email, u.phone, u.password_hash, u.account
        u.current_country, u.current_state, u.current_city, u.current_lga, u.current_ward, u.polling_unit_id, u.referral_code
 FROM users u
 WHERE u.email = $1 LIMIT 1;
-
--- name: GetUserPasswordHashByFakeID :one
-SELECT password_hash FROM users
-WHERE fake_id = $1 LIMIT 1;
 
 -- name: GetFakeIDByPhone :one
 SELECT fake_id FROM users
@@ -329,12 +276,6 @@ ON CONFLICT (user_id) DO UPDATE
 SET degree_certificate_url = EXCLUDED.degree_certificate_url,
     updated_at = NOW();
 
--- name: CheckReferralCodeExists :one
-SELECT EXISTS(
-    SELECT 1 FROM users
-    WHERE referral_code = $1
-);
-
 -- name: UpdateUserReferralCode :exec
 UPDATE users
 SET referral_code = $2,
@@ -365,4 +306,3 @@ WHERE nin = $1 LIMIT 1;
 -- name: GetFakeIDByUserID :one
 SELECT fake_id FROM users
 WHERE id = $1 LIMIT 1;
-

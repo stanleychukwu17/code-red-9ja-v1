@@ -88,7 +88,6 @@ func (q *Queries) CreateAssetFolder(ctx context.Context, arg CreateAssetFolderPa
 }
 
 const createMediaAsset = `-- name: CreateMediaAsset :one
-
 INSERT INTO media_assets (
   folder_id,
   name,
@@ -137,9 +136,6 @@ type CreateMediaAssetParams struct {
 	UploadedBy      pgtype.Int8 `json:"uploaded_by"`
 }
 
-// ============================================================================
-// MEDIA ASSETS QUERIES
-// ============================================================================
 func (q *Queries) CreateMediaAsset(ctx context.Context, arg CreateMediaAssetParams) (MediaAsset, error) {
 	row := q.db.QueryRow(ctx, createMediaAsset,
 		arg.FolderID,
@@ -251,33 +247,6 @@ SELECT id, folder_id, name, r2_key, public_url, file_type, extension, mime_type,
 
 func (q *Queries) GetMediaAssetByID(ctx context.Context, id int32) (MediaAsset, error) {
 	row := q.db.QueryRow(ctx, getMediaAssetByID, id)
-	var i MediaAsset
-	err := row.Scan(
-		&i.ID,
-		&i.FolderID,
-		&i.Name,
-		&i.R2Key,
-		&i.PublicUrl,
-		&i.FileType,
-		&i.Extension,
-		&i.MimeType,
-		&i.FileSizeBytes,
-		&i.Dimensions,
-		&i.DurationSeconds,
-		&i.Tags,
-		&i.UploadedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getMediaAssetByKey = `-- name: GetMediaAssetByKey :one
-SELECT id, folder_id, name, r2_key, public_url, file_type, extension, mime_type, file_size_bytes, dimensions, duration_seconds, tags, uploaded_by, created_at, updated_at FROM media_assets WHERE r2_key = $1
-`
-
-func (q *Queries) GetMediaAssetByKey(ctx context.Context, r2Key string) (MediaAsset, error) {
-	row := q.db.QueryRow(ctx, getMediaAssetByKey, r2Key)
 	var i MediaAsset
 	err := row.Scan(
 		&i.ID,
@@ -457,131 +426,4 @@ func (q *Queries) ListSubFolders(ctx context.Context, parentID pgtype.Int4) ([]A
 		return nil, err
 	}
 	return items, nil
-}
-
-const searchAssetFolders = `-- name: SearchAssetFolders :many
-SELECT id, name, slug, parent_id, r2_prefix, description, created_by, created_at, updated_at FROM asset_folders
-WHERE 
-  name ILIKE '%' || $2::text || '%'
-  OR description ILIKE '%' || $2::text || '%'
-ORDER BY name ASC
-LIMIT $1
-`
-
-type SearchAssetFoldersParams struct {
-	Limit  int32  `json:"limit"`
-	Search string `json:"search"`
-}
-
-func (q *Queries) SearchAssetFolders(ctx context.Context, arg SearchAssetFoldersParams) ([]AssetFolder, error) {
-	rows, err := q.db.Query(ctx, searchAssetFolders, arg.Limit, arg.Search)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AssetFolder
-	for rows.Next() {
-		var i AssetFolder
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Slug,
-			&i.ParentID,
-			&i.R2Prefix,
-			&i.Description,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchMediaAssets = `-- name: SearchMediaAssets :many
-SELECT id, folder_id, name, r2_key, public_url, file_type, extension, mime_type, file_size_bytes, dimensions, duration_seconds, tags, uploaded_by, created_at, updated_at FROM media_assets
-WHERE
-  name ILIKE '%' || $1::text || '%'
-  OR $1::text = ANY(tags)
-ORDER BY id DESC
-LIMIT $2::int
-`
-
-type SearchMediaAssetsParams struct {
-	Query      string `json:"query"`
-	LimitCount int32  `json:"limit_count"`
-}
-
-func (q *Queries) SearchMediaAssets(ctx context.Context, arg SearchMediaAssetsParams) ([]MediaAsset, error) {
-	rows, err := q.db.Query(ctx, searchMediaAssets, arg.Query, arg.LimitCount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MediaAsset
-	for rows.Next() {
-		var i MediaAsset
-		if err := rows.Scan(
-			&i.ID,
-			&i.FolderID,
-			&i.Name,
-			&i.R2Key,
-			&i.PublicUrl,
-			&i.FileType,
-			&i.Extension,
-			&i.MimeType,
-			&i.FileSizeBytes,
-			&i.Dimensions,
-			&i.DurationSeconds,
-			&i.Tags,
-			&i.UploadedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const updateAssetFolder = `-- name: UpdateAssetFolder :one
-UPDATE asset_folders
-SET 
-  name = COALESCE($1, name),
-  description = COALESCE($2, description),
-  updated_at = NOW()
-WHERE id = $3
-RETURNING id, name, slug, parent_id, r2_prefix, description, created_by, created_at, updated_at
-`
-
-type UpdateAssetFolderParams struct {
-	Name        pgtype.Text `json:"name"`
-	Description pgtype.Text `json:"description"`
-	ID          int32       `json:"id"`
-}
-
-func (q *Queries) UpdateAssetFolder(ctx context.Context, arg UpdateAssetFolderParams) (AssetFolder, error) {
-	row := q.db.QueryRow(ctx, updateAssetFolder, arg.Name, arg.Description, arg.ID)
-	var i AssetFolder
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Slug,
-		&i.ParentID,
-		&i.R2Prefix,
-		&i.Description,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }

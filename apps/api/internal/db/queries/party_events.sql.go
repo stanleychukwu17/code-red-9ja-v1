@@ -89,21 +89,6 @@ func (q *Queries) CreatePartyEvent(ctx context.Context, arg CreatePartyEventPara
 	return i, err
 }
 
-const deletePartyEvent = `-- name: DeletePartyEvent :exec
-DELETE FROM party_events
-WHERE id = $1 AND party_id = $2
-`
-
-type DeletePartyEventParams struct {
-	ID      int64 `json:"id"`
-	PartyID int16 `json:"party_id"`
-}
-
-func (q *Queries) DeletePartyEvent(ctx context.Context, arg DeletePartyEventParams) error {
-	_, err := q.db.Exec(ctx, deletePartyEvent, arg.ID, arg.PartyID)
-	return err
-}
-
 const getPartyEventByID = `-- name: GetPartyEventByID :one
 SELECT id, party_id, chapter_id, tier, title, description, category, venue_name, location, is_virtual, virtual_url, starts_at, ends_at, status, created_by, created_at, updated_at FROM party_events
 WHERE id = $1 AND party_id = $2
@@ -261,75 +246,4 @@ func (q *Queries) ListPartyEvents(ctx context.Context, arg ListPartyEventsParams
 		return nil, err
 	}
 	return items, nil
-}
-
-const updatePartyEvent = `-- name: UpdatePartyEvent :one
-UPDATE party_events
-SET
-    title = COALESCE($3::varchar, title),
-    description = COALESCE($4::text, description),
-    category = COALESCE($5::varchar, category),
-    venue_name = COALESCE($6::varchar, venue_name),
-    location = COALESCE($7::text, location),
-    is_virtual = COALESCE($8::boolean, is_virtual),
-    virtual_url = COALESCE($9::varchar, virtual_url),
-    starts_at = COALESCE($10::timestamptz, starts_at),
-    ends_at = COALESCE($11::timestamptz, ends_at),
-    status = COALESCE($12::varchar, status),
-    updated_at = NOW()
-WHERE id = $1 AND party_id = $2
-RETURNING id, party_id, chapter_id, tier, title, description, category, venue_name, location, is_virtual, virtual_url, starts_at, ends_at, status, created_by, created_at, updated_at
-`
-
-type UpdatePartyEventParams struct {
-	ID          int64              `json:"id"`
-	PartyID     int16              `json:"party_id"`
-	Title       pgtype.Text        `json:"title"`
-	Description pgtype.Text        `json:"description"`
-	Category    pgtype.Text        `json:"category"`
-	VenueName   pgtype.Text        `json:"venue_name"`
-	Location    pgtype.Text        `json:"location"`
-	IsVirtual   pgtype.Bool        `json:"is_virtual"`
-	VirtualUrl  pgtype.Text        `json:"virtual_url"`
-	StartsAt    pgtype.Timestamptz `json:"starts_at"`
-	EndsAt      pgtype.Timestamptz `json:"ends_at"`
-	Status      pgtype.Text        `json:"status"`
-}
-
-func (q *Queries) UpdatePartyEvent(ctx context.Context, arg UpdatePartyEventParams) (PartyEvent, error) {
-	row := q.db.QueryRow(ctx, updatePartyEvent,
-		arg.ID,
-		arg.PartyID,
-		arg.Title,
-		arg.Description,
-		arg.Category,
-		arg.VenueName,
-		arg.Location,
-		arg.IsVirtual,
-		arg.VirtualUrl,
-		arg.StartsAt,
-		arg.EndsAt,
-		arg.Status,
-	)
-	var i PartyEvent
-	err := row.Scan(
-		&i.ID,
-		&i.PartyID,
-		&i.ChapterID,
-		&i.Tier,
-		&i.Title,
-		&i.Description,
-		&i.Category,
-		&i.VenueName,
-		&i.Location,
-		&i.IsVirtual,
-		&i.VirtualUrl,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.Status,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }

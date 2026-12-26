@@ -427,49 +427,6 @@ func (q *Queries) RequestAgentEarningsPayout(ctx context.Context, arg RequestAge
 	return i, err
 }
 
-const requestAgentEarningsPayoutByID = `-- name: RequestAgentEarningsPayoutByID :one
-UPDATE agent_earnings
-SET
-  status       = 'requested',
-  requested_at = NOW(),
-  updated_at   = NOW()
-WHERE id = $1 AND status IN ('pending', 'requested')
-RETURNING id, user_id, party_id, election_group_id, role_type, base_payment_kobo, earnings_allocation, results_score, updates_score, attendance_score, election_start_score, election_end_score, results_earned_kobo, updates_earned_kobo, attendance_earned_kobo, election_start_earned_kobo, election_end_earned_kobo, total_earned_kobo, status, calculated_at, requested_at, approved_at, paid_at, created_at, updated_at
-`
-
-func (q *Queries) RequestAgentEarningsPayoutByID(ctx context.Context, id int64) (AgentEarning, error) {
-	row := q.db.QueryRow(ctx, requestAgentEarningsPayoutByID, id)
-	var i AgentEarning
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.PartyID,
-		&i.ElectionGroupID,
-		&i.RoleType,
-		&i.BasePaymentKobo,
-		&i.EarningsAllocation,
-		&i.ResultsScore,
-		&i.UpdatesScore,
-		&i.AttendanceScore,
-		&i.ElectionStartScore,
-		&i.ElectionEndScore,
-		&i.ResultsEarnedKobo,
-		&i.UpdatesEarnedKobo,
-		&i.AttendanceEarnedKobo,
-		&i.ElectionStartEarnedKobo,
-		&i.ElectionEndEarnedKobo,
-		&i.TotalEarnedKobo,
-		&i.Status,
-		&i.CalculatedAt,
-		&i.RequestedAt,
-		&i.ApprovedAt,
-		&i.PaidAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const upsertAgentEarnings = `-- name: UpsertAgentEarnings :one
 INSERT INTO agent_earnings (
   user_id,

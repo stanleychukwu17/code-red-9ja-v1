@@ -155,32 +155,6 @@ func (q *Queries) DeleteNotification(ctx context.Context, arg DeleteNotification
 	return err
 }
 
-const getNotificationByID = `-- name: GetNotificationByID :one
-SELECT id, recipient_user_id, actor_user_id, party_id, category, type, priority, group_key, actor_count, metadata, read_at, created_at, updated_at FROM notifications
-WHERE id = $1 LIMIT 1
-`
-
-func (q *Queries) GetNotificationByID(ctx context.Context, id int64) (Notification, error) {
-	row := q.db.QueryRow(ctx, getNotificationByID, id)
-	var i Notification
-	err := row.Scan(
-		&i.ID,
-		&i.RecipientUserID,
-		&i.ActorUserID,
-		&i.PartyID,
-		&i.Category,
-		&i.Type,
-		&i.Priority,
-		&i.GroupKey,
-		&i.ActorCount,
-		&i.Metadata,
-		&i.ReadAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getNotificationPreferencesByUserID = `-- name: GetNotificationPreferencesByUserID :one
 
 SELECT user_id, in_app_enabled, email_enabled, sms_enabled, category_preferences, updated_at FROM notification_preferences

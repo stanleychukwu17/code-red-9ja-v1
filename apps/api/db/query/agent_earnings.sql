@@ -74,15 +74,6 @@ SET
 WHERE user_id = $1 AND election_group_id = $2 AND role_type = $3 AND status IN ('pending', 'requested')
 RETURNING *;
 
--- name: RequestAgentEarningsPayoutByID :one
-UPDATE agent_earnings
-SET
-  status       = 'requested',
-  requested_at = NOW(),
-  updated_at   = NOW()
-WHERE id = $1 AND status IN ('pending', 'requested')
-RETURNING *;
-
 -- name: ApproveAgentEarnings :one
 UPDATE agent_earnings
 SET

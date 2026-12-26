@@ -6,9 +6,6 @@ RETURNING *;
 -- name: GetPartyWalletByPartyID :one
 SELECT * FROM party_wallets WHERE party_id = $1;
 
--- name: GetPartyWalletByID :one
-SELECT * FROM party_wallets WHERE id = $1;
-
 -- name: GetPartyWalletByAccountReference :one
 SELECT * FROM party_wallets WHERE account_reference = $1;
 
@@ -57,4 +54,3 @@ SET balance_kobo = balance_kobo - $1,
     updated_at   = NOW()
 WHERE id = $2 AND balance_kobo >= $1
 RETURNING *;
-

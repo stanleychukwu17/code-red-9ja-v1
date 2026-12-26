@@ -61,20 +61,6 @@ func (q *Queries) AdminUpdateUser(ctx context.Context, arg AdminUpdateUserParams
 	return err
 }
 
-const checkReferralCodeExists = `-- name: CheckReferralCodeExists :one
-SELECT EXISTS(
-    SELECT 1 FROM users
-    WHERE referral_code = $1
-)
-`
-
-func (q *Queries) CheckReferralCodeExists(ctx context.Context, referralCode pgtype.Text) (bool, error) {
-	row := q.db.QueryRow(ctx, checkReferralCodeExists, referralCode)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const countAllUserPhoneNumbers = `-- name: CountAllUserPhoneNumbers :one
 SELECT COUNT(*) FROM users_phone_numbers
 WHERE user_id = $1
@@ -141,42 +127,6 @@ func (q *Queries) CreateCandidatePlaceholder(ctx context.Context, arg CreateCand
 	var i CreateCandidatePlaceholderRow
 	err := row.Scan(&i.ID, &i.FakeID)
 	return i, err
-}
-
-const createMoreInfoAboutThisUser = `-- name: CreateMoreInfoAboutThisUser :one
-INSERT INTO user_more_infos (
-  user_id, occupation_id, educational_status, highest_degree, graduation_year, school_name, religion, marital_status, address
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING user_id
-`
-
-type CreateMoreInfoAboutThisUserParams struct {
-	UserID            int64       `json:"user_id"`
-	OccupationID      pgtype.Int2 `json:"occupation_id"`
-	EducationalStatus pgtype.Text `json:"educational_status"`
-	HighestDegree     pgtype.Text `json:"highest_degree"`
-	GraduationYear    pgtype.Text `json:"graduation_year"`
-	SchoolName        pgtype.Text `json:"school_name"`
-	Religion          pgtype.Text `json:"religion"`
-	MaritalStatus     pgtype.Text `json:"marital_status"`
-	Address           pgtype.Text `json:"address"`
-}
-
-func (q *Queries) CreateMoreInfoAboutThisUser(ctx context.Context, arg CreateMoreInfoAboutThisUserParams) (int64, error) {
-	row := q.db.QueryRow(ctx, createMoreInfoAboutThisUser,
-		arg.UserID,
-		arg.OccupationID,
-		arg.EducationalStatus,
-		arg.HighestDegree,
-		arg.GraduationYear,
-		arg.SchoolName,
-		arg.Religion,
-		arg.MaritalStatus,
-		arg.Address,
-	)
-	var user_id int64
-	err := row.Scan(&user_id)
-	return user_id, err
 }
 
 const createPhoneNumber = `-- name: CreatePhoneNumber :one
@@ -781,42 +731,6 @@ func (q *Queries) GetUserIDByNIN(ctx context.Context, nin string) (int64, error)
 	return user_id, err
 }
 
-const getUserIdByReferralCode = `-- name: GetUserIdByReferralCode :one
-SELECT id FROM users
-WHERE referral_code = $1 LIMIT 1
-`
-
-func (q *Queries) GetUserIdByReferralCode(ctx context.Context, referralCode pgtype.Text) (int64, error) {
-	row := q.db.QueryRow(ctx, getUserIdByReferralCode, referralCode)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
-}
-
-const getUserNINByUserID = `-- name: GetUserNINByUserID :one
-SELECT id, user_id, nin FROM users_nin
-WHERE user_id = $1 LIMIT 1
-`
-
-func (q *Queries) GetUserNINByUserID(ctx context.Context, userID int64) (UsersNin, error) {
-	row := q.db.QueryRow(ctx, getUserNINByUserID, userID)
-	var i UsersNin
-	err := row.Scan(&i.ID, &i.UserID, &i.Nin)
-	return i, err
-}
-
-const getUserPasswordHashByFakeID = `-- name: GetUserPasswordHashByFakeID :one
-SELECT password_hash FROM users
-WHERE fake_id = $1 LIMIT 1
-`
-
-func (q *Queries) GetUserPasswordHashByFakeID(ctx context.Context, fakeID pgtype.Int8) (string, error) {
-	row := q.db.QueryRow(ctx, getUserPasswordHashByFakeID, fakeID)
-	var password_hash string
-	err := row.Scan(&password_hash)
-	return password_hash, err
-}
-
 const getUserPhoneNumbersByUserID = `-- name: GetUserPhoneNumbersByUserID :many
 SELECT id, user_id, owner_is_verified, phone, raw_input, phonecode, on_whatsapp, is_default, is_active FROM users_phone_numbers
 WHERE user_id = $1
@@ -1020,68 +934,6 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Sea
 		return nil, err
 	}
 	return items, nil
-}
-
-const seedUser = `-- name: SeedUser :one
-INSERT INTO users (
-  email, avatar, phone, username, password_hash, last_name, first_name, middle_name,
-  gender, date_of_birth, current_country, current_state, current_lga, current_city,
-  state_of_origin, voters_card_image,
-  account_status, party_id, is_politician, is_verified
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-RETURNING id
-`
-
-type SeedUserParams struct {
-	Email           pgtype.Text `json:"email"`
-	Avatar          pgtype.Text `json:"avatar"`
-	Phone           pgtype.Text `json:"phone"`
-	Username        pgtype.Text `json:"username"`
-	PasswordHash    string      `json:"password_hash"`
-	LastName        pgtype.Text `json:"last_name"`
-	FirstName       pgtype.Text `json:"first_name"`
-	MiddleName      pgtype.Text `json:"middle_name"`
-	Gender          pgtype.Text `json:"gender"`
-	DateOfBirth     pgtype.Date `json:"date_of_birth"`
-	CurrentCountry  int16       `json:"current_country"`
-	CurrentState    int16       `json:"current_state"`
-	CurrentLga      pgtype.Int4 `json:"current_lga"`
-	CurrentCity     pgtype.Int4 `json:"current_city"`
-	StateOfOrigin   pgtype.Int2 `json:"state_of_origin"`
-	VotersCardImage pgtype.Text `json:"voters_card_image"`
-	AccountStatus   pgtype.Text `json:"account_status"`
-	PartyID         pgtype.Int2 `json:"party_id"`
-	IsPolitician    pgtype.Bool `json:"is_politician"`
-	IsVerified      pgtype.Bool `json:"is_verified"`
-}
-
-func (q *Queries) SeedUser(ctx context.Context, arg SeedUserParams) (int64, error) {
-	row := q.db.QueryRow(ctx, seedUser,
-		arg.Email,
-		arg.Avatar,
-		arg.Phone,
-		arg.Username,
-		arg.PasswordHash,
-		arg.LastName,
-		arg.FirstName,
-		arg.MiddleName,
-		arg.Gender,
-		arg.DateOfBirth,
-		arg.CurrentCountry,
-		arg.CurrentState,
-		arg.CurrentLga,
-		arg.CurrentCity,
-		arg.StateOfOrigin,
-		arg.VotersCardImage,
-		arg.AccountStatus,
-		arg.PartyID,
-		arg.IsPolitician,
-		arg.IsVerified,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }
 
 const updateMoreInfoAboutThisUser = `-- name: UpdateMoreInfoAboutThisUser :exec
@@ -1312,22 +1164,6 @@ func (q *Queries) UpdateUserDegreeCertificateUrl(ctx context.Context, arg Update
 	return err
 }
 
-const updateUserFakeID = `-- name: UpdateUserFakeID :exec
-UPDATE users
-SET fake_id = $2
-WHERE id = $1
-`
-
-type UpdateUserFakeIDParams struct {
-	ID     int64       `json:"id"`
-	FakeID pgtype.Int8 `json:"fake_id"`
-}
-
-func (q *Queries) UpdateUserFakeID(ctx context.Context, arg UpdateUserFakeIDParams) error {
-	_, err := q.db.Exec(ctx, updateUserFakeID, arg.ID, arg.FakeID)
-	return err
-}
-
 const updateUserHasRole = `-- name: UpdateUserHasRole :exec
 UPDATE users
 SET has_role = $2,
@@ -1420,68 +1256,4 @@ type UpdateUserReferralCodeParams struct {
 func (q *Queries) UpdateUserReferralCode(ctx context.Context, arg UpdateUserReferralCodeParams) error {
 	_, err := q.db.Exec(ctx, updateUserReferralCode, arg.ID, arg.ReferralCode)
 	return err
-}
-
-const updateUserStatus = `-- name: UpdateUserStatus :exec
-UPDATE users
-SET account_status = $2
-WHERE id = $1
-`
-
-type UpdateUserStatusParams struct {
-	ID            int64       `json:"id"`
-	AccountStatus pgtype.Text `json:"account_status"`
-}
-
-func (q *Queries) UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error {
-	_, err := q.db.Exec(ctx, updateUserStatus, arg.ID, arg.AccountStatus)
-	return err
-}
-
-const updateUserVotersCard = `-- name: UpdateUserVotersCard :exec
-UPDATE users
-SET voters_card_image = $2, updated_at = NOW()
-WHERE id = $1
-`
-
-type UpdateUserVotersCardParams struct {
-	ID              int64       `json:"id"`
-	VotersCardImage pgtype.Text `json:"voters_card_image"`
-}
-
-func (q *Queries) UpdateUserVotersCard(ctx context.Context, arg UpdateUserVotersCardParams) error {
-	_, err := q.db.Exec(ctx, updateUserVotersCard, arg.ID, arg.VotersCardImage)
-	return err
-}
-
-const upsertUserPhoneNumber = `-- name: UpsertUserPhoneNumber :one
-INSERT INTO users_phone_numbers (user_id, phone, phonecode, raw_input, on_whatsapp, is_default)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (phone) DO UPDATE
-SET on_whatsapp = EXCLUDED.on_whatsapp,
-    is_active = true
-RETURNING id
-`
-
-type UpsertUserPhoneNumberParams struct {
-	UserID     int64       `json:"user_id"`
-	Phone      string      `json:"phone"`
-	Phonecode  string      `json:"phonecode"`
-	RawInput   string      `json:"raw_input"`
-	OnWhatsapp pgtype.Bool `json:"on_whatsapp"`
-	IsDefault  pgtype.Bool `json:"is_default"`
-}
-
-func (q *Queries) UpsertUserPhoneNumber(ctx context.Context, arg UpsertUserPhoneNumberParams) (int64, error) {
-	row := q.db.QueryRow(ctx, upsertUserPhoneNumber,
-		arg.UserID,
-		arg.Phone,
-		arg.Phonecode,
-		arg.RawInput,
-		arg.OnWhatsapp,
-		arg.IsDefault,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }

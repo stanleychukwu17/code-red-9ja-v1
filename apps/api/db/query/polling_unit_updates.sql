@@ -89,14 +89,6 @@ INSERT INTO polling_unit_with_issues_each (
 )
 ON CONFLICT (update_id, issue_option_id) DO NOTHING;
 
--- name: ResolvePollingUnitIssues :exec
-UPDATE polling_unit_with_issues_main
-SET 
-  is_active = false,
-  time_issue_ended = COALESCE(sqlc.narg(time_issue_ended), NOW()),
-  resolution_notes = COALESCE(sqlc.narg(resolution_notes), resolution_notes)
-WHERE id = ANY(sqlc.arg('issue_ids')::bigint[]);
-
 -- name: ListActivePollingUnitIssues :many
 SELECT 
   pui.id,

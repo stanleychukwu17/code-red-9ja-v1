@@ -119,46 +119,6 @@ func (q *Queries) GetOfficeByName(ctx context.Context, name string) (Office, err
 	return i, err
 }
 
-const listContestedOffices = `-- name: ListContestedOffices :many
-SELECT id, name, category, election, scope, rank, instances_count, inec_election_type_id, is_contested, parent_office_id, appointing_office_id, created_at, updated_at FROM offices
-WHERE is_contested = true
-ORDER BY rank ASC
-`
-
-func (q *Queries) ListContestedOffices(ctx context.Context) ([]Office, error) {
-	rows, err := q.db.Query(ctx, listContestedOffices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Office
-	for rows.Next() {
-		var i Office
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Category,
-			&i.Election,
-			&i.Scope,
-			&i.Rank,
-			&i.InstancesCount,
-			&i.InecElectionTypeID,
-			&i.IsContested,
-			&i.ParentOfficeID,
-			&i.AppointingOfficeID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listOffices = `-- name: ListOffices :many
 SELECT id, name, category, election, scope, rank, instances_count, inec_election_type_id, is_contested, parent_office_id, appointing_office_id, created_at, updated_at FROM offices
 ORDER BY rank ASC
@@ -166,46 +126,6 @@ ORDER BY rank ASC
 
 func (q *Queries) ListOffices(ctx context.Context) ([]Office, error) {
 	rows, err := q.db.Query(ctx, listOffices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Office
-	for rows.Next() {
-		var i Office
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Category,
-			&i.Election,
-			&i.Scope,
-			&i.Rank,
-			&i.InstancesCount,
-			&i.InecElectionTypeID,
-			&i.IsContested,
-			&i.ParentOfficeID,
-			&i.AppointingOfficeID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listOfficesByCategory = `-- name: ListOfficesByCategory :many
-SELECT id, name, category, election, scope, rank, instances_count, inec_election_type_id, is_contested, parent_office_id, appointing_office_id, created_at, updated_at FROM offices
-WHERE category = $1
-ORDER BY rank ASC
-`
-
-func (q *Queries) ListOfficesByCategory(ctx context.Context, category string) ([]Office, error) {
-	rows, err := q.db.Query(ctx, listOfficesByCategory, category)
 	if err != nil {
 		return nil, err
 	}

@@ -32,30 +32,8 @@ SELECT * FROM asset_folders
 WHERE parent_id = $1
 ORDER BY name ASC;
 
--- name: SearchAssetFolders :many
-SELECT * FROM asset_folders
-WHERE 
-  name ILIKE '%' || sqlc.arg(search)::text || '%'
-  OR description ILIKE '%' || sqlc.arg(search)::text || '%'
-ORDER BY name ASC
-LIMIT $1;
-
 -- name: DeleteAssetFolder :exec
 DELETE FROM asset_folders WHERE id = $1;
-
--- name: UpdateAssetFolder :one
-UPDATE asset_folders
-SET 
-  name = COALESCE(sqlc.narg(name), name),
-  description = COALESCE(sqlc.narg(description), description),
-  updated_at = NOW()
-WHERE id = sqlc.arg(id)
-RETURNING *;
-
-
--- ============================================================================
--- MEDIA ASSETS QUERIES
--- ============================================================================
 
 -- name: CreateMediaAsset :one
 INSERT INTO media_assets (
@@ -93,9 +71,6 @@ RETURNING *;
 -- name: GetMediaAssetByID :one
 SELECT * FROM media_assets WHERE id = $1;
 
--- name: GetMediaAssetByKey :one
-SELECT * FROM media_assets WHERE r2_key = $1;
-
 -- name: ListMediaAssetsByFolder :many
 SELECT * FROM media_assets
 WHERE 
@@ -118,14 +93,6 @@ WHERE
   )
   AND (sqlc.narg(file_type)::text IS NULL OR file_type = sqlc.narg(file_type)::text)
   AND (sqlc.narg(search)::text IS NULL OR name ILIKE '%' || sqlc.narg(search)::text || '%');
-
--- name: SearchMediaAssets :many
-SELECT * FROM media_assets
-WHERE
-  name ILIKE '%' || sqlc.arg(query)::text || '%'
-  OR sqlc.arg(query)::text = ANY(tags)
-ORDER BY id DESC
-LIMIT sqlc.arg(limit_count)::int;
 
 -- name: DeleteMediaAsset :exec
 DELETE FROM media_assets WHERE id = $1;

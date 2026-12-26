@@ -23,11 +23,6 @@ SET name = $1, election_date = $2, active = $3, accepts_candidates = $4, accepts
 WHERE id = $6
 RETURNING *;
 
--- name: CountCandidatesInElectionGroup :one
-SELECT COUNT(*)::bigint
-FROM election_candidates ec
-WHERE ec.election_group_id = $1;
-
 -- name: CountParticipantsInElectionGroup :one
 SELECT (
   (SELECT COUNT(*) FROM election_candidates ec WHERE ec.election_group_id = $1)

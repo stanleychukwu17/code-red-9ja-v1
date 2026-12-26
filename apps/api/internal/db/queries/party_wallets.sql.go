@@ -185,27 +185,6 @@ func (q *Queries) GetPartyWalletByAccountReference(ctx context.Context, accountR
 	return i, err
 }
 
-const getPartyWalletByID = `-- name: GetPartyWalletByID :one
-SELECT id, party_id, account_reference, account_numbers, balance_kobo, currency_code, status, created_at, updated_at FROM party_wallets WHERE id = $1
-`
-
-func (q *Queries) GetPartyWalletByID(ctx context.Context, id int64) (PartyWallet, error) {
-	row := q.db.QueryRow(ctx, getPartyWalletByID, id)
-	var i PartyWallet
-	err := row.Scan(
-		&i.ID,
-		&i.PartyID,
-		&i.AccountReference,
-		&i.AccountNumbers,
-		&i.BalanceKobo,
-		&i.CurrencyCode,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getPartyWalletByPartyID = `-- name: GetPartyWalletByPartyID :one
 SELECT id, party_id, account_reference, account_numbers, balance_kobo, currency_code, status, created_at, updated_at FROM party_wallets WHERE party_id = $1
 `
