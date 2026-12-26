@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
-import { AlertTriangle, Award, Calendar, Camera, CheckCircle2, FileCode, FileText, HardDrive, Image as ImageIcon, MapPin, Phone, Play, ShieldAlert, User, X } from "lucide-react";
+import { AlertTriangle, Award, Calendar, Camera, Check, CheckCircle2, FileCode, FileText, HardDrive, Image as ImageIcon, MapPin, Phone, Play, ShieldAlert, User, Users, X } from "lucide-react";
 import { formatPhoneWithDashes } from "#/components/results-uploaded/PUAgentsContactModal";
 import { PreviewZoomableImage } from "#/components/results-uploaded/PreviewZoomableImage";
 import { useActiveParties } from "#/hooks/useActiveParties";
@@ -670,29 +670,67 @@ export function CollationSheetPreviewDialog({ row, onOpenChange }: CollationShee
               )}
             </section>
 
-            {/* Bottom: Supervisor Contact */}
-            <section className="px-5 py-4 mb-6 border-t border-border bg-card flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <User className="size-4 text-emerald-500 shrink-0" />
-                <span>Uploaded by</span>
-                <strong className="text-foreground font-semibold">
-                  {row.supervisor_name || "Unknown supervisor"}
-                </strong>
+                {/* Bottom: Supervisor card (matches PreviewAgentSubmissionsStrip) */}
+                <section className="px-5 py-4 mb-6 border-t border-border bg-card space-y-3 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Users className="size-4 text-emerald-500 shrink-0" />
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Uploaded by Supervisor
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <div className="inline-flex flex-col gap-2 rounded-md border border-sidebar-mobile bg-sidebar-mobile/50 px-4 py-2.5 shadow-xs">
+                      <div className="flex items-center gap-3">
+                        <div className="size-12 rounded-full bg-muted border border-border flex items-center justify-center shrink-0 text-muted-foreground">
+                          <User className="size-5" />
+                        </div>
+
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground leading-none">
+                            {row.form_type === "EC8B"
+                              ? "Ward Supervisor"
+                              : row.form_type === "EC8C"
+                                ? "LGA Supervisor"
+                                : "State Supervisor"}
+                          </p>
+                          <p className="text-xs font-semibold text-foreground truncate">
+                            {row.supervisor_name || "Unknown supervisor"}
+                          </p>
+                          <div className="flex items-center gap-2 pt-1 text-[10px] text-muted-foreground">
+                            {row.result_sheet_image_url && (
+                              <span className="inline-flex items-center gap-1">
+                                <Check className="size-3" />
+                                uploaded image
+                              </span>
+                            )}
+                            {row.result_sheet_video_url && (
+                              <span className="inline-flex items-center gap-1">
+                                <Check className="size-3" />
+                                uploaded video
+                              </span>
+                            )}
+                          </div>
+                          {row.supervisor_phone && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <a
+                                href={`tel:${row.supervisor_phone.replace(/\s+/g, "")}`}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-foreground hover:text-primary transition-colors tabular-nums"
+                              >
+                                <Phone className="size-2.5 shrink-0 text-primary" />
+                                <span>{formatPhoneWithDashes(row.supervisor_phone)}</span>
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
               </div>
-              {row.supervisor_phone && (
-                <a
-                  href={`tel:${row.supervisor_phone.replace(/\s+/g, "")}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:text-primary transition-colors tabular-nums"
-                >
-                  <Phone className="size-3 text-primary" />
-                  {formatPhoneWithDashes(row.supervisor_phone)}
-                </a>
-              )}
-            </section>
-          </div>
-        )
+              )
         }
-      </DialogContent>
-    </Dialog>
-  );
+            </DialogContent>
+          </Dialog>
+        );
 }
