@@ -358,7 +358,7 @@ export function CollationResultsTabView({ formType, title, description }: Collat
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 flex-1 min-h-0 overflow-hidden">
-              <div className="lg:col-span-2 bg-muted/40 min-h-[360px] flex">
+              <div className="lg:col-span-2 bg-muted/40 min-h-90 flex">
                 <PreviewZoomableImage
                   src={previewRow.result_sheet_image_url}
                   alt={`${previewRow.form_type} result sheet`}

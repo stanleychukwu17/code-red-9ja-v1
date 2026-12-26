@@ -63,7 +63,6 @@ export function ResultSheetPreviewDialog({ data, onOpenChange }: ResultSheetPrev
   const [selectedAgent, setSelectedAgent] = useState<any>(null);
 
 
-
   // Load this polling unit's agents and whichever result (INEC or final) the modal doesn't already have
   const fetchPUDetails = useServerFn(getPollingUnitResultDetails);
   const { data: puDetailsRes } = useQuery({

@@ -142,7 +142,7 @@ export function Ec8aDeclaredFiguresCard({ ballotCounts, onBallotCountsChange, pa
             {Array.from({ length: 18 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-[68px] rounded-lg border border-c-10 bg-c-5 animate-pulse"
+                className="h-17 rounded-lg border border-c-10 bg-c-5 animate-pulse"
               />
             ))}
           </div>
