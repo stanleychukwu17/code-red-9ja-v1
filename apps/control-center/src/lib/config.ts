@@ -75,6 +75,7 @@ export const API_URL = {
   controlCenterIncidents: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/incidents`, query),
   resultsUploadedList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded`, query),
   resultsUploadedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/summary`, query),
+  resultsUploadedFlaggedSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/flagged-summary`, query),
   collationResultsSummary: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/summary`, query),
   collationStateBreakdown: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/state-breakdown`, query),
   collationResultsList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results`, query),
@@ -118,6 +119,7 @@ export const QUERY_KEYS = {
   },
   resultsUploaded: {
     summary: ["results-uploaded-summary"],
+    flaggedSummary: ["results-uploaded-flagged-summary"],
     finalResults: ["final-uploaded-results"],
     inecResults: ["inec-uploaded-results"],
     agentsNotUploaded: ["agents-not-uploaded-polling-units"],

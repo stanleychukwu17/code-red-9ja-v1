@@ -231,15 +231,23 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
 		return
 	}
+	// Read page cursor and size
 	cursor := utils.ParsePositiveQueryIntPtr[int64](q, "cursor")
 	limit := int32(30)
 	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
 		limit = *l
 	}
 
+	// Filter to disputed sheets if flagged=true
 	var statuses []string
 	if q.Get("flagged") == "true" {
 		statuses = []string{"disputed"}
+	}
+
+	// Read optional dispute code filter
+	var disputeCode *string
+	if raw := strings.TrimSpace(q.Get("dispute_code")); raw != "" {
+		disputeCode = &raw
 	}
 
 	// Keep the area filters inside the user's allowed area
@@ -248,12 +256,13 @@ func (h *Handler) GetInecUploadedResults(w http.ResponseWriter, r *http.Request)
 
 	// Get this page of INEC uploaded results
 	page, err := h.service.ListInecUploadedResults(r.Context(), controlcenterservice.ListInecUploadedResultsParams{
-		ElectionID: *electionID,
-		PartyID:    access.EffectiveDataPartyID(),
-		Geo:        geo,
-		Statuses:   statuses,
-		Cursor:     cursor,
-		Limit:      limit,
+		ElectionID:  *electionID,
+		PartyID:     access.EffectiveDataPartyID(),
+		Geo:         geo,
+		Statuses:    statuses,
+		DisputeCode: disputeCode,
+		Cursor:      cursor,
+		Limit:       limit,
 	})
 
 	if err != nil {
@@ -891,4 +900,45 @@ func (h *Handler) GetCollationSupervisors(w http.ResponseWriter, r *http.Request
 	}
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Supervisors fetched", data)
+}
+
+// GetFlaggedSummary returns pre-aggregated flagged counts and per-code breakdown from rollup tables.
+func (h *Handler) GetFlaggedSummary(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+	q := r.URL.Query()
+
+	// Read the election ID
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Read source (inec or agent)
+	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
+	if source == "" {
+		source = "inec"
+	}
+	if source != "inec" && source != "agent" {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be inec or agent")
+		return
+	}
+
+	// Apply the user's area filters
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Load flagged counts from the service
+	res, err := h.service.GetFlaggedSummary(r.Context(), controlcenterservice.FlaggedSummaryParams{
+		ElectionGroupID: access.ElectionGroupID,
+		ElectionID:      *electionID,
+		PartyID:         access.EffectiveDataPartyID(),
+		Source:          source,
+		Geo:             geo,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch flagged summary")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Flagged summary fetched", res)
 }

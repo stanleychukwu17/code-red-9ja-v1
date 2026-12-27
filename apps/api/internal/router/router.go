@@ -663,6 +663,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/incidents", controlCenterHandler.GetIncidents)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded", controlCenterHandler.GetFinalUploadedResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/summary", controlCenterHandler.GetResultsUploadedSummary)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/flagged-summary", controlCenterHandler.GetFlaggedSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/summary", controlCenterHandler.GetCollationResultsSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/state-breakdown", controlCenterHandler.GetCollationStateBreakdown)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/rollup-comparison", controlCenterHandler.GetCollationRollupComparison)

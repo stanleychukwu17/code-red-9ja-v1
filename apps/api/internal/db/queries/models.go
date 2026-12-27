@@ -299,6 +299,27 @@ type ElectionCandidate struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type ElectionFlagCodeRollup struct {
+	ElectionID      int32              `json:"election_id"`
+	ElectionGroupID int32              `json:"election_group_id"`
+	Source          string             `json:"source"`
+	PartyID         int16              `json:"party_id"`
+	ScopeType       string             `json:"scope_type"`
+	ScopeID         int32              `json:"scope_id"`
+	FlagCategory    string             `json:"flag_category"`
+	FlagCode        string             `json:"flag_code"`
+	PuCount         int32              `json:"pu_count"`
+	LostPuCount     int32              `json:"lost_pu_count"`
+	WonPuCount      int32              `json:"won_pu_count"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ElectionFlagRollupParty struct {
+	ElectionID int32              `json:"election_id"`
+	PartyID    int16              `json:"party_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type ElectionGroup struct {
 	ID                int32              `json:"id"`
 	FakeID            pgtype.Int8        `json:"fake_id"`

@@ -36,6 +36,7 @@ type InecUploadedResultsInput = OperationalQueryInput & {
   electionId?: number;
   matchesInec?: boolean;
   flagged?: boolean;
+  disputeCode?: string;
   puOutcome?: "concluded" | "disrupted";
   cursor?: number;
   limit?: number;
@@ -52,6 +53,7 @@ async function fetchInecResultsEndpoint(
       election_id: data.electionId,
       matches_inec: data.matchesInec,
       flagged: data.flagged,
+      dispute_code: data.disputeCode,
       pu_outcome: data.puOutcome,
       cursor: data.cursor,
       limit: data.limit,
@@ -348,6 +350,50 @@ export const getCollationRollupComparison = createServerFn({ method: "GET" })
       return response.json() as Promise<{ success?: boolean; message?: string; data?: CollationRollupComparisonData }>;
     } catch (error) {
       return { success: false, message: "Failed to fetch collation rollup comparison: " + (error as Error).message };
+    }
+  });
+
+export type FlagCodeSummaryItem = {
+  flag_category: "dispute" | "inec_mismatch" | "disruption";
+  flag_code: string;
+  pu_count: number;
+  lost_pu_count: number;
+  won_pu_count: number;
+};
+
+export type FlaggedSummaryData = {
+  source: "inec" | "agent";
+  scope_type: string;
+  uploaded_count: number;
+  flagged_count: number;
+  over_voting_count: number;
+  party_outcomes_ready: boolean;
+  codes: FlagCodeSummaryItem[];
+};
+
+type FlaggedSummaryInput = OperationalQueryInput & {
+  partyId: number;
+  electionId?: number;
+  source: "inec" | "agent";
+};
+
+// Get pre-aggregated flagged counts and per-code breakdown from rollup tables.
+export const getFlaggedSummary = createServerFn({ method: "GET" })
+  .inputValidator((data: FlaggedSummaryInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+        source: data.source,
+      });
+
+      const response = await apiFetch(API_URL.resultsUploadedFlaggedSummary(data.partyId, params));
+      return response.json() as Promise<{ success?: boolean; message?: string; data?: FlaggedSummaryData }>;
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch flagged summary: " + (error as Error).message,
+      };
     }
   });
 
