@@ -133,7 +133,39 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 		return nil, fmt.Errorf("failed deleting INEC results: %w", err)
 	}
 
-	if delFinal > 0 || delAgent > 0 || delInec > 0 {
+	// Delete collation result sheets (EC8B/EC8C/EC8D) for this election and party
+	delCollation, err := s.queries.ResetSimulatedCollationResults(ctx, queries.ResetSimulatedCollationResultsParams{
+		ElectionID: req.ElectionID,
+		PartyID:    req.PartyID,
+		StateIds:   req.StateIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting collation results: %w", err)
+	}
+
+	// Clear queued rollup dirty markers for this election/party (and shared INEC markers)
+	delDirtyQueue, err := s.queries.ResetElectionRollupDirtyQueue(ctx, queries.ResetElectionRollupDirtyQueueParams{
+		ElectionID: req.ElectionID,
+		PartyID:    req.PartyID,
+		StateIds:   req.StateIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed deleting rollup dirty queue rows: %w", err)
+	}
+
+	// Only wipe grabber logs and reset sync_status on a full-election reset (never delete the 1-to-1 inec_result_grabber row)
+	var delGrabberLogs int64
+	if len(req.StateIDs) == 0 {
+		delGrabberLogs, err = s.queries.ResetINECResultGrabberLogs(ctx, req.ElectionID)
+		if err != nil {
+			return nil, fmt.Errorf("failed deleting INEC grabber logs: %w", err)
+		}
+		if err := s.queries.ResetINECResultGrabberStatus(ctx, req.ElectionID); err != nil {
+			return nil, fmt.Errorf("failed resetting INEC grabber status: %w", err)
+		}
+	}
+
+	if delFinal > 0 || delAgent > 0 || delInec > 0 || delCollation > 0 || delDirtyQueue > 0 || delGrabberLogs > 0 {
 		rollupSvc := election_rollups.NewService(s.pool)
 		if err := rollupSvc.ClearElectionRollups(ctx, req.ElectionID, req.PartyID); err != nil {
 			slog.Warn("results sim: failed clearing election rollups", "election_id", req.ElectionID, "err", err)
@@ -144,13 +176,19 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 			"polling_unit_result_scores",
 			"inec_polling_unit_results",
 			"inec_polling_unit_result_scores",
+			"collation_results",
+			"election_rollup_dirty_queue",
+			"inec_result_grabber_logs",
 		})
 	}
 
 	return &ResetResultsSimulationResponse{
-		DeletedAgentResults: delAgent,
-		DeletedFinalResults: delFinal,
-		DeletedInecResults:  delInec,
+		DeletedAgentResults:     delAgent,
+		DeletedFinalResults:     delFinal,
+		DeletedInecResults:      delInec,
+		DeletedCollationResults: delCollation,
+		DeletedDirtyQueue:       delDirtyQueue,
+		DeletedGrabberLogs:      delGrabberLogs,
 	}, nil
 }
 

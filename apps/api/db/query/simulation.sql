@@ -262,3 +262,26 @@ WHERE election_id = sqlc.arg('election_id')
 DELETE FROM inec_polling_unit_results
 WHERE election_id = sqlc.arg('election_id')
   AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));
+
+-- name: ResetSimulatedCollationResults :execrows
+DELETE FROM collation_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));
+
+-- name: ResetElectionRollupDirtyQueue :execrows
+DELETE FROM election_rollup_dirty_queue
+WHERE election_id = sqlc.arg('election_id')
+  AND (party_id = sqlc.arg('party_id') OR source = 'inec')
+  AND (COALESCE(array_length(sqlc.narg('state_ids')::smallint[], 1), 0) = 0 OR state_id = ANY(sqlc.narg('state_ids')::smallint[]));
+
+-- name: ResetINECResultGrabberLogs :execrows
+DELETE FROM inec_result_grabber_logs
+WHERE election_id = sqlc.arg('election_id');
+
+-- name: ResetINECResultGrabberStatus :exec
+UPDATE inec_result_grabber
+SET sync_status = 'pending',
+    sync_error_message = NULL,
+    updated_at = NOW()
+WHERE election_id = sqlc.arg('election_id');

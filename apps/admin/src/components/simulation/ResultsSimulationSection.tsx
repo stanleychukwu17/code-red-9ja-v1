@@ -201,7 +201,7 @@ export function ResultsSimulationSection({
       setLastRun(null);
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
       toast.success(
-        `Reset ${data.deleted_agent_results} agent, ${data.deleted_final_results} final, and ${data.deleted_inec_results} INEC results`,
+        `Reset ${data.deleted_agent_results} agent, ${data.deleted_final_results} final, ${data.deleted_inec_results} INEC, ${data.deleted_collation_results} collation, ${data.deleted_dirty_queue} dirty-queue, and ${data.deleted_grabber_logs} grabber log rows`,
       );
     },
     onError: (err: any) => toast.error(err?.message || "Reset failed"),

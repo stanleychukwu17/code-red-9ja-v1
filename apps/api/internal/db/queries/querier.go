@@ -489,7 +489,11 @@ type Querier interface {
 	RemoveUserFromCampaignGroups(ctx context.Context, arg RemoveUserFromCampaignGroupsParams) ([]int64, error)
 	RemoveUserRole(ctx context.Context, arg RemoveUserRoleParams) error
 	RequestAgentEarningsPayout(ctx context.Context, arg RequestAgentEarningsPayoutParams) (AgentEarning, error)
+	ResetElectionRollupDirtyQueue(ctx context.Context, arg ResetElectionRollupDirtyQueueParams) (int64, error)
+	ResetINECResultGrabberLogs(ctx context.Context, electionID int32) (int64, error)
+	ResetINECResultGrabberStatus(ctx context.Context, electionID int32) error
 	ResetPartyLogo(ctx context.Context, id int16) error
+	ResetSimulatedCollationResults(ctx context.Context, arg ResetSimulatedCollationResultsParams) (int64, error)
 	ResetSimulatedFinalResults(ctx context.Context, arg ResetSimulatedFinalResultsParams) (int64, error)
 	ResetSimulatedInecResults(ctx context.Context, arg ResetSimulatedInecResultsParams) (int64, error)
 	ResetSimulatedPollingUnitResults(ctx context.Context, arg ResetSimulatedPollingUnitResultsParams) (int64, error)

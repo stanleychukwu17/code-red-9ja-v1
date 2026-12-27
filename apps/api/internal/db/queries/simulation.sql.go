@@ -596,6 +596,74 @@ func (q *Queries) ListSimulationSupervisorsByScope(ctx context.Context, arg List
 	return items, nil
 }
 
+const resetElectionRollupDirtyQueue = `-- name: ResetElectionRollupDirtyQueue :execrows
+DELETE FROM election_rollup_dirty_queue
+WHERE election_id = $1
+  AND (party_id = $2 OR source = 'inec')
+  AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR state_id = ANY($3::smallint[]))
+`
+
+type ResetElectionRollupDirtyQueueParams struct {
+	ElectionID int32   `json:"election_id"`
+	PartyID    int16   `json:"party_id"`
+	StateIds   []int16 `json:"state_ids"`
+}
+
+func (q *Queries) ResetElectionRollupDirtyQueue(ctx context.Context, arg ResetElectionRollupDirtyQueueParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetElectionRollupDirtyQueue, arg.ElectionID, arg.PartyID, arg.StateIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetINECResultGrabberLogs = `-- name: ResetINECResultGrabberLogs :execrows
+DELETE FROM inec_result_grabber_logs
+WHERE election_id = $1
+`
+
+func (q *Queries) ResetINECResultGrabberLogs(ctx context.Context, electionID int32) (int64, error) {
+	result, err := q.db.Exec(ctx, resetINECResultGrabberLogs, electionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetINECResultGrabberStatus = `-- name: ResetINECResultGrabberStatus :exec
+UPDATE inec_result_grabber
+SET sync_status = 'pending',
+    sync_error_message = NULL,
+    updated_at = NOW()
+WHERE election_id = $1
+`
+
+func (q *Queries) ResetINECResultGrabberStatus(ctx context.Context, electionID int32) error {
+	_, err := q.db.Exec(ctx, resetINECResultGrabberStatus, electionID)
+	return err
+}
+
+const resetSimulatedCollationResults = `-- name: ResetSimulatedCollationResults :execrows
+DELETE FROM collation_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND (COALESCE(array_length($3::smallint[], 1), 0) = 0 OR state_id = ANY($3::smallint[]))
+`
+
+type ResetSimulatedCollationResultsParams struct {
+	ElectionID int32   `json:"election_id"`
+	PartyID    int16   `json:"party_id"`
+	StateIds   []int16 `json:"state_ids"`
+}
+
+func (q *Queries) ResetSimulatedCollationResults(ctx context.Context, arg ResetSimulatedCollationResultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetSimulatedCollationResults, arg.ElectionID, arg.PartyID, arg.StateIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resetSimulatedFinalResults = `-- name: ResetSimulatedFinalResults :execrows
 DELETE FROM election_polling_unit_final_results
 WHERE election_id = $1

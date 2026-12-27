@@ -213,9 +213,12 @@ type ResetResultsSimulationRequest struct {
 }
 
 type ResetResultsSimulationResponse struct {
-	DeletedAgentResults int64 `json:"deleted_agent_results"`
-	DeletedFinalResults int64 `json:"deleted_final_results"`
-	DeletedInecResults  int64 `json:"deleted_inec_results"`
+	DeletedAgentResults     int64 `json:"deleted_agent_results"`
+	DeletedFinalResults     int64 `json:"deleted_final_results"`
+	DeletedInecResults      int64 `json:"deleted_inec_results"`
+	DeletedCollationResults int64 `json:"deleted_collation_results"`
+	DeletedDirtyQueue       int64 `json:"deleted_dirty_queue"`
+	DeletedGrabberLogs      int64 `json:"deleted_grabber_logs"`
 }
 
 type RebuildRollupsRequest struct {

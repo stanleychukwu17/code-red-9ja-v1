@@ -224,6 +224,9 @@ export type ResetResultsSimulationResponse = {
   deleted_agent_results: number;
   deleted_final_results: number;
   deleted_inec_results: number;
+  deleted_collation_results: number;
+  deleted_dirty_queue: number;
+  deleted_grabber_logs: number;
 };
 
 export type RebuildRollupsResponse = {
