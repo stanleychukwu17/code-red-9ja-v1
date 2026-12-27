@@ -21,6 +21,9 @@ const COLLATION_SUB_LINKS = [
   { label: "Ward (EC8B)", slug: "ward" },
   { label: "LGA (EC8C)", slug: "lga" },
   { label: "State (EC8D)", slug: "state" },
+  { label: "Agents ward sum", slug: "ward-sum" },
+  { label: "Agent lga sum", slug: "lga-sum" },
+  { label: "Agent state sum", slug: "state-sum" },
 ];
 
 // Shared page layout with summary cards and tabs for collation results.

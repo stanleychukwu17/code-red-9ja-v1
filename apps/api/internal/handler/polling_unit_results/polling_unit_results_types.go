@@ -78,6 +78,7 @@ type resultFigureDetail struct {
 	OfficerName         string                  `json:"officer_name"`
 	HasOfficerSignature bool                    `json:"has_officer_signature"`
 	ResultSheetImageURL string                  `json:"result_sheet_image_url"`
+	ResultSheetVideoURL string                  `json:"result_sheet_video_url"`
 	AIConfidenceScore   *float64                `json:"ai_confidence_score"`
 	MatchesAgent        *bool                   `json:"matches_agent"`
 	MatchesINEC         *bool                   `json:"matches_inec"`

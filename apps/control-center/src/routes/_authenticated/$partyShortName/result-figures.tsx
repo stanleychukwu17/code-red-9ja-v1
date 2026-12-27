@@ -20,6 +20,7 @@ export const Route = createFileRoute("/_authenticated/$partyShortName/result-fig
   component: ResultFiguresLayout,
 });
 
+// Tabs at the top of Result Figures
 const RESULT_FIGURES_TABS = [
   { label: "Overview", slug: "" },
   { label: "Candidates", slug: "candidates" },
@@ -27,6 +28,7 @@ const RESULT_FIGURES_TABS = [
   { label: "Operations", slug: "operations" },
 ];
 
+// Shared page shell for Result Figures
 function ResultFiguresLayout() {
   const { pathname } = useLocation();
   const { party } = useUserParty();

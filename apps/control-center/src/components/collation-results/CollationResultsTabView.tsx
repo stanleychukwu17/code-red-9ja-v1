@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useIntersectionObserver } from "usehooks-ts";
 import { FileSpreadsheet } from "lucide-react";
 import { ResultsPageHeader } from "#/components/results-uploaded/ResultsPageHeader";
+import { CollationAreasNotUploadedView } from "./CollationAreasNotUploadedView";
 import { CollationResultCard } from "./CollationResultCard";
 import { CollationSheetPreviewDialog } from "./CollationSheetPreviewDialog";
 import { useElection } from "#/hooks/useElection";
@@ -73,13 +74,14 @@ type CollationResultsPageResponse = {
   };
 };
 
-type QuickFilter = "all" | "disputed" | "agent_mismatch" | "inec_mismatch";
+type QuickFilter = "all" | "disputed" | "agent_mismatch" | "inec_mismatch" | "not_uploaded";
 
 const QUICK_FILTERS: { id: QuickFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "disputed", label: "Disputed" },
   { id: "agent_mismatch", label: "Agent Mismatch" },
   { id: "inec_mismatch", label: "INEC Mismatch" },
+  { id: "not_uploaded", label: "Areas not uploaded" },
 ];
 
 type CollationResultsTabViewProps = {
@@ -88,18 +90,70 @@ type CollationResultsTabViewProps = {
   description: string;
 };
 
-// Page view that lists uploaded collation forms for EC8B, EC8C, or EC8D.
+// Page view that switches between uploaded collation sheets and areas not uploaded for EC8B, EC8C, or EC8D.
 export function CollationResultsTabView({ formType, title, description }: CollationResultsTabViewProps) {
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+
+  const filterBar = (
+    <div className="flex flex-wrap items-center gap-2">
+      {QUICK_FILTERS.map((filter) => {
+        const active = quickFilter === filter.id;
+        return (
+          <button
+            key={filter.id}
+            type="button"
+            onClick={() => setQuickFilter(filter.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${active
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-card text-muted-foreground border-border hover:text-foreground"
+              }`}
+          >
+            {filter.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (quickFilter === "not_uploaded") {
+    return (
+      <CollationAreasNotUploadedView
+        formType={formType}
+        title={title}
+        description={description}
+        filterBar={filterBar}
+      />
+    );
+  }
+
+  return (
+    <CollationUploadedResultsView
+      formType={formType}
+      title={title}
+      description={description}
+      quickFilter={quickFilter}
+      filterBar={filterBar}
+    />
+  );
+}
+
+type CollationUploadedResultsViewProps = {
+  formType: CollationFormType;
+  title: string;
+  description: string;
+  quickFilter: Exclude<QuickFilter, "not_uploaded">;
+  filterBar: ReactNode;
+};
+
+// Lists uploaded collation sheets for the active filter with infinite scroll and full-screen preview.
+function CollationUploadedResultsView({ formType, title, description, quickFilter, filterBar }: CollationUploadedResultsViewProps) {
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
   const { activeLocationLabel, stateId, selectorType, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId } = useOperationalFilters();
 
-  // Selected filter button and image preview state.
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [previewRow, setPreviewRow] = useState<CollationResultRow | null>(null);
 
-  // Filters sent to the server when loading results.
   const queryFilters = {
     formType,
     electionGroupId: selectedGroup?.id,
@@ -112,12 +166,11 @@ export function CollationResultsTabView({ formType, title, description }: Collat
     lgaId,
     wardId,
     status: quickFilter === "disputed" ? ("disputed" as const) : undefined,
-
     matchesAgent: quickFilter === "agent_mismatch" ? false : undefined,
     matchesInec: quickFilter === "inec_mismatch" ? false : undefined,
   };
 
-  // Load collation results page by page as you scroll.
+  // Load collation sheets page by page
   const fetchResults = useServerFn(getCollationResults);
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery<CollationResultsPageResponse>({
     queryKey: [...QUERY_KEYS.collationResults.list, queryFilters],
@@ -130,7 +183,7 @@ export function CollationResultsTabView({ formType, title, description }: Collat
       },
     }),
     initialPageParam: 0,
-    getNextPageParam: (lastPage) => lastPage?.data?.has_more ? lastPage.data.next_cursor : undefined,
+    getNextPageParam: (lastPage) => (lastPage?.data?.has_more ? lastPage.data.next_cursor : undefined),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: RESULTS_STALE_TIME_MS,
   });
@@ -142,7 +195,6 @@ export function CollationResultsTabView({ formType, title, description }: Collat
     }
   }, [isIntersecting, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  // Combine all loaded pages into one list of rows.
   const rows = data ? data.pages.flatMap((page) => page?.data?.results ?? []) : [];
   const totalCount = data?.pages?.[0]?.data?.total ?? rows.length;
 
@@ -155,25 +207,7 @@ export function CollationResultsTabView({ formType, title, description }: Collat
         totalCount={totalCount}
       />
 
-      {/* Quick filter pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        {QUICK_FILTERS.map((filter) => {
-          const active = quickFilter === filter.id;
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              onClick={() => setQuickFilter(filter.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${active
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-card text-muted-foreground border-border hover:text-foreground"
-                }`}
-            >
-              {filter.label}
-            </button>
-          );
-        })}
-      </div>
+      {filterBar}
 
       {!selectedElection?.id ? (
         <div className="py-12 text-center text-sm text-red-600">
@@ -189,7 +223,7 @@ export function CollationResultsTabView({ formType, title, description }: Collat
           No {formType} collation sheets found for the selected filters.
         </div>
       ) : (
-        /* Grid of result cards */
+        // Grid of collation sheet cards
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {rows.map((row) => (
             <CollationResultCard
@@ -210,12 +244,14 @@ export function CollationResultsTabView({ formType, title, description }: Collat
       )}
 
       {/* Full-screen preview dialog */}
-      <CollationSheetPreviewDialog
-        row={previewRow}
-        onOpenChange={(open) => {
-          if (!open) setPreviewRow(null);
-        }}
-      />
+      {previewRow && (
+        <CollationSheetPreviewDialog
+          row={previewRow}
+          onOpenChange={(open) => {
+            if (!open) setPreviewRow(null);
+          }}
+        />
+      )}
     </div>
   );
 }

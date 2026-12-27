@@ -101,7 +101,6 @@ func (s *Service) GetResultsSimulationStats(ctx context.Context, req ResultsSimu
 	}, nil
 }
 
-// DONE:
 // ResetResultsSimulation deletes simulated final, agent, and INEC results for the requested election and optional states.
 func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSimulationRequest) (*ResetResultsSimulationResponse, error) {
 	// Delete simulated final PU results first to satisfy foreign-key ordering

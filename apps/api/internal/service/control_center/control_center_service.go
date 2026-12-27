@@ -1793,3 +1793,263 @@ func (s *Service) GetCollationRollupComparison(ctx context.Context, params Colla
 		Inec:      inecSnap,
 	}, nil
 }
+
+// ListCollationAreasNotUploaded returns cursor-paginated wards, LGAs, or states that do not have
+// a collation sheet uploaded yet for the given election, party, and form type.
+func (s *Service) ListCollationAreasNotUploaded(ctx context.Context, params ListCollationAreasNotUploadedParams) (*CollationAreasNotUploadedPage, error) {
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 30
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	// Default to the election's state when no state filter is set (keeps single-state elections clean)
+	stateID := params.Geo.StateID
+	if stateID == nil {
+		election, err := s.electionsService.GetElectionByID(ctx, params.ElectionID)
+		if err != nil {
+			return nil, err
+		}
+		if election.StateID.Valid {
+			v := election.StateID.Int16
+			stateID = &v
+		}
+	}
+
+	// Only pass LGA filter if we have any
+	var lgaIDs []int32
+	if len(params.Geo.LgaIDs) > 0 {
+		lgaIDs = params.Geo.LgaIDs
+	}
+
+	// Convert filters to Postgres types
+	pgStateID := utils.PgInt2FromPtrNullable(stateID)
+	pgLgaID := utils.PgInt4FromPtr(params.Geo.LgaID)
+	pgWardID := utils.PgInt4FromPtr(params.Geo.WardID)
+	pgCursor := utils.PgInt4FromPtr(params.Cursor)
+	fetchLimit := limit + 1
+
+	// Store rows and total count
+	items := make([]CollationAreaNotUploadedItem, 0, limit)
+	var total *int64
+
+	// Pick the right query for EC8B, EC8C, or EC8D
+	switch params.FormType {
+	case "EC8B":
+		// Load missing wards
+		rows, err := s.queries.ListWardsNotUploaded(ctx, queries.ListWardsNotUploadedParams{
+			ElectionID: params.ElectionID,
+			PartyID:    params.PartyID,
+			StateID:    pgStateID,
+			LgaIds:     lgaIDs,
+			LgaID:      pgLgaID,
+			WardID:     pgWardID,
+			Cursor:     pgCursor,
+			LimitVal:   fetchLimit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Shape ward rows into response items
+		for _, r := range rows {
+			items = append(items, CollationAreaNotUploadedItem{
+				ScopeID:           r.ScopeID,
+				StateID:           int16(r.StateID),
+				LgaID:             r.LgaID,
+				UnitName:          r.UnitName,
+				StateName:         r.StateName,
+				LgaName:           r.LgaName,
+				TotalPus:          r.TotalPus,
+				AgentEc8aUploaded: r.AgentEc8aUploaded,
+				InecEc8aUploaded:  r.InecEc8aUploaded,
+			})
+		}
+
+		// Count all missing wards on page 1
+		if params.Cursor == nil {
+			count, countErr := s.queries.CountWardsNotUploaded(ctx, queries.CountWardsNotUploadedParams{
+				ElectionID: params.ElectionID,
+				PartyID:    params.PartyID,
+				StateID:    pgStateID,
+				LgaIds:     lgaIDs,
+				LgaID:      pgLgaID,
+				WardID:     pgWardID,
+			})
+			if countErr != nil {
+				return nil, countErr
+			}
+			total = &count
+		}
+
+	case "EC8C":
+		rows, err := s.queries.ListLGAsNotUploaded(ctx, queries.ListLGAsNotUploadedParams{
+
+			ElectionID: params.ElectionID,
+			PartyID:    params.PartyID,
+			StateID:    pgStateID,
+			LgaIds:     lgaIDs,
+			LgaID:      pgLgaID,
+			Cursor:     pgCursor,
+			LimitVal:   fetchLimit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Shape LGA rows into response items
+		for _, r := range rows {
+			items = append(items, CollationAreaNotUploadedItem{
+				ScopeID:           r.ScopeID,
+				StateID:           int16(r.StateID),
+				UnitName:          r.UnitName,
+				StateName:         r.StateName,
+				TotalPus:          r.TotalPus,
+				AgentEc8aUploaded: r.AgentEc8aUploaded,
+				InecEc8aUploaded:  r.InecEc8aUploaded,
+			})
+		}
+
+		// Count all missing LGAs on page 1
+		if params.Cursor == nil {
+			count, countErr := s.queries.CountLGAsNotUploaded(ctx, queries.CountLGAsNotUploadedParams{
+				ElectionID: params.ElectionID,
+				PartyID:    params.PartyID,
+				StateID:    pgStateID,
+				LgaIds:     lgaIDs,
+				LgaID:      pgLgaID,
+			})
+			if countErr != nil {
+				return nil, countErr
+			}
+			total = &count
+		}
+
+	case "EC8D":
+		// Load missing states
+		rows, err := s.queries.ListStatesNotUploaded(ctx, queries.ListStatesNotUploadedParams{
+			ElectionID: params.ElectionID,
+			PartyID:    params.PartyID,
+			CountryID:  constants.NigeriaCountryID,
+			StateID:    pgStateID,
+			Cursor:     pgCursor,
+			LimitVal:   fetchLimit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		// Shape state rows into response items
+		for _, r := range rows {
+			items = append(items, CollationAreaNotUploadedItem{
+				ScopeID:           r.ScopeID,
+				StateID:           int16(r.ScopeID),
+				UnitName:          r.UnitName,
+				StateName:         r.StateName,
+				TotalPus:          r.TotalPus,
+				AgentEc8aUploaded: r.AgentEc8aUploaded,
+				InecEc8aUploaded:  r.InecEc8aUploaded,
+			})
+		}
+
+		// Count all missing states on page 1
+		if params.Cursor == nil {
+			count, countErr := s.queries.CountStatesNotUploaded(ctx, queries.CountStatesNotUploadedParams{
+				ElectionID: params.ElectionID,
+				PartyID:    params.PartyID,
+				CountryID:  constants.NigeriaCountryID,
+				StateID:    pgStateID,
+			})
+			if countErr != nil {
+				return nil, countErr
+			}
+			total = &count
+		}
+
+	default:
+		return nil, fmt.Errorf("invalid collation form_type: %s", params.FormType)
+	}
+
+	// Check if there is a next page
+	hasMore := len(items) > int(limit)
+	if hasMore {
+		items = items[:limit]
+	}
+
+	// Set cursor to the last item on this page
+	var nextCursor *int32
+	if hasMore && len(items) > 0 {
+		id := items[len(items)-1].ScopeID
+		nextCursor = &id
+	}
+
+	return &CollationAreasNotUploadedPage{
+		Total:      total,
+		Results:    items,
+		NextCursor: nextCursor,
+		HasMore:    hasMore,
+	}, nil
+}
+
+// GetCollationSupervisors returns Redis-cached supervisors assigned to a ward, LGA, or state
+// along with the next-tier supervisors for escalation.
+func (s *Service) GetCollationSupervisors(ctx context.Context, params CollationSupervisorsParams) (*CollationSupervisorsResponse, error) {
+	var supervisors []teamservice.TeamMemberItem
+	var parentSupervisors []teamservice.TeamMemberItem
+	var err error
+
+	switch params.FormType {
+	case "EC8B":
+		// Load ward supervisors for this ward (Redis-cached).
+		supervisors, err = s.teamService.GetWardSupervisors(ctx, params.PartyID, params.ElectionGroupID, 0, 0, params.ScopeID)
+		if err != nil {
+			return nil, err
+		}
+
+		// Also load LGA supervisors for escalation when the parent LGA ID is available.
+		if params.LgaID > 0 {
+			parentSupervisors, err = s.teamService.GetLgaSupervisors(ctx, params.PartyID, params.ElectionGroupID, 0, params.LgaID)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+	case "EC8C":
+		// Load LGA supervisors for this LGA (Redis-cached).
+		supervisors, err = s.teamService.GetLgaSupervisors(ctx, params.PartyID, params.ElectionGroupID, 0, params.ScopeID)
+		if err != nil {
+			return nil, err
+		}
+
+		// Also load state supervisors for escalation when the parent state ID is available.
+		if params.StateID > 0 {
+			parentSupervisors, err = s.teamService.GetStateSupervisors(ctx, params.PartyID, params.ElectionGroupID, params.StateID)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+	case "EC8D":
+		// Load state supervisors for this state (Redis-cached; no higher escalation tier).
+		supervisors, err = s.teamService.GetStateSupervisors(ctx, params.PartyID, params.ElectionGroupID, int16(params.ScopeID))
+		if err != nil {
+			return nil, err
+		}
+
+	default:
+		return nil, fmt.Errorf("invalid collation form_type: %s", params.FormType)
+	}
+
+	if supervisors == nil {
+		supervisors = []teamservice.TeamMemberItem{}
+	}
+	if parentSupervisors == nil {
+		parentSupervisors = []teamservice.TeamMemberItem{}
+	}
+
+	return &CollationSupervisorsResponse{
+		Supervisors:       supervisors,
+		ParentSupervisors: parentSupervisors,
+	}, nil
+}

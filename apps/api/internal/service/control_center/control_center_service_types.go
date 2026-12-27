@@ -200,6 +200,15 @@ type PUAgentsAndSupervisorsResponse struct {
 	WardSupervisors []teamservice.TeamMemberItem `json:"ward_supervisors"`
 }
 
+type CollationSupervisorsParams struct {
+	ElectionGroupID int32
+	PartyID         int16
+	FormType        string
+	ScopeID         int32
+	StateID         int16
+	LgaID           int32
+}
+
 type CollationSupervisorsResponse struct {
 	Supervisors       []teamservice.TeamMemberItem `json:"supervisors"`
 	ParentSupervisors []teamservice.TeamMemberItem `json:"parent_supervisors"`

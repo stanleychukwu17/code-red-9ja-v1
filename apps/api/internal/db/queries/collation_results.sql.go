@@ -68,6 +68,7 @@ WHERE ($1::smallint IS NULL OR l.state_id = $1::smallint)
     WHERE cr.election_id = $4::int
       AND cr.party_id = $5::smallint
       AND cr.form_type = 'EC8C'
+      AND cr.state_id = l.state_id
       AND cr.lga_id = l.id
   )
 `
@@ -138,6 +139,8 @@ WHERE ($1::smallint IS NULL OR w.state_id = $1::smallint)
     WHERE cr.election_id = $5::int
       AND cr.party_id = $6::smallint
       AND cr.form_type = 'EC8B'
+      AND cr.state_id = w.state_id
+      AND cr.lga_id = w.lga_id
       AND cr.ward_id = w.id
   )
 `
@@ -825,6 +828,7 @@ WHERE ($3::smallint IS NULL OR l.state_id = $3::smallint)
     WHERE cr.election_id = $1::int
       AND cr.party_id = $2::smallint
       AND cr.form_type = 'EC8C'
+      AND cr.state_id = l.state_id
       AND cr.lga_id = l.id
   )
   AND ($6::int IS NULL OR l.id > $6::int)
@@ -1131,6 +1135,8 @@ WHERE ($3::smallint IS NULL OR w.state_id = $3::smallint)
     WHERE cr.election_id = $1::int
       AND cr.party_id = $2::smallint
       AND cr.form_type = 'EC8B'
+      AND cr.state_id = w.state_id
+      AND cr.lga_id = w.lga_id
       AND cr.ward_id = w.id
   )
   AND ($7::int IS NULL OR w.id > $7::int)

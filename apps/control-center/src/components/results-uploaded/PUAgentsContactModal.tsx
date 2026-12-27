@@ -11,11 +11,25 @@ import { getControlCenterPUAgents } from "#/lib/server/agents";
 // Formats Nigerian E.164 (+2347031093799 -> +234-703-109-3799) or local (0703-109-3799) numbers for readability.
 export function formatPhoneWithDashes(phone: string): string {
   const cleaned = phone.replace(/[\s-]+/g, "");
+  if (/^\+2340\d{10}$/.test(cleaned)) {
+    const rest = cleaned.slice(5);
+    return `+234-${rest.slice(0, 3)}-${rest.slice(3, 6)}-${rest.slice(6)}`;
+  }
   if (/^\+234\d{10}$/.test(cleaned)) {
     return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 7)}-${cleaned.slice(7, 10)}-${cleaned.slice(10)}`;
   }
+  if (/^2340\d{10}$/.test(cleaned)) {
+    const rest = cleaned.slice(4);
+    return `+234-${rest.slice(0, 3)}-${rest.slice(3, 6)}-${rest.slice(6)}`;
+  }
+  if (/^234\d{10}$/.test(cleaned)) {
+    return `+${cleaned.slice(0, 3)}-${cleaned.slice(3, 6)}-${cleaned.slice(6, 9)}-${cleaned.slice(9)}`;
+  }
   if (/^0\d{10}$/.test(cleaned)) {
     return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 7)}-${cleaned.slice(7)}`;
+  }
+  if (/^\d{10}$/.test(cleaned)) {
+    return `0${cleaned.slice(0, 3)}-${cleaned.slice(3, 6)}-${cleaned.slice(6)}`;
   }
   return phone;
 }
@@ -26,7 +40,7 @@ type ContactListSectionProps = {
   emptyText: string;
 };
 
-function ContactListSection({ title, people, emptyText }: ContactListSectionProps) {
+export function ContactListSection({ title, people, emptyText }: ContactListSectionProps) {
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
 
   const handleCopy = (phone: string) => {

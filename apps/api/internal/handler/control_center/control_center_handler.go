@@ -793,3 +793,102 @@ func (h *Handler) GetCollationRollupComparison(w http.ResponseWriter, r *http.Re
 
 	h.utils.RespondSuccessData(w, http.StatusOK, "Collation rollup comparison fetched", result)
 }
+
+// GetCollationAreasNotUploaded returns cursor-paginated wards, LGAs, or states without an uploaded collation sheet.
+func (h *Handler) GetCollationAreasNotUploaded(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+	q := r.URL.Query()
+
+	// Read the election ID
+	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
+	if electionID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_id is required")
+		return
+	}
+
+	// Read the form type (EC8B, EC8C, or EC8D)
+	formType := strings.ToUpper(strings.TrimSpace(q.Get("form_type")))
+	if formType != "EC8B" && formType != "EC8C" && formType != "EC8D" {
+		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be EC8B, EC8C, or EC8D")
+		return
+	}
+
+	// Read page cursor and size
+	cursor := utils.ParsePositiveQueryIntPtr[int32](q, "cursor")
+	limit := int32(30)
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "limit"); l != nil {
+		limit = *l
+	}
+
+	// Apply the user's area filters
+	geo := h.resolveScopedFilters(r.Context(), access, q)
+
+	// Find areas that have not uploaded yet
+	page, err := h.service.ListCollationAreasNotUploaded(r.Context(), controlcenterservice.ListCollationAreasNotUploadedParams{
+		ElectionID: *electionID,
+		PartyID:    access.EffectiveDataPartyID(),
+		FormType:   formType,
+		Geo:        geo,
+		Cursor:     cursor,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch areas not uploaded")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Areas not uploaded fetched", page)
+}
+
+// GetCollationSupervisors returns assigned supervisors (and next-tier escalation supervisors) for a ward, LGA, or state.
+func (h *Handler) GetCollationSupervisors(w http.ResponseWriter, r *http.Request) {
+	access, _ := apimiddleware.GetControlCenterAccessFromContext(r.Context())
+	q := r.URL.Query()
+
+	// Read the election group ID
+	electionGroupID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
+	if electionGroupID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "election_group_id is required")
+		return
+	}
+
+	// Read the form type (EC8B, EC8C, or EC8D)
+	formType := strings.ToUpper(strings.TrimSpace(q.Get("form_type")))
+	if formType != "EC8B" && formType != "EC8C" && formType != "EC8D" {
+		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be EC8B, EC8C, or EC8D")
+		return
+	}
+
+	// Read the ward, LGA, or state ID
+	scopeID := utils.ParsePositiveQueryIntPtr[int32](q, "scope_id")
+	if scopeID == nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "scope_id is required")
+		return
+	}
+
+	// Read optional state and LGA IDs
+	var stateID int16
+	if s := utils.ParsePositiveQueryIntPtr[int16](q, "state_id"); s != nil {
+		stateID = *s
+	}
+	var lgaID int32
+	if l := utils.ParsePositiveQueryIntPtr[int32](q, "lga_id"); l != nil {
+		lgaID = *l
+	}
+
+	// Load the supervisors for this area
+	data, err := h.service.GetCollationSupervisors(r.Context(), controlcenterservice.CollationSupervisorsParams{
+		ElectionGroupID: *electionGroupID,
+		PartyID:         access.EffectiveDataPartyID(),
+		FormType:        formType,
+		ScopeID:         *scopeID,
+		StateID:         stateID,
+		LgaID:           lgaID,
+	})
+	if err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch supervisors")
+		return
+	}
+
+	h.utils.RespondSuccessData(w, http.StatusOK, "Supervisors fetched", data)
+}

@@ -303,3 +303,160 @@ WHERE cr.election_id = sqlc.arg('election_id')::int
   AND (sqlc.narg('status')::varchar IS NULL OR cr.status = sqlc.narg('status')::varchar)
   AND (sqlc.narg('matches_agent')::boolean IS NULL OR cr.matches_agent = sqlc.narg('matches_agent')::boolean)
   AND (sqlc.narg('matches_inec')::boolean IS NULL OR cr.matches_inec = sqlc.narg('matches_inec')::boolean);
+
+-- name: ListWardsNotUploaded :many
+SELECT
+  w.id::int AS scope_id,
+  w.state_id::int AS state_id,
+  w.lga_id::int AS lga_id,
+  w.name::text AS unit_name,
+  w.state_name::text AS state_name,
+  w.lga_name::text AS lga_name,
+  COALESCE(w.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM wards w
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = sqlc.arg('election_id')::int
+ AND ar.source = 'agent'
+ AND ar.party_id = sqlc.arg('party_id')::smallint
+ AND ar.scope_type = 'ward'
+ AND ar.scope_id = w.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = sqlc.arg('election_id')::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'ward'
+ AND ir.scope_id = w.id
+WHERE (sqlc.narg('state_id')::smallint IS NULL OR w.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR w.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR w.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR w.id = sqlc.narg('ward_id')::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8B'
+      AND cr.state_id = w.state_id
+      AND cr.lga_id = w.lga_id
+      AND cr.ward_id = w.id
+  )
+  AND (sqlc.narg('cursor')::int IS NULL OR w.id > sqlc.narg('cursor')::int)
+ORDER BY w.id ASC
+LIMIT sqlc.arg('limit_val')::int;
+
+-- name: CountWardsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM wards w
+WHERE (sqlc.narg('state_id')::smallint IS NULL OR w.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR w.lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR w.lga_id = sqlc.narg('lga_id')::int)
+  AND (sqlc.narg('ward_id')::int IS NULL OR w.id = sqlc.narg('ward_id')::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8B'
+      AND cr.state_id = w.state_id
+      AND cr.lga_id = w.lga_id
+      AND cr.ward_id = w.id
+  );
+
+-- name: ListLGAsNotUploaded :many
+SELECT
+  l.id::int AS scope_id,
+  l.state_id::int AS state_id,
+  l.name::text AS unit_name,
+  l.state_name::text AS state_name,
+  COALESCE(l.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM lgas l
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = sqlc.arg('election_id')::int
+ AND ar.source = 'agent'
+ AND ar.party_id = sqlc.arg('party_id')::smallint
+ AND ar.scope_type = 'lga'
+ AND ar.scope_id = l.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = sqlc.arg('election_id')::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'lga'
+ AND ir.scope_id = l.id
+WHERE (sqlc.narg('state_id')::smallint IS NULL OR l.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR l.id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR l.id = sqlc.narg('lga_id')::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8C'
+      AND cr.state_id = l.state_id
+      AND cr.lga_id = l.id
+  )
+  AND (sqlc.narg('cursor')::int IS NULL OR l.id > sqlc.narg('cursor')::int)
+ORDER BY l.id ASC
+LIMIT sqlc.arg('limit_val')::int;
+
+-- name: CountLGAsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM lgas l
+WHERE (sqlc.narg('state_id')::smallint IS NULL OR l.state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR l.id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('lga_id')::int IS NULL OR l.id = sqlc.narg('lga_id')::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8C'
+      AND cr.state_id = l.state_id
+      AND cr.lga_id = l.id
+  );
+
+-- name: ListStatesNotUploaded :many
+SELECT
+  s.id::int AS scope_id,
+  s.name::text AS unit_name,
+  s.name::text AS state_name,
+  COALESCE(s.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM c_states s
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = sqlc.arg('election_id')::int
+ AND ar.source = 'agent'
+ AND ar.party_id = sqlc.arg('party_id')::smallint
+ AND ar.scope_type = 'state'
+ AND ar.scope_id = s.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = sqlc.arg('election_id')::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'state'
+ AND ir.scope_id = s.id
+WHERE s.country_id = sqlc.arg('country_id')::smallint
+  AND (sqlc.narg('state_id')::smallint IS NULL OR s.id = sqlc.narg('state_id')::smallint)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8D'
+      AND cr.state_id = s.id
+  )
+  AND (sqlc.narg('cursor')::int IS NULL OR s.id > sqlc.narg('cursor')::int)
+ORDER BY s.id ASC
+LIMIT sqlc.arg('limit_val')::int;
+
+-- name: CountStatesNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM c_states s
+WHERE s.country_id = sqlc.arg('country_id')::smallint
+  AND (sqlc.narg('state_id')::smallint IS NULL OR s.id = sqlc.narg('state_id')::smallint)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = sqlc.arg('election_id')::int
+      AND cr.party_id = sqlc.arg('party_id')::smallint
+      AND cr.form_type = 'EC8D'
+      AND cr.state_id = s.id
+  );
