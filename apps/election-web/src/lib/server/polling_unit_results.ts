@@ -66,6 +66,7 @@ export type ResultFigureDetail = {
   officer_name: string;
   has_officer_signature: boolean;
   result_sheet_image_url: string;
+  result_sheet_video_url?: string;
   ai_confidence_score: number | null;
   matches_agent?: boolean | null;
   matches_inec?: boolean | null;

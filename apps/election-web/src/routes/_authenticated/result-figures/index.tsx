@@ -7,12 +7,14 @@ import { PageWrapper } from "#/components/Wrappers";
 import { useAssignments } from "#/hooks/useAssignments";
 import { useParties } from "#/hooks/useParties";
 import { QUERY_KEYS } from "#/lib/config";
-import { getResultFigures, type ResultFigureDetail } from "#/lib/server/polling_unit_results";
+import { getResultFigures } from "#/lib/server/polling_unit_results";
+import { ResultFiguresSummary } from "./components/ResultFiguresSummary";
+import { ResultFiguresElectionRequired, ResultFiguresEmpty, ResultFiguresError, ResultFiguresLoading, ResultFiguresMissingScope } from "./components/ResultFiguresStates";
 import { HeaderAccent } from "@repo/ui/components/header-accent";
 import { ScrollableNavTabs, type ScrollableTabItem } from "@repo/ui/components/custom/ScrollableNavTabs";
 import { FilterSelect } from "@repo/ui/components/selects/filter-select";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Clock, FileCheck, Landmark, Loader2, Map, MapPin } from "lucide-react";
+import { FileCheck, Landmark, Map, MapPin } from "lucide-react";
 import { TeamFilters, type TeamFilterValues } from "#/components/TeamFilters";
 
 export const Route = createFileRoute("/_authenticated/result-figures/")({
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/result-figures/")({
   component: ResultFiguresPage,
 });
 
+// Tabs the user can switch between
 const RESULT_FIGURES_TABS = [
   { id: "pu", label: "PU results", formType: "EC8A", icon: FileCheck },
   { id: "ward", label: "Ward results", formType: "EC8B", icon: MapPin },
@@ -29,6 +32,7 @@ const RESULT_FIGURES_TABS = [
 
 type ResultFiguresTabId = (typeof RESULT_FIGURES_TABS)[number]["id"];
 
+// Which tabs each role is allowed to see
 const ALLOWED_TABS_BY_ROLE: Record<string, ResultFiguresTabId[]> = {
   polling_agent: ["pu"],
   ward_election_supervisor: ["pu", "ward"],
@@ -36,6 +40,7 @@ const ALLOWED_TABS_BY_ROLE: Record<string, ResultFiguresTabId[]> = {
   state_election_supervisor: ["pu", "ward", "lga", "state"],
 };
 
+// Main page showing result totals
 function ResultFiguresPage() {
   const navigate = useNavigate();
   const { hasActiveAssignment, supervisorAssignment, pollingUnitAssignment, role_type, electionGroupId, elections, isLoading } = useAssignments();
@@ -262,37 +267,20 @@ function ResultFiguresPage() {
 
         {/* Figures Content */}
         {!numericElectionId ? (
-          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-6 text-center">
-            <p className="text-sm font-medium text-destructive">
-              {elections.length === 0
-                ? "No eligible elections found for your assignment."
-                : "Please select an election above to view the result uploaded."}
-            </p>
-          </div>
+          <ResultFiguresElectionRequired hasElections={elections.length > 0} />
         ) : activeScopeId <= 0 ? (
-          <div className="rounded-2xl border border-border bg-card p-8 text-center">
-            <p className="text-sm text-muted-foreground">Select a {missingScopeLabel} above to view result figures.</p>
-          </div>
+          <ResultFiguresMissingScope missingScopeLabel={missingScopeLabel} />
         ) : isFiguresLoading ? (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card p-10 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            <span className="text-sm">Loading result figures...</span>
-          </div>
+          <ResultFiguresLoading />
         ) : isFiguresError ? (
-          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-6 text-center">
-            <p className="text-sm font-medium text-destructive">
-              {(figuresError as Error)?.message || "Failed to load result figures"}
-            </p>
-          </div>
+          <ResultFiguresError message={(figuresError as Error)?.message} />
         ) : !figuresRes?.found || !figuresRes.result ? (
-          <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-1">
-            <p className="text-sm font-semibold text-foreground">No result uploaded yet</p>
-            <p className="text-xs text-muted-foreground">
-              {figuresRes?.is_rollup
-                ? `Once polling unit EC8A sheets are uploaded and rolled up for this ${figuresRes.scope_type ?? missingScopeLabel}, the totals will appear here.`
-                : `Once a ${figuresRes?.form_type ?? "result"} sheet is uploaded and extracted for this ${missingScopeLabel}, the totals will appear here.`}
-            </p>
-          </div>
+          <ResultFiguresEmpty
+            isRollup={figuresRes?.is_rollup}
+            scopeType={figuresRes?.scope_type}
+            formType={figuresRes?.form_type}
+            missingScopeLabel={missingScopeLabel}
+          />
         ) : (
           <ResultFiguresSummary
             formType={figuresRes.form_type}
@@ -305,126 +293,5 @@ function ResultFiguresPage() {
         )}
       </div>
     </PageWrapper>
-  );
-}
-
-const ROLLUP_SCOPE_LABEL: Record<string, string> = {
-  ward: "Ward rollup",
-  lga: "LGA rollup",
-  state: "State rollup",
-};
-
-type ResultFiguresSummaryProps = {
-  formType: string;
-  isRollup: boolean;
-  scopeType?: string;
-  uploadedCount?: number;
-  result: ResultFigureDetail;
-  partyLogos: Record<string, string>;
-};
-
-function ResultFiguresSummary({ formType, isRollup, scopeType, uploadedCount, result, partyLogos }: ResultFiguresSummaryProps) {
-  const statusMeta =
-    result.status === "ai_verified"
-      ? { label: "AI Verified", icon: CheckCircle2, className: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" }
-      : result.status === "disputed"
-        ? { label: "Disputed", icon: AlertTriangle, className: "bg-destructive/10 text-destructive border-destructive/20" }
-        : { label: "Processing", icon: Clock, className: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
-
-  const StatusIcon = statusMeta.icon;
-  const stats = [
-    { label: "Registered", value: result.registered_voters },
-    { label: "Accredited", value: result.accredited_voters },
-    { label: "Votes Cast", value: result.votes_cast },
-    { label: "Valid Votes", value: result.valid_votes },
-    { label: "Rejected", value: result.rejected_votes },
-  ];
-
-  const rollupLabel = (scopeType && ROLLUP_SCOPE_LABEL[scopeType]) || "PU rollup";
-  const count = uploadedCount ?? 0;
-
-  return (
-    <div className="space-y-4 mt-10">
-      {/* Header status bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {isRollup ? (
-          <div className="flex items-center gap-2">
-            <span className="text-md font-bold uppercase tracking-wide text-foreground">
-              {rollupLabel}
-            </span>
-            <span className="text-md text-muted-foreground">
-              · {count.toLocaleString()} {count === 1 ? "PU" : "PUs"} uploaded
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <span className="text-md font-bold uppercase tracking-wide text-muted-foreground">Form {formType}</span>
-            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
-              <StatusIcon className="size-3.5" />
-              {statusMeta.label}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Dispute notice (single sheet only) */}
-      {!isRollup && result.status === "disputed" && result.disputed_reason && (
-        <div className="rounded-xl border border-destructive/25 bg-destructive/10 p-3.5 text-xs text-destructive leading-relaxed">
-          {result.disputed_reason}
-        </div>
-      )}
-
-      {/* Ballot totals */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-        {stats.map((item) => (
-          <div key={item.label} className="rounded-xl border border-border bg-card p-3">
-            <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
-            <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-              {item.value.toLocaleString()}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Party vote breakdown */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-bold text-foreground">Party Votes</h2>
-          <span className="text-xs text-muted-foreground">{result.parties.length} parties</span>
-        </div>
-
-        {result.parties.length === 0 ? (
-          <div className="p-6 text-center text-xs text-muted-foreground">
-            {result.status === "submitted" ? "AI extraction is still in progress. Check back shortly." : "No party vote counts were extracted from this sheet."}
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {result.parties.map((party, idx) => (
-              <div key={party.party_short_name} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-5 text-xs font-semibold tabular-nums text-muted-foreground">
-                    {idx + 1}
-                  </span>
-                  <img
-                    src={partyLogos[party.party_short_name]}
-                    alt={party.party_short_name}
-                    className="size-6 rounded-full object-contain border border-border bg-background shrink-0"
-                  />
-                  <span className="text-sm font-semibold text-foreground">{party.party_short_name}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {party.vote_share.toFixed(2)}%
-                  </span>
-                  <span className="min-w-12 text-right text-sm font-bold tabular-nums text-foreground">
-                    {party.vote_count.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
   );
 }
