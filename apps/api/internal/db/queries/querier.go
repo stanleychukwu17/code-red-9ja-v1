@@ -52,12 +52,15 @@ type Querier interface {
 	CountElectionsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountExpectedElectionsForPollingUnit(ctx context.Context, arg CountExpectedElectionsForPollingUnitParams) (int32, error)
 	CountINECResultsByElectionID(ctx context.Context, electionID int32) (int64, error)
+	CountLGAsNotUploaded(ctx context.Context, arg CountLGAsNotUploadedParams) (int64, error)
 	CountMediaAssetsByFolder(ctx context.Context, arg CountMediaAssetsByFolderParams) (int64, error)
 	CountParticipantsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountPartyAgentsByElectionGroupAndParty(ctx context.Context, arg CountPartyAgentsByElectionGroupAndPartyParams) (int64, error)
 	CountPollingUnitAssignments(ctx context.Context, arg CountPollingUnitAssignmentsParams) (int32, error)
 	CountPollingUnitsAgentsNotUploaded(ctx context.Context, arg CountPollingUnitsAgentsNotUploadedParams) (int64, error)
 	CountPollingUnitsWithoutINECResults(ctx context.Context, arg CountPollingUnitsWithoutINECResultsParams) (int64, error)
+	CountStatesNotUploaded(ctx context.Context, arg CountStatesNotUploadedParams) (int64, error)
+	CountWardsNotUploaded(ctx context.Context, arg CountWardsNotUploadedParams) (int64, error)
 	CreateApplication(ctx context.Context, arg CreateApplicationParams) (int64, error)
 	// ============================================================================
 	// ASSET FOLDERS QUERIES
@@ -409,6 +412,7 @@ type Querier interface {
 	// Exact PK lookup on pre-aggregated INEC rollups (party_id = 0) instead of COUNT(*) per row
 	ListINECResultGrabbersPaginated(ctx context.Context, arg ListINECResultGrabbersPaginatedParams) ([]ListINECResultGrabbersPaginatedRow, error)
 	ListLGASupervisorPerformanceStats(ctx context.Context, arg ListLGASupervisorPerformanceStatsParams) ([]ListLGASupervisorPerformanceStatsRow, error)
+	ListLGAsNotUploaded(ctx context.Context, arg ListLGAsNotUploadedParams) ([]ListLGAsNotUploadedRow, error)
 	ListMediaAssetsByFolder(ctx context.Context, arg ListMediaAssetsByFolderParams) ([]MediaAsset, error)
 	ListMediaByUpdateIDs(ctx context.Context, updateIds []int64) ([]PollingUnitUpdateMedium, error)
 	ListMemberPositionAssignments(ctx context.Context, arg ListMemberPositionAssignmentsParams) ([]ListMemberPositionAssignmentsRow, error)
@@ -440,6 +444,7 @@ type Querier interface {
 	ListSimulationResultAgentsByElectionScope(ctx context.Context, arg ListSimulationResultAgentsByElectionScopeParams) ([]ListSimulationResultAgentsByElectionScopeRow, error)
 	ListSimulationSupervisorsByScope(ctx context.Context, arg ListSimulationSupervisorsByScopeParams) ([]ListSimulationSupervisorsByScopeRow, error)
 	ListStateSupervisorPerformanceStats(ctx context.Context, arg ListStateSupervisorPerformanceStatsParams) ([]ListStateSupervisorPerformanceStatsRow, error)
+	ListStatesNotUploaded(ctx context.Context, arg ListStatesNotUploadedParams) ([]ListStatesNotUploadedRow, error)
 	ListSubFolders(ctx context.Context, parentID pgtype.Int4) ([]AssetFolder, error)
 	ListSuspendedPartyMembers(ctx context.Context, arg ListSuspendedPartyMembersParams) ([]ListSuspendedPartyMembersRow, error)
 	ListUnmatchedPollingUnitResults(ctx context.Context, arg ListUnmatchedPollingUnitResultsParams) ([]UnmatchedPollingUnitResult, error)
@@ -455,6 +460,7 @@ type Querier interface {
 	ListVerificationTypes(ctx context.Context) ([]PageVerificationType, error)
 	ListWalletTransactions(ctx context.Context, arg ListWalletTransactionsParams) ([]PartyWalletTransaction, error)
 	ListWardSupervisorPerformanceStats(ctx context.Context, arg ListWardSupervisorPerformanceStatsParams) ([]ListWardSupervisorPerformanceStatsRow, error)
+	ListWardsNotUploaded(ctx context.Context, arg ListWardsNotUploadedParams) ([]ListWardsNotUploadedRow, error)
 	ListZones(ctx context.Context) ([]CZonesNigerium, error)
 	MarkAgentEarningsPaid(ctx context.Context, id int64) (AgentEarning, error)
 	MarkAllNotificationsAsRead(ctx context.Context, recipientUserID int64) error

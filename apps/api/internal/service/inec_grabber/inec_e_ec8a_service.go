@@ -308,31 +308,32 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 	}
 	sort.Strings(winnerParties)
 
-	apcWon := outcomes["APC"] == "won"
-	if !apcWon {
+	targetParty := strings.ToUpper(strings.TrimSpace(appCfg.MockEEc8aTargetParty))
+	targetWon := targetParty != "" && outcomes[targetParty] == "won"
+	if targetParty != "" && !targetWon {
 		// Unaccredited voters remaining on the register (never negative)
 		unaccreditedVoters := max(0, registeredVoters-accreditedVoters)
 		if unaccreditedVoters > 0 {
-			// Take a random 60% to 90% of unaccredited voters and add them to APC
+			// Take a random 60% to 90% of unaccredited voters and add them to the target party
 			pct := 60 + rand.Intn(31)
 			addedVotes := (unaccreditedVoters * int32(pct)) / 100
 
-			foundAPC := false
-			apcVotes := 0
+			foundTarget := false
+			targetVotes := 0
 			for i := range savedParties {
-				if strings.ToUpper(strings.TrimSpace(savedParties[i].PartyShortName)) == "APC" {
+				if strings.ToUpper(strings.TrimSpace(savedParties[i].PartyShortName)) == targetParty {
 					savedParties[i].VoteCount += int(addedVotes)
-					apcVotes = savedParties[i].VoteCount
-					foundAPC = true
+					targetVotes = savedParties[i].VoteCount
+					foundTarget = true
 					break
 				}
 			}
-			if !foundAPC {
+			if !foundTarget {
 				savedParties = append(savedParties, utils.GeminiExtractedPartyScore{
-					PartyShortName: "APC",
+					PartyShortName: targetParty,
 					VoteCount:      int(addedVotes),
 				})
-				apcVotes = int(addedVotes)
+				targetVotes = int(addedVotes)
 			}
 
 			accreditedVoters += addedVotes
@@ -347,7 +348,7 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 			}
 
 			// Ask Gemini to edit the photo
-			prompt := buildMockEEc8aImageEditPrompt("APC", apcVotes, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers)
+			prompt := buildMockEEc8aImageEditPrompt(targetParty, targetVotes, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers)
 			generatedImage, generatedMIME, err := utils.GenerateOrEditImageWithGemini(ctx, s.geminiAPIKey, appCfg.GeminiImageModel, prompt, imageBytes, imageMIME)
 			if err != nil {
 				return nil, fmt.Errorf("failed to process result sheet with Gemini: %w", err)
@@ -372,7 +373,7 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 			imageURL = generatedImageURL
 
 			slog.Info("Mock E-EC8A: Gemini image generated", "mime_type", generatedMIME, "bytes", len(generatedImage), "url", generatedImageURL)
-			slog.Info("Mock E-EC8A: added unaccredited votes to APC", "election_id", election.ID, "pu_id", pu.ID, "unaccredited_voters", unaccreditedVoters, "pct", pct, "added_votes", addedVotes)
+			slog.Info("Mock E-EC8A: added unaccredited votes to target party", "party", targetParty, "election_id", election.ID, "pu_id", pu.ID, "unaccredited_voters", unaccreditedVoters, "pct", pct, "added_votes", addedVotes)
 		}
 	}
 
@@ -451,6 +452,6 @@ func (s *INECGrabberService) SubmitMockEEc8a(ctx context.Context, input MockEEc8
 		WinnerParties:       winnerParties,
 		WinnerOutcome:       winnerOutcome,
 		WinnerVotes:         winnerVotes,
-		APCWon:              apcWon,
+		APCWon:              targetWon,
 	}, nil
 }

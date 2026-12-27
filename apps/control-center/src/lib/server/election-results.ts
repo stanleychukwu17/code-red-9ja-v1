@@ -351,3 +351,77 @@ export const getCollationRollupComparison = createServerFn({ method: "GET" })
     }
   });
 
+export type CollationAreaNotUploadedRow = {
+  scope_id: number;
+  state_id?: number;
+  lga_id?: number;
+  unit_name: string;
+  state_name: string;
+  lga_name: string;
+  total_pus: number;
+  agent_ec8a_uploaded: number;
+  inec_ec8a_uploaded: number;
+};
+
+type CollationAreasNotUploadedInput = OperationalQueryInput & {
+  partyId: number;
+  electionId?: number;
+  formType: "EC8B" | "EC8C" | "EC8D";
+  cursor?: number;
+  limit?: number;
+};
+
+// Get paginated wards, LGAs, or states that have not uploaded a collation sheet yet.
+export const getCollationAreasNotUploaded = createServerFn({ method: "GET" })
+  .inputValidator((data: CollationAreasNotUploadedInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = buildOperationalQueryParams(data, {
+        election_id: data.electionId,
+        form_type: data.formType,
+        cursor: data.cursor,
+        limit: data.limit,
+      });
+
+      const response = await apiFetch(API_URL.collationAreasNotUploaded(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch areas not uploaded: " + (error as Error).message,
+      };
+    }
+  });
+
+type CollationSupervisorsInput = {
+  partyId: number;
+  electionGroupId: number;
+  formType: "EC8B" | "EC8C" | "EC8D";
+  scopeId: number;
+  stateId?: number;
+  lgaId?: number;
+};
+
+// Get assigned supervisors (and next-tier escalation supervisors) for a ward, LGA, or state.
+export const getCollationSupervisors = createServerFn({ method: "GET" })
+  .inputValidator((data: CollationSupervisorsInput) => data)
+  .handler(async ({ data }) => {
+    try {
+      const params = new URLSearchParams({
+        election_group_id: String(data.electionGroupId),
+        form_type: data.formType,
+        scope_id: String(data.scopeId),
+      });
+      if (data.stateId) params.set("state_id", String(data.stateId));
+      if (data.lgaId) params.set("lga_id", String(data.lgaId));
+
+      const response = await apiFetch(API_URL.collationSupervisors(data.partyId, params));
+      return response.json();
+    } catch (error) {
+      return {
+        success: false,
+        message: "Failed to fetch supervisors: " + (error as Error).message,
+      };
+    }
+  });
+

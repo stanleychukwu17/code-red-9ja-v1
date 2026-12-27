@@ -79,6 +79,8 @@ export const API_URL = {
   collationStateBreakdown: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/state-breakdown`, query),
   collationResultsList: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results`, query),
   collationRollupComparison: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/rollup-comparison`, query),
+  collationAreasNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/not-uploaded`, query),
+  collationSupervisors: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/collation-results/supervisors`, query),
   resultsUploadedPartyTotals: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/party-totals`, query),
   resultFiguresOverview: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/result-figures/overview`, query),
   resultsUploadedInec: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/inec`, query),
@@ -86,8 +88,6 @@ export const API_URL = {
   resultsUploadedAgentsNotUploaded: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/agents-not-uploaded`, query),
   resultsUploadedPUDetails: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/results-uploaded/pu-details`, query),
   controlCenterPUAgents: (partyId: number | string, query?: string | URLSearchParams) => withQuery(`${api}/control-center/parties/${partyId}/polling-units/agents`, query),
-  // Combined geo + final result endpoints (election_id required)
-
   // the below is from electoral-race in the partyAdmin app
   // electionResultsStates: (query?: string | URLSearchParams) => withQuery(`${api}/elections/results/states`, query),
   // electionResultsSenatorialDistricts: (query?: string | URLSearchParams) => withQuery(`${api}/elections/results/senatorial-districts`, query),
@@ -132,6 +132,7 @@ export const QUERY_KEYS = {
     stateBreakdown: ["collation-state-breakdown"],
     list: ["collation-results-list"],
     rollupComparison: ["collation-rollup-comparison"],
+    areasNotUploaded: ["collation-areas-not-uploaded"],
   },
 } as const;
 

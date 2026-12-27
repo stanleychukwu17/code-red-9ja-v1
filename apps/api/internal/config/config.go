@@ -70,6 +70,7 @@ type Config struct {
 	INECAIExtract        bool   // Default: run Gemini OCR on scraped INEC sheets
 	INECSaveToLocal      bool   // Default (dev only): save scraped INEC sheets to local folder
 	INECCronEnabled      bool   // Enable 15-minute INEC IReV background sync cron
+	MockEEc8aTargetParty string // Dev-only target party short name for Mock E-EC8A simulations
 }
 
 var (
@@ -230,7 +231,8 @@ func LoadConfig() (*Config, error) {
 		INECUploadToR2:  GetBoolEnv("INEC_UPLOAD_TO_R2", true),
 		INECAIExtract:   GetBoolEnv("INEC_AI_EXTRACT", true),
 		INECSaveToLocal: GetBoolEnv("INEC_SAVE_TO_LOCAL", false),
-		INECCronEnabled: GetBoolEnv("INEC_CRON_ENABLED", true),
+		INECCronEnabled:      GetBoolEnv("INEC_CRON_ENABLED", true),
+		MockEEc8aTargetParty: GetEnv("MOCK_EEC8A_TARGET_PARTY", ""),
 	}
 
 	// Validation: Ensure critical variables are set

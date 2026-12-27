@@ -56,14 +56,6 @@ function ResultFiguresPage() {
     }
   }, [allowedTabs, activeTab]);
 
-  // Auto-select the first eligible election (never mix votes across different elections)
-  useEffect(() => {
-    const firstElection = elections[0];
-    if (firstElection && !elections.some((e) => String(e.id) === selectedElectionId)) {
-      setSelectedElectionId(String(firstElection.id));
-    }
-  }, [elections, selectedElectionId]);
-
   // Derive default territory location IDs from the user's active assignment
   const state_id = supervisorAssignment?.data?.state_id ?? pollingUnitAssignment?.state_id;
   const lga_id = supervisorAssignment?.data?.lga_id ?? pollingUnitAssignment?.lga_id;
@@ -270,8 +262,12 @@ function ResultFiguresPage() {
 
         {/* Figures Content */}
         {!numericElectionId ? (
-          <div className="rounded-2xl border border-border bg-card p-8 text-center">
-            <p className="text-sm text-muted-foreground">No eligible elections found for your assignment.</p>
+          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-6 text-center">
+            <p className="text-sm font-medium text-destructive">
+              {elections.length === 0
+                ? "No eligible elections found for your assignment."
+                : "Please select an election above to view the result uploaded."}
+            </p>
           </div>
         ) : activeScopeId <= 0 ? (
           <div className="rounded-2xl border border-border bg-card p-8 text-center">

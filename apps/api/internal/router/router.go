@@ -666,6 +666,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client, distributor 
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/summary", controlCenterHandler.GetCollationResultsSummary)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/state-breakdown", controlCenterHandler.GetCollationStateBreakdown)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/rollup-comparison", controlCenterHandler.GetCollationRollupComparison)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/not-uploaded", controlCenterHandler.GetCollationAreasNotUploaded)
+			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results/supervisors", controlCenterHandler.GetCollationSupervisors)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/collation-results", controlCenterHandler.GetCollationResults)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/results-uploaded/party-totals", controlCenterHandler.GetResultsUploadedPartyTotals)
 			controlCenterRouter.Get("/api/v1/control-center/parties/{party_id}/result-figures/overview", controlCenterHandler.GetResultFiguresOverview)

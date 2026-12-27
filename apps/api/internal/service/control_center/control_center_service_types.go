@@ -50,6 +50,8 @@ type ElectionLookup interface {
 type TeamLookup interface {
 	GetPollingAgents(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32, pollingUnitID int32) ([]teamservice.TeamMemberItem, error)
 	GetWardSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32, wardID int32) ([]teamservice.TeamMemberItem, error)
+	GetLgaSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16, lgaID int32) ([]teamservice.TeamMemberItem, error)
+	GetStateSupervisors(ctx context.Context, partyID int16, electionGroupID int32, stateID int16) ([]teamservice.TeamMemberItem, error)
 }
 
 type ScopedGeoFilters struct {
@@ -196,6 +198,11 @@ type GetPollingUnitDetailsParams struct {
 type PUAgentsAndSupervisorsResponse struct {
 	Agents          []teamservice.TeamMemberItem `json:"agents"`
 	WardSupervisors []teamservice.TeamMemberItem `json:"ward_supervisors"`
+}
+
+type CollationSupervisorsResponse struct {
+	Supervisors       []teamservice.TeamMemberItem `json:"supervisors"`
+	ParentSupervisors []teamservice.TeamMemberItem `json:"parent_supervisors"`
 }
 
 type ListPollingUnitUpdatesFeedParams struct {
@@ -393,4 +400,32 @@ type ListCollationResultsParams struct {
 	MatchesINEC  *bool
 	Cursor       *int64
 	Limit        int32
+}
+
+type ListCollationAreasNotUploadedParams struct {
+	ElectionID int32
+	PartyID    int16
+	FormType   string
+	Geo        ScopedGeoFilters
+	Cursor     *int32
+	Limit      int32
+}
+
+type CollationAreaNotUploadedItem struct {
+	ScopeID           int32  `json:"scope_id"`
+	StateID           int16  `json:"state_id,omitempty"`
+	LgaID             int32  `json:"lga_id,omitempty"`
+	UnitName          string `json:"unit_name"`
+	StateName         string `json:"state_name"`
+	LgaName           string `json:"lga_name"`
+	TotalPus          int32  `json:"total_pus"`
+	AgentEc8aUploaded int32  `json:"agent_ec8a_uploaded"`
+	InecEc8aUploaded  int32  `json:"inec_ec8a_uploaded"`
+}
+
+type CollationAreasNotUploadedPage struct {
+	Total      *int64                         `json:"total,omitempty"`
+	Results    []CollationAreaNotUploadedItem `json:"results"`
+	NextCursor *int32                         `json:"next_cursor,omitempty"`
+	HasMore    bool                           `json:"has_more"`
 }

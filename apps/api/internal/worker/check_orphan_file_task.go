@@ -96,12 +96,17 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskCheckOrphanFile(ctx con
 		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_image_file_id = $1) OR EXISTS (SELECT 1 FROM collation_results WHERE result_sheet_image_file_id = $1)`
 	case file.Folder == "results/videos":
 		query = `SELECT EXISTS (SELECT 1 FROM polling_unit_results WHERE result_sheet_video_file_id = $1) OR EXISTS (SELECT 1 FROM collation_results WHERE result_sheet_video_file_id = $1)`
+	case file.Folder == "inec-e-ec8a-mock-results":
+		// Dev-only mock uploads are always cleaned up after the grace period
+		inUse = false
 	default:
 		slog.Debug("untracked folder for orphan check, skipping", "file_id", payload.FileID, "folder", file.Folder)
 		return nil
 	}
-	if err := redisTaskProcessor.pool.QueryRow(ctx, query, payload.FileID).Scan(&inUse); err != nil {
-		return fmt.Errorf("failed to check if file %d is in use: %w", payload.FileID, err)
+	if query != "" {
+		if err := redisTaskProcessor.pool.QueryRow(ctx, query, payload.FileID).Scan(&inUse); err != nil {
+			return fmt.Errorf("failed to check if file %d is in use: %w", payload.FileID, err)
+		}
 	}
 
 	if inUse {

@@ -57,6 +57,114 @@ func (q *Queries) CountControlCenterCollationResults(ctx context.Context, arg Co
 	return column_1, err
 }
 
+const countLGAsNotUploaded = `-- name: CountLGAsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM lgas l
+WHERE ($1::smallint IS NULL OR l.state_id = $1::smallint)
+  AND (COALESCE(array_length($2::int[], 1), 0) = 0 OR l.id = ANY($2::int[]))
+  AND ($3::int IS NULL OR l.id = $3::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $4::int
+      AND cr.party_id = $5::smallint
+      AND cr.form_type = 'EC8C'
+      AND cr.lga_id = l.id
+  )
+`
+
+type CountLGAsNotUploadedParams struct {
+	StateID    pgtype.Int2 `json:"state_id"`
+	LgaIds     []int32     `json:"lga_ids"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+}
+
+func (q *Queries) CountLGAsNotUploaded(ctx context.Context, arg CountLGAsNotUploadedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLGAsNotUploaded,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.ElectionID,
+		arg.PartyID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countStatesNotUploaded = `-- name: CountStatesNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM c_states s
+WHERE s.country_id = $1::smallint
+  AND ($2::smallint IS NULL OR s.id = $2::smallint)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $3::int
+      AND cr.party_id = $4::smallint
+      AND cr.form_type = 'EC8D'
+      AND cr.state_id = s.id
+  )
+`
+
+type CountStatesNotUploadedParams struct {
+	CountryID  int16       `json:"country_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+}
+
+func (q *Queries) CountStatesNotUploaded(ctx context.Context, arg CountStatesNotUploadedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countStatesNotUploaded,
+		arg.CountryID,
+		arg.StateID,
+		arg.ElectionID,
+		arg.PartyID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countWardsNotUploaded = `-- name: CountWardsNotUploaded :one
+SELECT COUNT(*)::bigint
+FROM wards w
+WHERE ($1::smallint IS NULL OR w.state_id = $1::smallint)
+  AND (COALESCE(array_length($2::int[], 1), 0) = 0 OR w.lga_id = ANY($2::int[]))
+  AND ($3::int IS NULL OR w.lga_id = $3::int)
+  AND ($4::int IS NULL OR w.id = $4::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $5::int
+      AND cr.party_id = $6::smallint
+      AND cr.form_type = 'EC8B'
+      AND cr.ward_id = w.id
+  )
+`
+
+type CountWardsNotUploadedParams struct {
+	StateID    pgtype.Int2 `json:"state_id"`
+	LgaIds     []int32     `json:"lga_ids"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	WardID     pgtype.Int4 `json:"ward_id"`
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+}
+
+func (q *Queries) CountWardsNotUploaded(ctx context.Context, arg CountWardsNotUploadedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWardsNotUploaded,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.ElectionID,
+		arg.PartyID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getCollationResultByID = `-- name: GetCollationResultByID :one
 SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE id = $1
@@ -687,6 +795,99 @@ func (q *Queries) ListControlCenterCollationResults(ctx context.Context, arg Lis
 	return items, nil
 }
 
+const listLGAsNotUploaded = `-- name: ListLGAsNotUploaded :many
+SELECT
+  l.id::int AS scope_id,
+  l.state_id::int AS state_id,
+  l.name::text AS unit_name,
+  l.state_name::text AS state_name,
+  COALESCE(l.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM lgas l
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = $1::int
+ AND ar.source = 'agent'
+ AND ar.party_id = $2::smallint
+ AND ar.scope_type = 'lga'
+ AND ar.scope_id = l.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = $1::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'lga'
+ AND ir.scope_id = l.id
+WHERE ($3::smallint IS NULL OR l.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR l.id = ANY($4::int[]))
+  AND ($5::int IS NULL OR l.id = $5::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $1::int
+      AND cr.party_id = $2::smallint
+      AND cr.form_type = 'EC8C'
+      AND cr.lga_id = l.id
+  )
+  AND ($6::int IS NULL OR l.id > $6::int)
+ORDER BY l.id ASC
+LIMIT $7::int
+`
+
+type ListLGAsNotUploadedParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	LgaIds     []int32     `json:"lga_ids"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	Cursor     pgtype.Int4 `json:"cursor"`
+	LimitVal   int32       `json:"limit_val"`
+}
+
+type ListLGAsNotUploadedRow struct {
+	ScopeID           int32  `json:"scope_id"`
+	StateID           int32  `json:"state_id"`
+	UnitName          string `json:"unit_name"`
+	StateName         string `json:"state_name"`
+	TotalPus          int32  `json:"total_pus"`
+	AgentEc8aUploaded int32  `json:"agent_ec8a_uploaded"`
+	InecEc8aUploaded  int32  `json:"inec_ec8a_uploaded"`
+}
+
+func (q *Queries) ListLGAsNotUploaded(ctx context.Context, arg ListLGAsNotUploadedParams) ([]ListLGAsNotUploadedRow, error) {
+	rows, err := q.db.Query(ctx, listLGAsNotUploaded,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLGAsNotUploadedRow
+	for rows.Next() {
+		var i ListLGAsNotUploadedRow
+		if err := rows.Scan(
+			&i.ScopeID,
+			&i.StateID,
+			&i.UnitName,
+			&i.StateName,
+			&i.TotalPus,
+			&i.AgentEc8aUploaded,
+			&i.InecEc8aUploaded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMyCollationResultsByElectionGroup = `-- name: ListMyCollationResultsByElectionGroup :many
 SELECT id, election_id, election_group_id, submitted_by, party_id, form_type, role_type, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, registered_voters, accredited_voters, votes_cast, valid_votes, rejected_votes, candidate_results, result_sheet_image_url, result_sheet_video_url, result_sheet_image_file_id, result_sheet_video_file_id, serial_number, sheet_date, collation_officer_name, has_collation_officer_signature, status, ai_extracted_data, is_valid_result_sheet, result_is_ai_generated, ai_confidence_score, matches_agent, matches_inec, image_captured_at, image_device_model, image_metadata, video_captured_at, video_device_model, video_metadata, dispute_codes, disputed_reason, created_at, updated_at FROM collation_results
 WHERE election_group_id = $1
@@ -799,6 +1000,195 @@ func (q *Queries) ListPartyVoteRollupsForCollationScopes(ctx context.Context, ar
 			&i.ScopeID,
 			&i.PartyShortName,
 			&i.VoteCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStatesNotUploaded = `-- name: ListStatesNotUploaded :many
+SELECT
+  s.id::int AS scope_id,
+  s.name::text AS unit_name,
+  s.name::text AS state_name,
+  COALESCE(s.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM c_states s
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = $1::int
+ AND ar.source = 'agent'
+ AND ar.party_id = $2::smallint
+ AND ar.scope_type = 'state'
+ AND ar.scope_id = s.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = $1::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'state'
+ AND ir.scope_id = s.id
+WHERE s.country_id = $3::smallint
+  AND ($4::smallint IS NULL OR s.id = $4::smallint)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $1::int
+      AND cr.party_id = $2::smallint
+      AND cr.form_type = 'EC8D'
+      AND cr.state_id = s.id
+  )
+  AND ($5::int IS NULL OR s.id > $5::int)
+ORDER BY s.id ASC
+LIMIT $6::int
+`
+
+type ListStatesNotUploadedParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	CountryID  int16       `json:"country_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	Cursor     pgtype.Int4 `json:"cursor"`
+	LimitVal   int32       `json:"limit_val"`
+}
+
+type ListStatesNotUploadedRow struct {
+	ScopeID           int32  `json:"scope_id"`
+	UnitName          string `json:"unit_name"`
+	StateName         string `json:"state_name"`
+	TotalPus          int32  `json:"total_pus"`
+	AgentEc8aUploaded int32  `json:"agent_ec8a_uploaded"`
+	InecEc8aUploaded  int32  `json:"inec_ec8a_uploaded"`
+}
+
+func (q *Queries) ListStatesNotUploaded(ctx context.Context, arg ListStatesNotUploadedParams) ([]ListStatesNotUploadedRow, error) {
+	rows, err := q.db.Query(ctx, listStatesNotUploaded,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.CountryID,
+		arg.StateID,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStatesNotUploadedRow
+	for rows.Next() {
+		var i ListStatesNotUploadedRow
+		if err := rows.Scan(
+			&i.ScopeID,
+			&i.UnitName,
+			&i.StateName,
+			&i.TotalPus,
+			&i.AgentEc8aUploaded,
+			&i.InecEc8aUploaded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWardsNotUploaded = `-- name: ListWardsNotUploaded :many
+SELECT
+  w.id::int AS scope_id,
+  w.state_id::int AS state_id,
+  w.lga_id::int AS lga_id,
+  w.name::text AS unit_name,
+  w.state_name::text AS state_name,
+  w.lga_name::text AS lga_name,
+  COALESCE(w.polling_units_count, 0)::int AS total_pus,
+  COALESCE(ar.uploaded_count, 0)::int AS agent_ec8a_uploaded,
+  COALESCE(ir.uploaded_count, 0)::int AS inec_ec8a_uploaded
+FROM wards w
+LEFT JOIN election_result_rollups ar
+  ON ar.election_id = $1::int
+ AND ar.source = 'agent'
+ AND ar.party_id = $2::smallint
+ AND ar.scope_type = 'ward'
+ AND ar.scope_id = w.id
+LEFT JOIN election_result_rollups ir
+  ON ir.election_id = $1::int
+ AND ir.source = 'inec'
+ AND ir.party_id = 0
+ AND ir.scope_type = 'ward'
+ AND ir.scope_id = w.id
+WHERE ($3::smallint IS NULL OR w.state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR w.lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR w.lga_id = $5::int)
+  AND ($6::int IS NULL OR w.id = $6::int)
+  AND NOT EXISTS (
+    SELECT 1 FROM collation_results cr
+    WHERE cr.election_id = $1::int
+      AND cr.party_id = $2::smallint
+      AND cr.form_type = 'EC8B'
+      AND cr.ward_id = w.id
+  )
+  AND ($7::int IS NULL OR w.id > $7::int)
+ORDER BY w.id ASC
+LIMIT $8::int
+`
+
+type ListWardsNotUploadedParams struct {
+	ElectionID int32       `json:"election_id"`
+	PartyID    int16       `json:"party_id"`
+	StateID    pgtype.Int2 `json:"state_id"`
+	LgaIds     []int32     `json:"lga_ids"`
+	LgaID      pgtype.Int4 `json:"lga_id"`
+	WardID     pgtype.Int4 `json:"ward_id"`
+	Cursor     pgtype.Int4 `json:"cursor"`
+	LimitVal   int32       `json:"limit_val"`
+}
+
+type ListWardsNotUploadedRow struct {
+	ScopeID           int32  `json:"scope_id"`
+	StateID           int32  `json:"state_id"`
+	LgaID             int32  `json:"lga_id"`
+	UnitName          string `json:"unit_name"`
+	StateName         string `json:"state_name"`
+	LgaName           string `json:"lga_name"`
+	TotalPus          int32  `json:"total_pus"`
+	AgentEc8aUploaded int32  `json:"agent_ec8a_uploaded"`
+	InecEc8aUploaded  int32  `json:"inec_ec8a_uploaded"`
+}
+
+func (q *Queries) ListWardsNotUploaded(ctx context.Context, arg ListWardsNotUploadedParams) ([]ListWardsNotUploadedRow, error) {
+	rows, err := q.db.Query(ctx, listWardsNotUploaded,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.StateID,
+		arg.LgaIds,
+		arg.LgaID,
+		arg.WardID,
+		arg.Cursor,
+		arg.LimitVal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWardsNotUploadedRow
+	for rows.Next() {
+		var i ListWardsNotUploadedRow
+		if err := rows.Scan(
+			&i.ScopeID,
+			&i.StateID,
+			&i.LgaID,
+			&i.UnitName,
+			&i.StateName,
+			&i.LgaName,
+			&i.TotalPus,
+			&i.AgentEc8aUploaded,
+			&i.InecEc8aUploaded,
 		); err != nil {
 			return nil, err
 		}
