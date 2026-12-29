@@ -221,12 +221,14 @@ export type RunResultsSimulationResponse = {
 };
 
 export type ResetResultsSimulationResponse = {
-  deleted_agent_results: number;
-  deleted_final_results: number;
-  deleted_inec_results: number;
-  deleted_collation_results: number;
-  deleted_dirty_queue: number;
-  deleted_grabber_logs: number;
+  queued?: boolean;
+  message?: string;
+  deleted_agent_results?: number;
+  deleted_final_results?: number;
+  deleted_inec_results?: number;
+  deleted_collation_results?: number;
+  deleted_dirty_queue?: number;
+  deleted_grabber_logs?: number;
 };
 
 export type RebuildRollupsResponse = {
@@ -242,6 +244,11 @@ export type ResetAgentsResponse = {
   deleted_ward_supervisors: number;
   deleted_lga_supervisors: number;
   deleted_state_supervisors: number;
+  duration_ms: number;
+};
+
+export type TruncateAllResultsResponse = {
+  tables_truncated: number;
   duration_ms: number;
 };
 
@@ -320,5 +327,13 @@ export const resetAgentsSimulation = createServerFn({ method: "POST" }).handler(
     API_URL.simulation.resetAgents,
     {},
     "Failed to delete all agents and supervisors",
+  ),
+);
+
+export const truncateAllResultsSimulation = createServerFn({ method: "POST" }).handler(() =>
+  postSimulationJson<TruncateAllResultsResponse>(
+    API_URL.simulation.truncateAllResults,
+    {},
+    "Failed to truncate all results",
   ),
 );

@@ -1,19 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Play, RefreshCw, RotateCcw } from "lucide-react";
+import { Loader2, Play, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveSelect } from "@repo/ui/components/combobox/responsive-select";
 import { useElectionGroups, useNigeriaStates, useParties } from "#/hooks";
 import { QUERY_KEYS } from "#/lib/config";
 import { getElectionsByGroup } from "#/lib/server/elections";
-import {
-  getResultsSimulationStats,
-  rebuildResultsRollups,
-  resetResultsSimulation,
-  runResultsSimulation,
-  type ResultsSimulationMixPercentages,
-  type RunResultsSimulationResponse,
-} from "#/lib/server/simulation";
+import { getResultsSimulationStats, rebuildResultsRollups, resetResultsSimulation, runResultsSimulation, truncateAllResultsSimulation, type ResultsSimulationMixPercentages, type RunResultsSimulationResponse } from "#/lib/server/simulation";
 
 const DEFAULT_MIX: ResultsSimulationMixPercentages = {
   clean_match_pct: 61,
@@ -44,12 +37,7 @@ type ResultsSimulationSectionProps = {
   setPartyId: (id: number) => void;
 };
 
-export function ResultsSimulationSection({
-  electionGroupId,
-  setElectionGroupId,
-  partyId,
-  setPartyId,
-}: ResultsSimulationSectionProps) {
+export function ResultsSimulationSection({ electionGroupId, setElectionGroupId, partyId, setPartyId }: ResultsSimulationSectionProps) {
   const queryClient = useQueryClient();
   const [selectedOfficeId, setSelectedOfficeId] = useState<number>(0);
   const [electionId, setElectionId] = useState<number>(0);
@@ -57,6 +45,7 @@ export function ResultsSimulationSection({
   const [maxPUsPerState, setMaxPUsPerState] = useState<number>(0);
   const [mix, setMix] = useState<ResultsSimulationMixPercentages>(DEFAULT_MIX);
   const [lastRun, setLastRun] = useState<RunResultsSimulationResponse | null>(null);
+  const [confirmTruncate, setConfirmTruncate] = useState<boolean>(false);
 
   // Load reference lists for election groups, political parties, and Nigerian states
   const { data: electionGroups = [] } = useElectionGroups();
@@ -198,10 +187,16 @@ export function ResultsSimulationSection({
       return res.data;
     },
     onSuccess: (data) => {
+      if (data.queued) {
+        setLastRun(null);
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
+        toast.success(data.message || "Results reset queued in background. Refresh stats shortly.");
+        return;
+      }
       setLastRun(null);
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
       toast.success(
-        `Reset ${data.deleted_agent_results} agent, ${data.deleted_final_results} final, ${data.deleted_inec_results} INEC, ${data.deleted_collation_results} collation, ${data.deleted_dirty_queue} dirty-queue, and ${data.deleted_grabber_logs} grabber log rows`,
+        `Reset ${data.deleted_agent_results ?? 0} agent, ${data.deleted_final_results ?? 0} final, ${data.deleted_inec_results ?? 0} INEC, ${data.deleted_collation_results ?? 0} collation, ${data.deleted_dirty_queue ?? 0} dirty-queue, and ${data.deleted_grabber_logs ?? 0} grabber log rows`,
       );
     },
     onError: (err: any) => toast.error(err?.message || "Reset failed"),
@@ -230,6 +225,26 @@ export function ResultsSimulationSection({
       toast.success(`Rebuilt election rollups in ${(data.duration_ms ?? 0).toLocaleString()}ms`);
     },
     onError: (err: any) => toast.error(err?.message || "Rebuild rollups failed"),
+  });
+
+  // Dev-only instant wipe of all result, collation, rollup, and grabber log tables across every election
+  const truncateAllMutation = useMutation({
+    mutationFn: async () => {
+      const res = await truncateAllResultsSimulation();
+      if (!res?.success || !res.data) {
+        throw new Error(res?.message || "Failed to truncate all results");
+      }
+      return res.data;
+    },
+    onSuccess: (data) => {
+      setLastRun(null);
+      setConfirmTruncate(false);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.simulation.resultsStatsAll });
+      toast.success(
+        `Truncated ${data.tables_truncated} result tables in ${data.duration_ms}ms (users & agents untouched)`,
+      );
+    },
+    onError: (err: any) => toast.error(err?.message || "Truncate failed"),
   });
 
   // Toggle a state ID in the multi-state filter selection
@@ -462,7 +477,49 @@ export function ResultsSimulationSection({
             )}
             <span>Reset Simulated Results</span>
           </button>
+
+          {!confirmTruncate ? (
+            <button
+              type="button"
+              disabled={truncateAllMutation.isPending}
+              onClick={() => setConfirmTruncate(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="size-3.5" />
+              <span>Truncate All Results (Dev)</span>
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-2">
+              <button
+                type="button"
+                disabled={truncateAllMutation.isPending}
+                onClick={() => truncateAllMutation.mutate()}
+                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+              >
+                {truncateAllMutation.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="size-3.5" />
+                )}
+                <span>Confirm Wipe All Elections</span>
+              </button>
+              <button
+                type="button"
+                disabled={truncateAllMutation.isPending}
+                onClick={() => setConfirmTruncate(false)}
+                className="inline-flex items-center rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
+
+        <p className="text-[11px] text-muted-foreground">
+          <span className="font-semibold text-red-700">Truncate All Results (Dev)</span> runs{" "}
+          <code className="rounded bg-muted px-1 py-0.5 text-[10px]">TRUNCATE ... RESTART IDENTITY</code>{" "}
+          across all 12 result, collation, rollup, and grabber log tables in milliseconds (dev environment only). Users, polling units, and assigned agents are preserved.
+        </p>
 
         {lastRun && (
           <div className="rounded-xl bg-muted/50 p-4 text-xs space-y-1">

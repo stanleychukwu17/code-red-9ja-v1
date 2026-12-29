@@ -35,6 +35,7 @@ Edit the form, Update ONLY the following values, keeping the original handwritin
 Do not alter any other boxes, party scores, names, signatures, stamps, or serial numbers.
 All updated numbers must look naturally handwritten to match the rest of the sheet — never typed or digitally overlaid.
 Match the exact fadedness, contrast, and ink opacity of the surrounding handwriting so the updated numbers are not brighter or darker than the rest of the sheet.
+Give both the digits and the written-out words (e.g. "Five hundred and forty-nine") natural human imperfection — slight slant, uneven baseline, minor variations in letter size/spacing, and relaxed cursive/hand-printed pen strokes — rather than making them look neatly straight or uniform.
 `, accreditedVoters, unusedBallotPapers, validVotes, usedBallotPapers, partyShortName, partyVotes, validVotes)
 }
 

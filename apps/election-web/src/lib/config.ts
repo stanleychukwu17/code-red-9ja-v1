@@ -397,5 +397,6 @@ export const QUERY_KEYS = {
     electionGroupId: number,
     electionId: number,
     scopeId: number,
-  ) => ["resultFigures", tab, electionGroupId, electionId, scopeId],
+    source: string = "agent",
+  ) => ["resultFigures", tab, source, electionGroupId, electionId, scopeId],
 };

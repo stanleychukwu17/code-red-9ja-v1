@@ -49,6 +49,7 @@ type Querier interface {
 	CountAllUserPhoneNumbers(ctx context.Context, userID int64) (int64, error)
 	CountAndSaveGrabberTotalPollingUnits(ctx context.Context, id int64) (int32, error)
 	CountControlCenterCollationResults(ctx context.Context, arg CountControlCenterCollationResultsParams) (int64, error)
+	CountControlCenterFinalResultsByDisputeCode(ctx context.Context, arg CountControlCenterFinalResultsByDisputeCodeParams) (int64, error)
 	CountDistinctSubmittedResultsForAssignment(ctx context.Context, dollar_1 int64) (int32, error)
 	CountElectionsInElectionGroup(ctx context.Context, electionGroupID int32) (int64, error)
 	CountExpectedElectionsForPollingUnit(ctx context.Context, arg CountExpectedElectionsForPollingUnitParams) (int32, error)
