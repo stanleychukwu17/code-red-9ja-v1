@@ -138,6 +138,7 @@ func (redisTaskProcessor *RedisTaskProcessor) Start() error {
 	mux.HandleFunc(TaskSendPartyNotification, redisTaskProcessor.ProcessTaskSendPartyNotification)
 	mux.HandleFunc(TaskRunSimulationDemo, redisTaskProcessor.ProcessTaskRunSimulationDemo)
 	mux.HandleFunc(TaskRunResultsSimulation, redisTaskProcessor.ProcessTaskRunResultsSimulation)
+	mux.HandleFunc(TaskResetResultsSimulation, redisTaskProcessor.ProcessTaskResetResultsSimulation)
 	mux.HandleFunc(TaskRebuildElectionRollups, redisTaskProcessor.ProcessTaskRebuildElectionRollups)
 	mux.HandleFunc(TaskSyncINECGrabber, redisTaskProcessor.ProcessTaskSyncINECGrabber)
 	mux.HandleFunc(TaskSeedApprovedPartyAgents, redisTaskProcessor.ProcessTaskSeedApprovedPartyAgents)

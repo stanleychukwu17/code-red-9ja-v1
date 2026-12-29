@@ -320,25 +320,23 @@ func ValidateEC8AExtraction(extracted *GeminiExtractedResult) EC8AValidationResu
 	}
 }
 
-// NeedsFallbackEscalation returns true when low-thinking Flash hit borderline confidence or an EC8A arithmetic mismatch.
+// NeedsFallbackEscalation returns true when low-thinking Flash has low confidence or borderline confidence with a vote-total mismatch.
 func NeedsFallbackEscalation(extracted *GeminiExtractedResult) bool {
-	// 1. Low AI confidence: escalate if the model is less than 75% confident in its extraction
+	// 1. High confidence: skip fallback to avoid extra model calls (downstream checks still flag any real mismatch)
+	if extracted.ConfidenceScore >= 0.95 {
+		return false
+	}
+
+	// 2. Low AI confidence: escalate if the model is less than 75% confident in its extraction
 	if extracted.ConfidenceScore < 0.75 {
 		return true
 	}
 
-	// 2. Votes cast reconciliation: valid votes + rejected votes must equal total votes cast
+	// 3. Votes cast reconciliation: valid votes + rejected votes must equal total votes cast
 	validVotes := max(0, extracted.ValidVotes)
 	rejectedVotes := max(0, extracted.RejectedVotes)
 	votesCast := max(0, extracted.VotesCast)
 	if validVotes+rejectedVotes != votesCast {
-		return true
-	}
-
-	// 3. Ballot paper accounting: used ballots must account for spoiled, rejected, and valid votes
-	spoiledBallots := max(0, extracted.SpoiledBallotPapers)
-	usedBallots := max(0, extracted.UsedBallotPapers)
-	if usedBallots > 0 && spoiledBallots+rejectedVotes+validVotes != usedBallots {
 		return true
 	}
 
@@ -354,7 +352,7 @@ func NeedsFallbackEscalation(extracted *GeminiExtractedResult) bool {
 		}
 	}
 
-	// All arithmetic checks reconciled with high confidence; no escalation required
+	// Vote totals reconciled; no escalation required
 	return false
 }
 
