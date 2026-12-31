@@ -86,6 +86,14 @@ func (s *Service) ClearElectionRollups(ctx context.Context, electionID int32, pa
 		return fmt.Errorf("clear election_party_vote_rollups: %w", err)
 	}
 
+	// Delete sparse flag code rollups (agent + enrolled INEC rows for partyID + shared INEC rows)
+	if err := q.ClearElectionFlagCodeRollups(ctx, queries.ClearElectionFlagCodeRollupsParams{
+		ElectionID: electionID,
+		PartyID:    partyID,
+	}); err != nil {
+		return fmt.Errorf("clear election_flag_code_rollups: %w", err)
+	}
+
 	// Drop any pending dirty-ward entries so the cron doesn't rebuild cleared results
 	if err := q.ClearElectionRollupDirtyQueue(ctx, queries.ClearElectionRollupDirtyQueueParams{
 		ElectionID: electionID,
@@ -125,7 +133,7 @@ func (s *Service) RebuildElectionRollups(ctx context.Context, electionID, electi
 		return fmt.Errorf("set local work_mem for rollup rebuild: %w", err)
 	}
 
-	// 1. Delete existing rows for this slice (prevents stale ghost rows; MVCC keeps old snapshot visible until COMMIT)
+	// 1. Delete existing rows for this slice (prevents stale ghost rows; MV-CC keeps old snapshot visible until COMMIT)
 	stepStart := time.Now()
 	// Clear unit-level result summaries & counts (election_result_rollups)
 	if err := q.DeleteElectionResultRollupsBySlice(ctx, queries.DeleteElectionResultRollupsBySliceParams{
@@ -227,7 +235,12 @@ func (s *Service) RebuildElectionRollups(ctx context.Context, electionID, electi
 	}
 	wonCountsMs := time.Since(stepStart).Milliseconds()
 
-	// 4. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
+	// 4. Rebuild sparse flag code rollups (shared INEC + enrolled parties, or owning agent party)
+	if err := rebuildFlagCodeRollupsTx(ctx, q, electionID, electionGroupID, partyID, source); err != nil {
+		return fmt.Errorf("rebuild flag code rollups (%s): %w", source, err)
+	}
+
+	// 5. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
 	if err := ReconcileCollationResults(ctx, q, electionID, partyID, source); err != nil {
 		return fmt.Errorf("reconcile collation results (%s): %w", source, err)
 	}
@@ -397,7 +410,12 @@ func (s *Service) rebuildIncrementalForWards(
 	}
 	leadersMs := time.Since(stepStart).Milliseconds()
 
-	// 5. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
+	// 5. Incrementally refresh sparse flag code rollups for dirty wards + parent scopes
+	if err := rebuildFlagCodeRollupsIncrementalTx(ctx, q, electionID, electionGroupID, partyID, source, wardIDs); err != nil {
+		return fmt.Errorf("incremental flag code rollups (%s): %w", source, err)
+	}
+
+	// 6. Refresh precomputed matches_agent / matches_inec flags on collation_results in the same tx
 	if err := ReconcileCollationResults(ctx, q, electionID, partyID, source); err != nil {
 		return fmt.Errorf("reconcile collation results (%s): %w", source, err)
 	}

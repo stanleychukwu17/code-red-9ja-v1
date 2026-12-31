@@ -255,6 +255,9 @@ CREATE INDEX IF NOT EXISTS idx_pu_final_results_party_totals_cov
 CREATE INDEX IF NOT EXISTS idx_pu_final_results_dispute_codes_gin
   ON election_polling_unit_final_results USING GIN (dispute_codes)
   WHERE cardinality(dispute_codes) > 0;
+-- Index FK polling_unit_result_id so DELETE FROM polling_unit_results does not seq-scan election_polling_unit_final_results per row
+CREATE INDEX IF NOT EXISTS idx_pu_final_results_polling_unit_result_id
+  ON election_polling_unit_final_results (polling_unit_result_id);
 
 -- ============================================================
 -- collation_results

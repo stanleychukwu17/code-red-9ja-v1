@@ -527,8 +527,8 @@ type Querier interface {
 	SuspendAllUserPositionsInParty(ctx context.Context, arg SuspendAllUserPositionsInPartyParams) ([]SuspendAllUserPositionsInPartyRow, error)
 	SuspendPartyMembership(ctx context.Context, arg SuspendPartyMembershipParams) ([]int32, error)
 	ToggleINECResultGrabberPause(ctx context.Context, id int64) (InecResultGrabber, error)
+	UnEnrollPartyForFlagRollup(ctx context.Context, arg UnEnrollPartyForFlagRollupParams) error
 	UnblockUserByParty(ctx context.Context, arg UnblockUserByPartyParams) error
-	UnenrollPartyForFlagRollup(ctx context.Context, arg UnenrollPartyForFlagRollupParams) error
 	UnfollowParty(ctx context.Context, arg UnfollowPartyParams) error
 	UnfollowUser(ctx context.Context, arg UnfollowUserParams) error
 	UpdateApplicationApproval(ctx context.Context, arg UpdateApplicationApprovalParams) (PartyAgentApplication, error)

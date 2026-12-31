@@ -11,7 +11,9 @@ import (
 	"free9ja/api/internal/service/election_rollups"
 	teamservice "free9ja/api/internal/service/team"
 	"free9ja/api/internal/utils"
+	"log/slog"
 	"math"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
@@ -463,6 +465,7 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 		MatchesInec:   utils.PgBoolFromPtr(params.MatchesINEC),
 		ResultStatus:  utils.PgTextFromPtr(params.ResultStatus),
 		PuOutcome:     utils.PgTextFromPtr(params.PUOutcome),
+		DisputeCode:   utils.PgTextFromPtr(params.DisputeCode),
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -504,24 +507,43 @@ func (s *Service) ListFinalResults(ctx context.Context, params ListFinalResultsP
 			inecElectionIDForThatYear = election.InecElectionIDForThatYear.String
 		}
 
-		counts, err := s.GetPartyResultUploadSummary(ctx, PartyResultUploadSummaryParams{
-			ElectionID: params.ElectionID,
-			PartyID:    params.PartyID,
-			Geo:        params.Geo,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		// Pick the matching summary total for whichever filtered tab is being queried
-		if params.PUOutcome != nil && *params.PUOutcome == "disrupted" {
-			total = &counts.DisruptedCount
-		} else if params.ResultStatus != nil && *params.ResultStatus == "disputed" {
-			total = &counts.AgentsFlaggedCount
-		} else if params.MatchesINEC != nil && !*params.MatchesINEC {
-			total = &counts.InecMismatchCount
+		if params.DisputeCode != nil && *params.DisputeCode != "" {
+			cnt, err := s.queries.CountControlCenterFinalResultsByDisputeCode(ctx, queries.CountControlCenterFinalResultsByDisputeCodeParams{
+				ElectionID:    params.ElectionID,
+				PartyID:       utils.PgInt2FromInt16(params.PartyID),
+				DisputeCode:   *params.DisputeCode,
+				StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+				LgaIds:        params.Geo.LgaIDs,
+				WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+				PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+				MatchesInec:   utils.PgBoolFromPtr(params.MatchesINEC),
+				ResultStatus:  utils.PgTextFromPtr(params.ResultStatus),
+				PuOutcome:     utils.PgTextFromPtr(params.PUOutcome),
+			})
+			if err != nil {
+				return nil, err
+			}
+			total = &cnt
 		} else {
-			total = &counts.UploadedCount
+			counts, err := s.GetPartyResultUploadSummary(ctx, PartyResultUploadSummaryParams{
+				ElectionID: params.ElectionID,
+				PartyID:    params.PartyID,
+				Geo:        params.Geo,
+			})
+			if err != nil {
+				return nil, err
+			}
+
+			// Pick the matching summary total for whichever filtered tab is being queried
+			if params.PUOutcome != nil && *params.PUOutcome == "disrupted" {
+				total = &counts.DisruptedCount
+			} else if params.ResultStatus != nil && *params.ResultStatus == "disputed" {
+				total = &counts.AgentsFlaggedCount
+			} else if params.MatchesINEC != nil && !*params.MatchesINEC {
+				total = &counts.InecMismatchCount
+			} else {
+				total = &counts.UploadedCount
+			}
 		}
 	}
 
@@ -553,6 +575,7 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 		WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
 		PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
 		Statuses:      params.Statuses,
+		DisputeCode:   utils.PgTextFromPtr(params.DisputeCode),
 		Cursor:        utils.PgInt8FromPtr(params.Cursor),
 		LimitVal:      limit + 1,
 	})
@@ -606,28 +629,53 @@ func (s *Service) ListInecUploadedResults(ctx context.Context, params ListInecUp
 	// Only count total matching results on the first page (cursor == nil) so scrolling doesn't re-count.
 	var total *int64
 	if params.Cursor == nil {
-		counts, err := s.queries.GetInecUploadSummaryCounts(ctx, queries.GetInecUploadSummaryCountsParams{
-			ElectionID:    params.ElectionID,
-			StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
-			LgaIds:        params.Geo.LgaIDs,
-			WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
-			PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
-		})
-		if err != nil {
-			return nil, err
-		}
-		if len(params.Statuses) > 0 {
-			total = &counts.InecFlaggedCount
+		if params.DisputeCode != nil && *params.DisputeCode != "" {
+			cnt, err := s.queries.CountINECPollingUnitResultsByDisputeCode(ctx, queries.CountINECPollingUnitResultsByDisputeCodeParams{
+				ElectionID:    params.ElectionID,
+				DisputeCode:   *params.DisputeCode,
+				StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+				LgaIds:        params.Geo.LgaIDs,
+				WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+				PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+				Statuses:      params.Statuses,
+			})
+			if err != nil {
+				return nil, err
+			}
+			total = &cnt
 		} else {
-			total = &counts.InecUploadedCount
+			counts, err := s.queries.GetInecUploadSummaryCounts(ctx, queries.GetInecUploadSummaryCountsParams{
+				ElectionID:    params.ElectionID,
+				StateID:       utils.PgInt2FromPtrNullable(params.Geo.StateID),
+				LgaIds:        params.Geo.LgaIDs,
+				WardID:        utils.PgInt4FromPtr(params.Geo.WardID),
+				PollingUnitID: utils.PgInt4FromPtr(params.Geo.PollingUnitID),
+			})
+			if err != nil {
+				return nil, err
+			}
+			if len(params.Statuses) > 0 {
+				total = &counts.InecFlaggedCount
+			} else {
+				total = &counts.InecUploadedCount
+			}
+		}
+	}
+
+	// Resolve the INEC election ID for the first page so cards can build ward-level IReV fallback links.
+	inecElectionIDForThatYear := ""
+	if params.Cursor == nil {
+		if election, elErr := s.electionsService.GetElectionByID(ctx, params.ElectionID); elErr == nil && election.InecElectionIDForThatYear.Valid {
+			inecElectionIDForThatYear = election.InecElectionIDForThatYear.String
 		}
 	}
 
 	return &InecUploadedResultsPage{
-		Total:      total,
-		Results:    items,
-		NextCursor: nextCursor,
-		HasMore:    hasMore,
+		Total:                     total,
+		InecElectionIDForThatYear: inecElectionIDForThatYear,
+		Results:                   items,
+		NextCursor:                nextCursor,
+		HasMore:                   hasMore,
 	}, nil
 }
 
@@ -1316,7 +1364,7 @@ func (s *Service) attachCandidateNames(ctx context.Context, electionID int32, it
 // branding from the Redis-cached candidate roster.
 func (s *Service) GetResultFiguresOverview(ctx context.Context, params ResultFiguresOverviewParams) (*ResultFiguresOverviewResult, error) {
 	// Default to agent rollups scoped to the requesting party; switch to shared INEC rollups (party_id = 0) for INEC
-	sourceLabel := ResultSourceAgents
+	sourceLabel := ResultSourceAgent
 	rollupSource := election_rollups.SourceAgent
 	rollupPartyID := params.PartyID
 	if params.Source == ResultSourceINEC {
@@ -2052,4 +2100,136 @@ func (s *Service) GetCollationSupervisors(ctx context.Context, params CollationS
 		Supervisors:       supervisors,
 		ParentSupervisors: parentSupervisors,
 	}, nil
+}
+
+// GetFlaggedSummary reads top-line flagged counts from election_result_rollups and per-code counts
+// from election_flag_code_rollups (<5ms PK lookups). For source='inec', it also auto-enrolls the
+// viewing party in election_flag_rollup_parties and triggers a one-time async build of its won/lost counts.
+func (s *Service) GetFlaggedSummary(ctx context.Context, params FlaggedSummaryParams) (*FlaggedSummaryResult, error) {
+	// Pick INEC or agent totals
+	rollupSource := election_rollups.SourceINEC
+	basePartyID := int16(0)
+	if params.Source == election_rollups.SourceAgent {
+		rollupSource = election_rollups.SourceAgent
+		basePartyID = params.PartyID
+	}
+
+	// Pick the area (ward, LGA, state, or country)
+	scopeType, scopeID, ok := resolveRollupScope(params.Geo)
+	if !ok {
+		return &FlaggedSummaryResult{
+			Source:    rollupSource,
+			ScopeType: "unsupported",
+			Codes:     []FlagCodeSummaryItem{},
+		}, nil
+	}
+
+	// Build the empty response to fill in
+	out := &FlaggedSummaryResult{
+		Source:             rollupSource,
+		ScopeType:          scopeType,
+		PartyOutcomesReady: rollupSource == election_rollups.SourceAgent, // Ready right away for agent totals
+		Codes:              []FlagCodeSummaryItem{},
+	}
+
+	// Top-line counts from election_result_rollups
+	rollup, err := s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
+		ElectionID: params.ElectionID,
+		Source:     rollupSource,
+		PartyID:    basePartyID,
+		ScopeType:  scopeType,
+		ScopeID:    scopeID,
+	})
+	if err == nil {
+		out.UploadedCount = rollup.UploadedCount
+		out.FlaggedCount = rollup.FlaggedCount
+		out.OverVotingCount = rollup.OverVotingCount
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+
+	// Load per-code flag counts.
+	// For INEC flags, use this party's own counts (includes won/lost).
+	// If it isn't ready yet, we fall back to the shared INEC counts below.
+	var codeRows []queries.ListElectionFlagCodeRollupsRow
+	if rollupSource == election_rollups.SourceINEC && params.PartyID > 0 {
+		enrolled, err := s.queries.IsPartyEnrolledForFlagRollup(ctx, queries.IsPartyEnrolledForFlagRollupParams{
+			ElectionID: params.ElectionID,
+			PartyID:    params.PartyID,
+		})
+
+		// Already enrolled: load this party's INEC flag counts
+		if err == nil && enrolled {
+			// Query pre-built won/lost counts for flagged areas for this party in the selected area
+			partyRows, pErr := s.queries.ListElectionFlagCodeRollups(ctx, queries.ListElectionFlagCodeRollupsParams{
+				ElectionID: params.ElectionID,
+				Source:     election_rollups.SourceINEC,
+				PartyID:    params.PartyID,
+				ScopeType:  scopeType,
+				ScopeID:    scopeID,
+			})
+			if pErr == nil && len(partyRows) > 0 {
+				codeRows = partyRows
+				out.PartyOutcomesReady = true
+			}
+		} else if err == nil && !enrolled {
+			// First time this party views INEC flags: enroll it and build its counts in the background
+			inserted, enrollErr := s.queries.EnrollPartyForFlagRollup(ctx, queries.EnrollPartyForFlagRollupParams{
+				ElectionID: params.ElectionID,
+				PartyID:    params.PartyID,
+			})
+
+			// Only kick off the background build if this request actually enrolled the party (prevents duplicate builds)
+			if enrollErr == nil && inserted > 0 {
+				qHandle := s.queries
+				elID := params.ElectionID
+				egID := params.ElectionGroupID
+				pID := params.PartyID
+
+				// Build this party's INEC flag counts in the background so this request stays fast
+				go func() {
+					bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+					defer cancel()
+
+					if buildErr := election_rollups.RebuildInecFlagRollupsForPartyWithQueries(bgCtx, qHandle, elID, egID, pID); buildErr != nil {
+						slog.Warn("failed async inec flag rollup build for enrolled party", "election_id", elID, "party_id", pID, "err", buildErr)
+
+						// Un-enroll on failure so the next visit automatically retries instead of staying stuck with 0 rows
+						_ = qHandle.UnEnrollPartyForFlagRollup(context.Background(), queries.UnEnrollPartyForFlagRollupParams{
+							ElectionID: elID,
+							PartyID:    pID,
+						})
+					}
+				}()
+			}
+		}
+	}
+
+	// Fall back to basePartyID (shared party_id=0 for 'inec', owning party_id for 'agent')
+	if len(codeRows) == 0 {
+		codeRows, err = s.queries.ListElectionFlagCodeRollups(ctx, queries.ListElectionFlagCodeRollupsParams{
+			ElectionID: params.ElectionID,
+			Source:     rollupSource,
+			PartyID:    basePartyID,
+			ScopeType:  scopeType,
+			ScopeID:    scopeID,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// Copy each flag count into the response list
+	out.Codes = make([]FlagCodeSummaryItem, 0, len(codeRows))
+	for _, r := range codeRows {
+		out.Codes = append(out.Codes, FlagCodeSummaryItem{
+			FlagCategory: r.FlagCategory,
+			FlagCode:     r.FlagCode,
+			PUCount:      r.PuCount,
+			LostPUCount:  r.LostPuCount,
+			WonPUCount:   r.WonPuCount,
+		})
+	}
+
+	return out, nil
 }

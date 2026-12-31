@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countINECPollingUnitResultsByDisputeCode = `-- name: CountINECPollingUnitResultsByDisputeCode :one
+SELECT COUNT(*)::bigint
+FROM inec_polling_unit_results
+WHERE election_id = $1
+  AND cardinality(dispute_codes) > 0
+  AND $2::text = ANY(dispute_codes)
+  AND ($3::smallint IS NULL OR state_id = $3::smallint)
+  AND (COALESCE(array_length($4::int[], 1), 0) = 0 OR lga_id = ANY($4::int[]))
+  AND ($5::int IS NULL OR ward_id = $5::int)
+  AND ($6::int IS NULL OR polling_unit_id = $6::int)
+  AND (COALESCE(array_length($7::text[], 1), 0) = 0 OR status = ANY($7::text[]))
+`
+
+type CountINECPollingUnitResultsByDisputeCodeParams struct {
+	ElectionID    int32       `json:"election_id"`
+	DisputeCode   string      `json:"dispute_code"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	Statuses      []string    `json:"statuses"`
+}
+
+func (q *Queries) CountINECPollingUnitResultsByDisputeCode(ctx context.Context, arg CountINECPollingUnitResultsByDisputeCodeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countINECPollingUnitResultsByDisputeCode,
+		arg.ElectionID,
+		arg.DisputeCode,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.Statuses,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPollingUnitsWithoutINECResults = `-- name: CountPollingUnitsWithoutINECResults :one
 SELECT COUNT(*)::bigint
 FROM polling_units pu
@@ -352,7 +390,9 @@ SELECT
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
+  COALESCE(w.mongo_id, '')::text AS inec_ward_id,
   pu.lga_name,
+  COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_name,
   (fr.id IS NOT NULL)::boolean AS agent_uploaded,
   fr.result_status AS agent_result_status,
@@ -360,6 +400,8 @@ SELECT
   fr.matches_inec AS agent_matches_inec
 FROM inec_polling_unit_results r
 JOIN polling_units pu ON r.polling_unit_id = pu.id
+LEFT JOIN lgas l ON pu.lga_id = l.id
+LEFT JOIN wards w ON pu.ward_id = w.id
 LEFT JOIN election_polling_unit_final_results fr
   ON fr.election_id = r.election_id
  AND fr.party_id = $1::smallint
@@ -370,9 +412,10 @@ WHERE r.election_id = $2
   AND ($5::int IS NULL OR r.ward_id = $5::int)
   AND ($6::int IS NULL OR r.polling_unit_id = $6::int)
   AND (COALESCE(array_length($7::text[], 1), 0) = 0 OR r.status = ANY($7::text[]))
-  AND ($8::bigint IS NULL OR r.id < $8::bigint)
+  AND ($8::text IS NULL OR $8::text = ANY(r.dispute_codes))
+  AND ($9::bigint IS NULL OR r.id < $9::bigint)
 ORDER BY r.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListINECPollingUnitResultsParams struct {
@@ -383,6 +426,7 @@ type ListINECPollingUnitResultsParams struct {
 	WardID        pgtype.Int4 `json:"ward_id"`
 	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
 	Statuses      []string    `json:"statuses"`
+	DisputeCode   pgtype.Text `json:"dispute_code"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -425,7 +469,9 @@ type ListINECPollingUnitResultsRow struct {
 	PollingUnitName              string             `json:"polling_unit_name"`
 	PollingUnitCode              pgtype.Text        `json:"polling_unit_code"`
 	WardName                     string             `json:"ward_name"`
+	InecWardID                   string             `json:"inec_ward_id"`
 	LgaName                      string             `json:"lga_name"`
+	InecLgaID                    string             `json:"inec_lga_id"`
 	StateName                    string             `json:"state_name"`
 	AgentUploaded                bool               `json:"agent_uploaded"`
 	AgentResultStatus            pgtype.Text        `json:"agent_result_status"`
@@ -442,6 +488,7 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 		arg.WardID,
 		arg.PollingUnitID,
 		arg.Statuses,
+		arg.DisputeCode,
 		arg.Cursor,
 		arg.LimitVal,
 	)
@@ -490,7 +537,9 @@ func (q *Queries) ListINECPollingUnitResults(ctx context.Context, arg ListINECPo
 			&i.PollingUnitName,
 			&i.PollingUnitCode,
 			&i.WardName,
+			&i.InecWardID,
 			&i.LgaName,
+			&i.InecLgaID,
 			&i.StateName,
 			&i.AgentUploaded,
 			&i.AgentResultStatus,
