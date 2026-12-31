@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	ResultSourceAgents = "agents"
-	ResultSourceINEC   = "inec"
+	ResultSourceAgent = "agent"
+	ResultSourceINEC  = "inec"
 )
 
 type SenatorialDistrictLookup interface {

@@ -138,7 +138,7 @@ function ResultsUploadedPage() {
 
         <div className="w-full lg:w-[25%] shrink-0 space-y-8">
           <UploadSummaryCard
-            source="agents"
+            source="agent"
             title={`From agent uploads (${activeLocationLabel})`}
           />
           <UploadSummaryCard

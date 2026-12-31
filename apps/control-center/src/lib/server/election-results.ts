@@ -122,7 +122,7 @@ export const getPollingUnitResultDetails = createServerFn({ method: "GET" })
 type ResultsUploadedPartyTotalsInput = OperationalQueryInput & {
   partyId: number;
   electionId?: number;
-  source: "agents" | "inec";
+  source: "agent" | "inec";
   limit?: number;
 };
 
@@ -147,7 +147,7 @@ export const getResultsUploadedPartyTotals = createServerFn({ method: "GET" })
 type ResultFiguresOverviewInput = OperationalQueryInput & {
   partyId: number;
   electionId: number;
-  source?: "agents" | "inec";
+  source?: "agent" | "inec";
 };
 
 // Get the main vote and turnout numbers for the selected area.
@@ -157,7 +157,7 @@ export const getResultFiguresOverview = createServerFn({ method: "GET" })
     try {
       const params = buildOperationalQueryParams(data, {
         election_id: data.electionId,
-        source: data.source ?? "agents",
+        source: data.source ?? "agent",
       });
 
       const response = await apiFetch(API_URL.resultFiguresOverview(data.partyId, params));

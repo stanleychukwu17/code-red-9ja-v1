@@ -40,7 +40,7 @@ function ResultFiguresOverviewPage() {
   const { selectedElection } = useElection();
   const { stateId, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId } = useOperationalFilters();
   const [activeTab, setActiveTab] = useState<TabType>("general");
-  const [source, setSource] = useState<"agents" | "inec">("agents");
+  const [source, setSource] = useState<"agent" | "inec">("agent");
 
 
   const queryFilters = {
@@ -113,7 +113,7 @@ function ResultFiguresOverviewPage() {
         <HeaderTabs
           activeTab={source}
           tabs={[
-            { id: "agents", label: "Agents", onClick: () => setSource("agents") },
+            { id: "agent", label: "Agents", onClick: () => setSource("agent") },
             { id: "inec", label: "INEC", onClick: () => setSource("inec") },
           ]}
           activeTabClassName="bg-[#222] text-white shadow-sm"

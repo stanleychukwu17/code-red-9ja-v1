@@ -561,10 +561,10 @@ func (h *Handler) GetResultsUploadedPartyTotals(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Make sure source is either "agents" or "inec"
+	// Make sure source is either "agent" or "inec"
 	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
-	if source != controlcenterservice.ResultSourceAgents && source != controlcenterservice.ResultSourceINEC {
-		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agents' or 'inec'")
+	if source != controlcenterservice.ResultSourceAgent && source != controlcenterservice.ResultSourceINEC {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agent' or 'inec'")
 		return
 	}
 
@@ -608,12 +608,12 @@ func (h *Handler) GetResultFiguresOverview(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Default to "agents" when omitted; reject any value other than "agents" or "inec"
+	// Default to "agent" when omitted; reject any value other than "agent" or "inec"
 	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
 	if source == "" {
-		source = controlcenterservice.ResultSourceAgents
-	} else if source != controlcenterservice.ResultSourceAgents && source != controlcenterservice.ResultSourceINEC {
-		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agents' or 'inec'")
+		source = controlcenterservice.ResultSourceAgent
+	} else if source != controlcenterservice.ResultSourceAgent && source != controlcenterservice.ResultSourceINEC {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be 'agent' or 'inec'")
 		return
 	}
 

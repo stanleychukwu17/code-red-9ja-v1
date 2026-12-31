@@ -11,7 +11,7 @@ import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getResultsUploadedPartyTotals } from "#/lib/server/election-results";
 
 type UploadSummaryCardProps = {
-  source: "agents" | "inec";
+  source: "agent" | "inec";
   title: string;
   limit?: number;
 };
