@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"free9ja/api/internal/constants"
 	"free9ja/api/internal/db/queries"
 	"free9ja/api/internal/service/election_rollups"
 	"free9ja/api/internal/utils"
@@ -103,6 +104,9 @@ func (s *Service) GetResultsSimulationStats(ctx context.Context, req ResultsSimu
 
 // ResetResultsSimulation deletes simulated final, agent, and INEC results for the requested election and optional states.
 func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSimulationRequest) (*ResetResultsSimulationResponse, error) {
+	started := time.Now()
+	slog.Info("results sim reset: started", "election_id", req.ElectionID, "party_id", req.PartyID, "state_count", len(req.StateIDs))
+
 	// Delete simulated final PU results first to satisfy foreign-key ordering
 	delFinal, err := s.queries.ResetSimulatedFinalResults(ctx, queries.ResetSimulatedFinalResultsParams{
 		ElectionID: req.ElectionID,
@@ -112,6 +116,7 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 	if err != nil {
 		return nil, fmt.Errorf("failed deleting final results: %w", err)
 	}
+	slog.Info("results sim reset: deleted final results", "election_id", req.ElectionID, "rows", delFinal)
 
 	// Delete simulated agent submissions for this election and party
 	delAgent, err := s.queries.ResetSimulatedPollingUnitResults(ctx, queries.ResetSimulatedPollingUnitResultsParams{
@@ -122,6 +127,7 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 	if err != nil {
 		return nil, fmt.Errorf("failed deleting agent results: %w", err)
 	}
+	slog.Info("results sim reset: deleted agent results", "election_id", req.ElectionID, "rows", delAgent)
 
 	// Delete simulated INEC IReV results for this election
 	delInec, err := s.queries.ResetSimulatedInecResults(ctx, queries.ResetSimulatedInecResultsParams{
@@ -131,6 +137,7 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 	if err != nil {
 		return nil, fmt.Errorf("failed deleting INEC results: %w", err)
 	}
+	slog.Info("results sim reset: deleted INEC results", "election_id", req.ElectionID, "rows", delInec)
 
 	// Delete collation result sheets (EC8B/EC8C/EC8D) for this election and party
 	delCollation, err := s.queries.ResetSimulatedCollationResults(ctx, queries.ResetSimulatedCollationResultsParams{
@@ -169,17 +176,31 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 		if err := rollupSvc.ClearElectionRollups(ctx, req.ElectionID, req.PartyID); err != nil {
 			slog.Warn("results sim: failed clearing election rollups", "election_id", req.ElectionID, "err", err)
 		}
-		s.vacuumTablesAsync([]string{
-			"election_polling_unit_final_results",
-			"polling_unit_results",
-			"polling_unit_result_scores",
-			"inec_polling_unit_results",
-			"inec_polling_unit_result_scores",
-			"collation_results",
+		// Small tables first so they finish quickly before the multi-million-row score/final tables.
+		s.vacuumTables(ctx, []string{
 			"election_rollup_dirty_queue",
 			"inec_result_grabber_logs",
+			"collation_results",
+			"election_flag_code_rollups",
+			"polling_unit_results",
+			"inec_polling_unit_results",
+			"election_polling_unit_final_results",
+			"polling_unit_result_scores",
+			"inec_polling_unit_result_scores",
 		})
 	}
+
+	slog.Info("results sim reset: completed",
+		"election_id", req.ElectionID,
+		"party_id", req.PartyID,
+		"deleted_final", delFinal,
+		"deleted_agent", delAgent,
+		"deleted_inec", delInec,
+		"deleted_collation", delCollation,
+		"deleted_dirty_queue", delDirtyQueue,
+		"deleted_grabber_logs", delGrabberLogs,
+		"duration_ms", time.Since(started).Milliseconds(),
+	)
 
 	return &ResetResultsSimulationResponse{
 		DeletedAgentResults:     delAgent,
@@ -188,6 +209,60 @@ func (s *Service) ResetResultsSimulation(ctx context.Context, req ResetResultsSi
 		DeletedCollationResults: delCollation,
 		DeletedDirtyQueue:       delDirtyQueue,
 		DeletedGrabberLogs:      delGrabberLogs,
+	}, nil
+}
+
+var truncateResultsTables = []string{
+	"election_polling_unit_final_results",
+	"polling_unit_result_scores",
+	"polling_unit_results",
+	"inec_polling_unit_result_scores",
+	"inec_polling_unit_results",
+	"collation_results",
+	"election_result_rollups",
+	"election_party_vote_rollups",
+	"election_rollup_dirty_queue",
+	"election_flag_code_rollups",
+	"election_flag_rollup_parties",
+	"inec_result_grabber_logs",
+}
+
+// TruncateAllResults wipes all simulated/uploaded results, collation sheets, rollups, and grabber logs
+// across all elections in milliseconds while preserving users, polling units, agents, and grabber config rows.
+// Intended for development only (enforced in handler).
+func (s *Service) TruncateAllResults(ctx context.Context) (*TruncateAllResultsResponse, error) {
+	started := time.Now()
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin truncate results tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// No CASCADE so Postgres refuses to touch any table outside this explicit list.
+	if _, err := tx.Exec(ctx, "TRUNCATE TABLE "+strings.Join(truncateResultsTables, ", ")+" RESTART IDENTITY"); err != nil {
+		return nil, fmt.Errorf("truncate results tables: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE inec_result_grabber
+		SET sync_status = 'pending',
+		    sync_error_message = NULL,
+		    updated_at = NOW()
+	`); err != nil {
+		return nil, fmt.Errorf("reset inec_result_grabber status: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit truncate results tx: %w", err)
+	}
+
+	durationMs := time.Since(started).Milliseconds()
+	slog.Info("results sim: truncated all results tables", "tables", len(truncateResultsTables), "duration_ms", durationMs)
+
+	return &TruncateAllResultsResponse{
+		TablesTruncated: len(truncateResultsTables),
+		DurationMs:      durationMs,
 	}, nil
 }
 
@@ -437,13 +512,22 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 
 					if item.insertAgent {
 						if sc == scenarioAgentFlagged {
-							item.agentStatus = "disputed"
-							item.disputeCodes = []string{"ALTERED_FIGURES"}
+							item.agentStatus = constants.ResultStatusDisputed
+							switch idx % 4 {
+							case 0:
+								item.disputeCodes = []string{constants.DisputeCodePartySumMismatch}
+							case 1:
+								item.disputeCodes = []string{constants.DisputeCodeVoteArithmeticMismatch}
+							case 2:
+								item.disputeCodes = []string{constants.DisputeCodeLowConfidence}
+							default:
+								item.disputeCodes = []string{constants.DisputeCodeUsedBallotsMismatch, constants.DisputeCodeLowConfidence}
+							}
 							reason := "Simulated discrepancy flagged on agent EC8A sheet"
 							item.disputedReason = &reason
 						} else if sc == scenarioCancelled {
-							item.puOutcome = "disrupted"
-							code := "VIOLENCE"
+							item.puOutcome = constants.PUOutcomeDisrupted
+							code := constants.DisruptionCodeViolenceThugs
 							item.disruptionCode = &code
 						}
 
@@ -454,27 +538,38 @@ func (s *Service) RunResultsSimulation(ctx context.Context, req RunResultsSimula
 						} else if sc == scenarioInecMismatch {
 							f := false
 							item.matchesINEC = &f
-							item.mismatchCodes = []string{"VOTE_TALLY_MISMATCH"}
+							item.mismatchCodes = []string{constants.INECMismatchCodePartyVotes}
 							item.mismatchReasons = []string{"INEC IReV tally differs from party agent EC8A"}
 						} else if sc == scenarioInecFlagged || sc == scenarioOverVoting {
 							f := false
 							item.matchesINEC = &f
-							item.mismatchCodes = []string{"INEC_SHEET_FLAGGED"}
+							item.mismatchCodes = []string{constants.INECMismatchCodeResultDisputed}
 							item.mismatchReasons = []string{"INEC result sheet flagged for irregularity"}
 						}
 					}
 
 					if item.insertInec {
 						if sc == scenarioInecFlagged {
-							item.inecStatus = "disputed"
-							item.inecDisputeCodes = []string{"ALTERED_FIGURES", "BLURRY_EC8A"}
+							item.inecStatus = constants.ResultStatusDisputed
+							switch idx % 5 {
+							case 0:
+								item.inecDisputeCodes = []string{constants.DisputeCodePartySumMismatch, constants.DisputeCodeLowConfidence}
+							case 1:
+								item.inecDisputeCodes = []string{constants.DisputeCodeVoteArithmeticMismatch}
+							case 2:
+								item.inecDisputeCodes = []string{constants.DisputeCodeInvalidEC8AForm}
+							case 3:
+								item.inecDisputeCodes = []string{constants.DisputeCodeAccreditedExceedsRegistered}
+							default:
+								item.inecDisputeCodes = []string{constants.DisputeCodeAIGeneratedImage}
+							}
 							r := "Simulated INEC sheet dispute"
 							item.inecDisputeRsn = &r
 						} else if sc == scenarioOverVoting {
-							item.inecStatus = "disputed"
+							item.inecStatus = constants.ResultStatusDisputed
 							item.hasPOSig = idx%2 == 0
 							item.isValidSheet = false
-							item.inecDisputeCodes = []string{"OVER_VOTING"}
+							item.inecDisputeCodes = []string{constants.DisputeCodeOverVoting}
 							r := "Votes cast exceed BVAS accredited voters"
 							item.inecDisputeRsn = &r
 						}

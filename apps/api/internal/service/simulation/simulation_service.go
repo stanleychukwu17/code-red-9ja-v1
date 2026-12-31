@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,9 +28,10 @@ const (
 var ErrSimulationAlreadyRunning = errors.New("a simulation demo is already running for this election group and party")
 
 type Service struct {
-	pool    *pgxpool.Pool
-	queries queries.Querier
-	rdb     *redis.Client
+	pool     *pgxpool.Pool
+	queries  queries.Querier
+	rdb      *redis.Client
+	vacuumMu sync.Mutex
 }
 
 func NewService(pool *pgxpool.Pool, rdb *redis.Client) *Service {
@@ -184,31 +186,49 @@ var (
 	}
 )
 
-// vacuumTablesAsync runs VACUUM ANALYZE in the background on a single connection.
+// vacuumTablesAsync runs VACUUM ANALYZE in the background without blocking HTTP callers.
 func (s *Service) vacuumTablesAsync(tables []string) {
 	go func() {
-		vacCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		vacCtx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
 		s.vacuumTables(vacCtx, tables)
 	}()
 }
 
-// vacuumTables runs VACUUM ANALYZE synchronously with parallel maintenance workers disabled
-// to avoid Docker's 64MB /dev/shm limit while reclaiming dead tuples and refreshing planner stats.
+// vacuumTables runs VACUUM ANALYZE sequentially with a dedicated timeout and connection per table
+// so a slow table cannot close the connection and skip the remaining tables. Parallel maintenance
+// workers are disabled to avoid Docker's 64MB /dev/shm limit.
 func (s *Service) vacuumTables(ctx context.Context, tables []string) {
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
-		slog.Warn("simulation vacuum analyze skipped: failed acquiring conn", "err", err)
-		return
-	}
-	defer conn.Release()
+	// Serialize vacuum passes so back-to-back resets do not compete on the same tables.
+	s.vacuumMu.Lock()
+	defer s.vacuumMu.Unlock()
 
-	_, _ = conn.Exec(ctx, "SET max_parallel_maintenance_workers = 0")
 	for _, tbl := range tables {
-		if _, err := conn.Exec(ctx, "VACUUM ANALYZE "+tbl); err != nil {
+		if ctx.Err() != nil {
+			slog.Warn("simulation vacuum analyze stopped: parent context done", "remaining_from", tbl, "err", ctx.Err())
+			return
+		}
+		if err := s.vacuumSingleTable(ctx, tbl); err != nil {
 			slog.Warn("simulation vacuum analyze skipped or failed", "table", tbl, "err", err)
 		}
 	}
+}
+
+func (s *Service) vacuumSingleTable(parentCtx context.Context, table string) error {
+	tableCtx, cancel := context.WithTimeout(parentCtx, 3*time.Minute)
+	defer cancel()
+
+	conn, err := s.pool.Acquire(tableCtx)
+	if err != nil {
+		return fmt.Errorf("acquire conn: %w", err)
+	}
+	defer conn.Release()
+
+	_, _ = conn.Exec(tableCtx, "SET max_parallel_maintenance_workers = 0")
+	if _, err := conn.Exec(tableCtx, "VACUUM ANALYZE "+table); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) resetUpdatesTx(ctx context.Context, req ResetUpdatesRequest) (*ResetUpdatesResponse, error) {

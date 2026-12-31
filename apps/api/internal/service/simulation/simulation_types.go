@@ -240,3 +240,8 @@ type ResetAgentsResponse struct {
 	DeletedStateSupervisors int64 `json:"deleted_state_supervisors"`
 	DurationMs              int64 `json:"duration_ms"`
 }
+
+type TruncateAllResultsResponse struct {
+	TablesTruncated int   `json:"tables_truncated"`
+	DurationMs      int64 `json:"duration_ms"`
+}
