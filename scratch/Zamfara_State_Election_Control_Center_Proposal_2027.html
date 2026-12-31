@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Technical & Commercial Proposal — Free9ja Technologies for Zamfara State Governorship Election (Feb 6, 2027)</title>
+<style>
+  :root {
+    --navy: #0B1F3A;
+    --navy-light: #16325B;
+    --emerald: #0F6E4A;
+    --emerald-soft: #ECFDF5;
+    --gold: #C8A24B;
+    --gold-soft: #FDF9EE;
+    --ink: #1E293B;
+    --muted: #475569;
+    --border: #CBD5E1;
+    --surface: #F8FAFC;
+    --white: #FFFFFF;
+  }
+
+  @page {
+    size: A4;
+    margin: 14mm 15mm 15mm 15mm;
+  }
+
+  @page :first {
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: var(--white);
+    margin: 0;
+    padding: 0;
+    font-size: 9.4pt;
+    line-height: 1.45;
+  }
+
+  /* ==================== COVER PAGE ==================== */
+  .cover-page {
+    width: 210mm;
+    height: 297mm;
+    position: relative;
+    background: var(--navy);
+    color: var(--white);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18mm 18mm 16mm 18mm;
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+  }
+
+  .cover-accent-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 7mm;
+    background: linear-gradient(180deg, var(--emerald) 0%, var(--emerald) 72%, var(--gold) 72%, var(--gold) 100%);
+  }
+
+  .cover-bg-pattern {
+    position: absolute;
+    right: -40mm;
+    top: -40mm;
+    width: 150mm;
+    height: 150mm;
+    border-radius: 50%;
+    border: 24mm solid rgba(255, 255, 255, 0.03);
+    pointer-events: none;
+  }
+
+  .cover-bg-pattern-2 {
+    position: absolute;
+    right: -15mm;
+    bottom: -35mm;
+    width: 115mm;
+    height: 115mm;
+    border-radius: 50%;
+    border: 16mm solid rgba(15, 110, 74, 0.12);
+    pointer-events: none;
+  }
+
+  .cover-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    padding-bottom: 12px;
+  }
+
+  .brand-lockup {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-name {
+    font-size: 15pt;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: var(--white);
+  }
+
+  .brand-sub {
+    font-size: 8pt;
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 0.4px;
+    margin-top: 2px;
+  }
+
+  .confidential-badge {
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--gold);
+    border: 1px solid rgba(200, 162, 75, 0.55);
+    background: rgba(200, 162, 75, 0.1);
+    padding: 5px 10px;
+    border-radius: 4px;
+  }
+
+  .cover-hero {
+    position: relative;
+    z-index: 2;
+    margin-top: 8mm;
+  }
+
+  .cover-kicker {
+    display: inline-block;
+    font-size: 8.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.8px;
+    color: #5EEAD4;
+    background: rgba(15, 110, 74, 0.35);
+    border: 1px solid rgba(94, 234, 212, 0.3);
+    padding: 5px 12px;
+    border-radius: 3px;
+    margin-bottom: 15px;
+  }
+
+  .cover-title {
+    font-size: 26pt;
+    font-weight: 800;
+    line-height: 1.15;
+    margin: 0 0 14px 0;
+    letter-spacing: -0.4px;
+  }
+
+  .cover-subtitle {
+    font-size: 11pt;
+    line-height: 1.54;
+    color: rgba(255, 255, 255, 0.84);
+    max-width: 162mm;
+    margin: 0 0 20px 0;
+  }
+
+  .cover-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 7mm;
+  }
+
+  .stat-box {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top: 3px solid var(--gold);
+    border-radius: 6px;
+    padding: 12px 10px;
+  }
+
+  .stat-num {
+    font-size: 15pt;
+    font-weight: 800;
+    color: var(--white);
+    line-height: 1.15;
+  }
+
+  .stat-label {
+    font-size: 7.4pt;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: rgba(255, 255, 255, 0.7);
+    margin-top: 4px;
+  }
+
+  .cover-meta-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+    margin-top: 10mm;
+  }
+
+  .meta-card {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    padding: 13px 15px;
+  }
+
+  .meta-label {
+    font-size: 7.4pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--gold);
+    margin-bottom: 5px;
+  }
+
+  .meta-primary {
+    font-size: 11.2pt;
+    font-weight: 700;
+    color: var(--white);
+    margin-bottom: 3px;
+  }
+
+  .meta-line {
+    font-size: 8.6pt;
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.44;
+  }
+
+  .meta-divider {
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    margin: 7px 0;
+  }
+
+  .cover-footer {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    padding-top: 10px;
+    font-size: 8pt;
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  /* ==================== CONTENT PAGES ==================== */
+  .page-sheet {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .page-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .running-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1.5px solid var(--navy);
+    padding-bottom: 5px;
+    margin-bottom: 11px;
+    font-size: 7.6pt;
+    color: var(--muted);
+  }
+
+  .running-header strong {
+    color: var(--navy);
+    letter-spacing: 0.3px;
+  }
+
+  h2 {
+    font-size: 12.4pt;
+    font-weight: 800;
+    color: var(--navy);
+    margin: 12px 0 6px 0;
+    padding-bottom: 4px;
+    border-bottom: 2px solid var(--emerald);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  h2.first-heading {
+    margin-top: 2px;
+  }
+
+  .sec-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--navy);
+    color: var(--white);
+    font-size: 8.2pt;
+    font-weight: 800;
+    width: 21px;
+    height: 21px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  h3 {
+    font-size: 10pt;
+    font-weight: 800;
+    color: var(--navy-light);
+    margin: 10px 0 4px 0;
+  }
+
+  .stakeholder-pill {
+    display: inline-block;
+    font-size: 7.4pt;
+    font-weight: 700;
+    color: var(--emerald);
+    background: var(--emerald-soft);
+    border: 1px solid #A7F3D0;
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin-bottom: 6px;
+  }
+
+  p {
+    margin: 0 0 6.5px 0;
+  }
+
+  ul, ol {
+    margin: 3px 0 8px 0;
+    padding-left: 17px;
+  }
+
+  li {
+    margin-bottom: 3.8px;
+  }
+
+  li strong {
+    color: var(--navy);
+  }
+
+  /* Callout Boxes */
+  .callout {
+    background: var(--surface);
+    border-left: 4px solid var(--emerald);
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 6px 6px 0;
+    padding: 8.5px 12px;
+    margin: 8px 0 10px 0;
+  }
+
+  .callout.gold {
+    background: var(--gold-soft);
+    border: 1px solid #E7D4A3;
+    border-left: 4px solid var(--gold);
+  }
+
+  .callout-title {
+    font-size: 8.1pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--navy);
+    margin-bottom: 2.5px;
+  }
+
+  /* Metric Strip */
+  .mini-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin: 8px 0 10px 0;
+  }
+
+  .mini-metric {
+    background: var(--navy);
+    color: var(--white);
+    border-radius: 6px;
+    padding: 8.5px 10px;
+    border-bottom: 3px solid var(--gold);
+  }
+
+  .mini-metric-val {
+    font-size: 11.8pt;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  .mini-metric-lbl {
+    font-size: 7.2pt;
+    color: rgba(255, 255, 255, 0.78);
+    margin-top: 2.5px;
+  }
+
+  /* Feature Cards Grid */
+  .card-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7.5px;
+    margin: 5px 0 9px 0;
+  }
+
+  .feature-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--navy);
+    border-radius: 6px;
+    padding: 7.5px 9.5px;
+  }
+
+  .feature-card.accent {
+    border-top-color: var(--emerald);
+  }
+
+  .feature-card.gold-top {
+    border-top-color: var(--gold);
+  }
+
+  .feature-card-title {
+    font-size: 8.9pt;
+    font-weight: 800;
+    color: var(--navy);
+    margin-bottom: 2.5px;
+  }
+
+  .feature-card p {
+    font-size: 8.15pt;
+    line-height: 1.38;
+    margin: 0;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 9px 0;
+    font-size: 8.4pt;
+  }
+
+  th {
+    background: var(--navy);
+    color: var(--white);
+    font-weight: 700;
+    text-align: left;
+    padding: 6px 7.5px;
+    border: 1px solid var(--navy);
+    line-height: 1.28;
+  }
+
+  td {
+    padding: 5.5px 7.5px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+    line-height: 1.35;
+  }
+
+  tbody tr:nth-child(even) {
+    background: var(--surface);
+  }
+
+  /* Compact LGA Grid Table */
+  .lga-table {
+    font-size: 7.8pt;
+    margin: 5px 0 6px 0;
+  }
+
+  .lga-table th {
+    padding: 4.5px 6px;
+  }
+
+  .lga-table td {
+    padding: 3.8px 6px;
+  }
+
+  .text-right { text-align: right; }
+  .text-center { text-align: center; }
+
+  .code-pill {
+    display: inline-block;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 7.6pt;
+    font-weight: 700;
+    background: #E2E8F0;
+    color: var(--navy);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+
+  /* Pricing Table Highlights */
+  .pricing-table th {
+    padding: 7px 6px;
+    font-size: 8.2pt;
+  }
+
+  .pricing-table td {
+    padding: 5.8px 6px;
+    font-size: 8.1pt;
+  }
+
+  .pricing-table th.rec-col {
+    background: var(--emerald);
+    border-color: var(--emerald);
+  }
+
+  .pricing-table td.rec-col {
+    background: var(--emerald-soft);
+    border-color: #A7F3D0;
+  }
+
+  .rec-tag {
+    display: inline-block;
+    background: var(--gold);
+    color: var(--navy);
+    font-size: 6.4pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 1.5px 5.5px;
+    border-radius: 3px;
+    margin-bottom: 2.5px;
+  }
+
+  .price-row td {
+    font-size: 9.6pt;
+    font-weight: 800;
+    background: #EFF6FF !important;
+    color: var(--navy);
+    border-top: 2px solid var(--navy);
+    padding: 8px 6px;
+  }
+
+  .price-row td.rec-col {
+    background: #D1FAE5 !important;
+    color: #064E3B;
+    border-top: 2px solid var(--emerald);
+  }
+
+  .unit-note {
+    display: block;
+    font-size: 7pt;
+    font-weight: 600;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .total-row td {
+    font-weight: 800;
+    background: var(--navy) !important;
+    color: var(--white) !important;
+    border-color: var(--navy);
+    font-size: 9.1pt;
+    padding: 7.5px 8px;
+  }
+
+  /* Signature & Acceptance Blocks */
+  .sig-block {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--navy);
+    border-radius: 6px;
+    padding: 12px 15px;
+    background: var(--surface);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .sig-name {
+    font-size: 11pt;
+    font-weight: 800;
+    color: var(--navy);
+  }
+
+  .sig-role {
+    font-size: 8.6pt;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .sig-right {
+    text-align: right;
+    font-size: 8.2pt;
+    color: var(--muted);
+  }
+
+  .accept-box {
+    margin-top: 13px;
+    border: 1.5px dashed var(--border);
+    border-radius: 6px;
+    padding: 12px 15px;
+    background: var(--white);
+  }
+
+  .accept-title {
+    font-size: 8.5pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+
+  .accept-lines {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 20px;
+    margin-top: 10px;
+    font-size: 8.3pt;
+    color: var(--muted);
+  }
+
+  .sig-line {
+    border-bottom: 1px solid var(--ink);
+    height: 18px;
+    margin-bottom: 3px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1: EXECUTIVE COVER ==================== -->
+<section class="cover-page">
+  <div class="cover-accent-bar"></div>
+  <div class="cover-bg-pattern"></div>
+  <div class="cover-bg-pattern-2"></div>
+
+  <div class="cover-top">
+    <div class="brand-lockup">
+      <span class="brand-name">FREE9JA TECHNOLOGIES</span>
+      <span class="brand-sub">A Subsidiary of InSchool Apps Ltd.</span>
+    </div>
+    <span class="confidential-badge">Strictly Confidential</span>
+  </div>
+
+  <div class="cover-hero">
+    <span class="cover-kicker">Technical &amp; Commercial Proposal &bull; Zamfara State 2027</span>
+    <h1 class="cover-title">Private State Election Control Center &amp; Parallel Collation System</h1>
+    <p class="cover-subtitle">
+      A complete 3-application electoral command ecosystem—<strong>State Election Control Center</strong>,
+      <strong>Party Administration Portal</strong>, and <strong>Zero-Install Field Agent Web App</strong>—engineered for
+      real-time result capture, multi-tier collation verification, INEC E-EC8A mismatch detection, and
+      tribunal-ready evidence across all <strong>14 LGAs of Zamfara State</strong> for the
+      <strong>Saturday, February 6, 2027 Governorship &amp; State House of Assembly Elections</strong>.
+    </p>
+
+    <div class="cover-stats">
+      <div class="stat-box">
+        <div class="stat-num">3,529</div>
+        <div class="stat-label">Polling Units</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">147</div>
+        <div class="stat-label">Electoral Wards</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">14</div>
+        <div class="stat-label">Local Govts (LGAs)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">3,691</div>
+        <div class="stat-label">Active Field Agents</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="cover-meta-grid">
+      <div class="meta-card">
+        <div class="meta-label">Prepared For</div>
+        <div class="meta-primary">His Excellency, Dr. Dauda Lawal</div>
+        <div class="meta-line">Executive Governor of Zamfara State</div>
+        <div class="meta-divider"></div>
+        <div class="meta-label" style="margin-bottom: 3px;">Through the Office of</div>
+        <div class="meta-line">
+          <strong>Dr. Abdul-Aziz Sani Muhammad, SAN</strong><br />
+          Honourable Attorney General &amp; Commissioner for Justice<br />
+          Zamfara State Ministry of Justice, Gusau, Zamfara State
+        </div>
+      </div>
+      <div class="meta-card">
+        <div class="meta-label">Prepared By</div>
+        <div class="meta-primary">Chukwu Stanley Edward</div>
+        <div class="meta-line">
+          Founder, Free9ja Technologies<br />
+          <em>Subsidiary of InSchool Apps Ltd.</em><br />
+          Tel / WhatsApp: 0902-311-3825
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-footer" style="margin-top: 9mm;">
+      <span>Date of Submission: December 31, 2026</span>
+      <span>Proposal Validity: January 10, 2027</span>
+      <span>Ref: F9J-ZAM-GOV-2027-01</span>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PAGE 2: EXECUTIVE SUMMARY & ZAMFARA ELECTORAL FOOTPRINT ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 2 of 8</span>
+  </div>
+
+  <h2 class="first-heading"><span class="sec-num">1</span> Executive Summary</h2>
+  <p>
+    Ahead of the <strong>Saturday, February 6, 2027 Zamfara State Governorship and State House of Assembly Elections</strong>, securing—and legally defending—the mandate across Zamfara State's <strong>3,529 Polling Units</strong>, <strong>147 Wards</strong>, and <strong>14 Local Government Areas</strong> requires instant operational visibility, automated collation auditing, and court-admissible documentary evidence.
+  </p>
+  <p>Statewide election operations face three decisive vulnerabilities that routinely cost votes, funds, and post-election litigation advantage:</p>
+  <ul>
+    <li><strong>Blind Spots &amp; Ghost Agent Leakage:</strong> Substantial polling agent disbursements are lost without real-time GPS verification proving which agents reported to their polling units and submitted signed results.</li>
+    <li><strong>Silent Collation Alteration:</strong> Figures declared at the Polling Unit (<span class="code-pill">Form EC8A</span>) are vulnerable to alteration between Ward (<span class="code-pill">EC8B</span>), LGA (<span class="code-pill">EC8C</span>), and State (<span class="code-pill">EC8D</span>) collation—leaving command centers reacting too late.</li>
+    <li><strong>Tribunal Evidence Gaps:</strong> As recent Governorship litigation has demonstrated, preserving an immediate, geo-tagged, chronologically indexed archive of every signed <span class="code-pill">EC8A</span> sheet and INEC <span class="code-pill">E-EC8A</span> discrepancy is decisive at the Election Petition Tribunal.</li>
+  </ul>
+
+  <div class="callout">
+    <div class="callout-title">Complete 3-Application Command Ecosystem (Pre-Mapped to Zamfara State)</div>
+    <strong>Free9ja Technologies</strong> <em>(a subsidiary of InSchool Apps Ltd.)</em> proposes the immediate, private single-tenant deployment of our integrated 3-application suite—<strong>State Election Control Center</strong>, <strong>Party Administration Portal</strong>, and <strong>Zero-Install Field Agent Web Platform</strong>—pre-configured with Zamfara State's complete INEC hierarchy across all <strong>3,691 active field and collation agents</strong>.
+  </div>
+
+  <h2><span class="sec-num">2</span> Zamfara State Electoral Scope &amp; 14-LGA Coverage</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 26%;">Election (Feb 6, 2027)</th>
+        <th style="width: 22%;">Constituencies</th>
+        <th style="width: 17%;">Result Forms</th>
+        <th style="width: 35%;">Total Sheets Verified Across All Tiers</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Governorship</strong> <em>(Options A &amp; B)</em></td>
+        <td>Statewide (14 LGAs)</td>
+        <td><span class="code-pill">EC8A &ndash; EC8E</span></td>
+        <td><strong>3,691 sheets</strong> (3,529 PU + 147 Ward + 14 LGA + 1 State)</td>
+      </tr>
+      <tr>
+        <td><strong>State House of Assembly</strong> <em>(Option C)</em></td>
+        <td>24 State Constituencies</td>
+        <td><span class="code-pill">EC8A(I) &ndash; EC8E(I)</span></td>
+        <td><strong>+3,691 sheets</strong> &rarr; <strong>7,382 combined dual-election sheets</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <table class="lga-table">
+    <thead>
+      <tr>
+        <th style="width: 26%;">Local Government Area</th>
+        <th class="text-center" style="width: 10%;">Wards</th>
+        <th class="text-center" style="width: 14%;">Polling Units</th>
+        <th style="width: 26%;">Local Government Area</th>
+        <th class="text-center" style="width: 10%;">Wards</th>
+        <th class="text-center" style="width: 14%;">Polling Units</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>1. Anka</strong></td><td class="text-center">10</td><td class="text-center">164</td>
+        <td><strong>8. Kaura Namoda</strong></td><td class="text-center">11</td><td class="text-center">261</td>
+      </tr>
+      <tr>
+        <td><strong>2. Bakura</strong></td><td class="text-center">10</td><td class="text-center">189</td>
+        <td><strong>9. Maradun</strong></td><td class="text-center">10</td><td class="text-center">195</td>
+      </tr>
+      <tr>
+        <td><strong>3. Birnin Magaji</strong></td><td class="text-center">10</td><td class="text-center">187</td>
+        <td><strong>10. Maru</strong></td><td class="text-center">10</td><td class="text-center">247</td>
+      </tr>
+      <tr>
+        <td><strong>4. Bukkuyum</strong></td><td class="text-center">10</td><td class="text-center">193</td>
+        <td><strong>11. Shinkafi</strong></td><td class="text-center">10</td><td class="text-center">172</td>
+      </tr>
+      <tr>
+        <td><strong>5. Bungudu</strong></td><td class="text-center">11</td><td class="text-center">325</td>
+        <td><strong>12. Talata Mafara</strong></td><td class="text-center">11</td><td class="text-center">259</td>
+      </tr>
+      <tr>
+        <td><strong>6. Gummi</strong></td><td class="text-center">11</td><td class="text-center">221</td>
+        <td><strong>13. Tsafe</strong></td><td class="text-center">11</td><td class="text-center">301</td>
+      </tr>
+      <tr>
+        <td><strong>7. Gusau</strong> <em>(State Capital)</em></td><td class="text-center">11</td><td class="text-center">564</td>
+        <td><strong>14. Zurmi</strong></td><td class="text-center">11</td><td class="text-center">251</td>
+      </tr>
+      <tr class="total-row">
+        <td colspan="3">ZAMFARA STATE TOTAL: 14 LGAs &bull; 147 Wards &bull; 3,529 Polling Units</td>
+        <td colspan="3" class="text-right">3,691 Active Field &amp; Collation Agents (incl. 1 State Supervisor)</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== PAGE 3: STAKEHOLDER FEATURE SUITE — CONTROL CENTER ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 3 of 8</span>
+  </div>
+
+  <h2 class="first-heading"><span class="sec-num">3</span> Complete Platform &amp; Stakeholder Feature Suite</h2>
+
+  <h3>A. State Election Control Center (Executive Situation Room)</h3>
+  <span class="stakeholder-pill">Stakeholders: His Excellency the Governor &bull; Attorney General &amp; Legal Team &bull; Campaign Leadership &bull; Gusau Situation Room</span>
+
+  <div class="card-grid">
+    <div class="feature-card accent">
+      <div class="feature-card-title">1. Results Uploaded Command Tab</div>
+      <p>Live statewide visibility across all 3,529 polling units segmented into <strong>Agent Uploaded</strong> vs. <strong>Agents Not Uploaded</strong>—featuring a <strong>one-click Supervisor Contact Modal</strong> so Gusau War Room operators can immediately call silent Ward/LGA coordinators—alongside <strong>Agent Flagged</strong> and <strong>Canceled Units</strong>.</p>
+    </div>
+    <div class="feature-card accent">
+      <div class="feature-card-title">2. Live INEC E-EC8A Cross-Check &amp; Mismatch Engine</div>
+      <p>Monitors <strong>INEC Uploaded</strong>, <strong>INEC Not Uploaded</strong>, and <strong>INEC Flagged</strong> sheets side-by-side against party agent uploads—automatically highlighting <strong>Agent vs. INEC Mismatches</strong> the exact moment altered figures appear.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">3. Forensic Sheet, Ballot Accounting &amp; EXIF Inspection</div>
+      <p>High-resolution <span class="code-pill">EC8A</span>&ndash;<span class="code-pill">EC8D</span> sheet viewer paired with an automated <strong>Ballot Accounting Strip</strong> (Registered, Accredited, Valid, Rejected, Total Cast) and <strong>Media Metadata Strip</strong> (GPS coordinates, capture timestamp, device integrity).</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">4. Multi-Tier Parallel Collation Verification (EC8A &rarr; EC8D)</div>
+      <p>Automatically sums verified Polling Unit <span class="code-pill">EC8A</span> counts and reconciles them against declared <strong>Ward (EC8B vs. Ward Sum)</strong>, <strong>LGA (EC8C vs. LGA Sum)</strong>, and <strong>State (EC8D vs. State Sum)</strong> sheets—pinpointing alteration at the exact collation tier.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">5. Declared Result Figures &amp; Granular Tallies</div>
+      <p>Real-time vote aggregation across <strong>Candidates</strong>, <strong>Electoral Units</strong> (PU &rarr; Ward &rarr; LGA &rarr; State), and <strong>Operations Metrics</strong> for Governorship (and all 24 State House of Assembly constituencies under Option C).</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">6. Constitutional 14-LGA Spread, Over-Voting &amp; AI Analysis</div>
+      <p>Real-time <strong>Section 179(2) Constitutional 25% Spread Tracker</strong> across Zamfara's <strong>14 LGAs (minimum 10 of 14 LGAs)</strong>, automated <strong>Over-Voting Detection</strong>, quantified <strong>Vote-Loss Exposure</strong> (Mismatches, Flagged Lost, Issues Lost), and <strong>AI Outcome Projections</strong>.</p>
+    </div>
+    <div class="feature-card gold-top">
+      <div class="feature-card-title">7. Discrepancies &amp; Live Incident Command</div>
+      <p>Centralized anomaly audit queue and real-time escalation workflow for security threats, disruptions, ballot snatching, BVAS malfunctions, and logistics incidents across all 14 LGAs.</p>
+    </div>
+    <div class="feature-card gold-top">
+      <div class="feature-card-title">8. Live Field Updates Feed &amp; Agent Telemetry</div>
+      <p>Real-time GPS deployment telemetry across all 3,691 personnel paired with chronological polling-unit lifecycle updates (<em>Arrived, Not Started, Active, Suspended, Disrupted, Counting, Declared</em>).</p>
+    </div>
+  </div>
+
+  <div class="callout">
+    <div class="callout-title">Direct Legal &amp; Strategic Value for the Attorney General &amp; Executive Team</div>
+    Eliminates Election Day blind spots across all 14 LGAs, arms Ward and LGA Collation Agents with verified PU sums before collation closes, and equips Senior Advocates (SANs) with an instant, chronologically indexed, geo-tagged digital evidence vault for Election Petition Tribunal defense.
+  </div>
+</section>
+
+<!-- ==================== PAGE 4: PARTY ADMIN & ELECTION-WEB ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 4 of 8</span>
+  </div>
+
+  <h3 style="margin-top: 2px;">B. Party Administration &amp; Mobilization Portal (Party Admin)</h3>
+  <span class="stakeholder-pill">Stakeholders: State Party Leadership &bull; Campaign DG &bull; 14 LGA Coordinators &bull; Operations &amp; Finance Directorate</span>
+
+  <div class="card-grid">
+    <div class="feature-card accent">
+      <div class="feature-card-title">1. 4-Tier Agent Hierarchy Management</div>
+      <p>Dedicated directory and assignment control across <strong>Polling Unit Agents (3,529)</strong>, <strong>Ward Supervisors (147)</strong>, <strong>LGA Supervisors (14)</strong>, and the <strong>State Supervisor (1)</strong> with instant role tracking.</p>
+    </div>
+    <div class="feature-card accent">
+      <div class="feature-card-title">2. Agent Application &amp; Digital Vetting Pipeline</div>
+      <p>Structured screening workflow (<em>Pending, Accepted, Rejected</em>) to recruit, verify, and accredit polling agents and supervisors across all 147 wards with complete audit trails.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">3. Statewide Coverage Map &amp; Readiness Dashboard</div>
+      <p>Real-time <strong>Coverage Tracker</strong> pinpointing unstaffed Polling Units/Wards/LGAs before Election Day, paired with <strong>Readiness Progress Cards</strong>, <strong>Required Actions alerts</strong>, and live <strong>Update &amp; Result Media Reels</strong>.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">4. Party Structure, Officials &amp; Membership Roster</div>
+      <p>Centralized party membership registry featuring <strong>Official Party Position Appointments</strong>, tier navigation across all 14 LGAs, user search, party bodies management, and governance controls (<em>Active, Suspended, Blocked</em>).</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">5. Election Instances &amp; Candidate Administration</div>
+      <p>Unified management of the Governorship and all 24 State House of Assembly election instances, nomination banners, and candidate profiles across Zamfara State.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-card-title">6. Campaign Wallet, Financial Overview &amp; Marketing</div>
+      <p>Executive financial overview cards and wallet ledger supporting agent performance payout reconciliation, plus an integrated <strong>Campaign Marketing Hub</strong> for coordinated LGA-by-LGA mobilization.</p>
+    </div>
+  </div>
+
+  <h3>C. Zero-Install Field Agent &amp; Supervisor Web Platform (Election-Web)</h3>
+  <span class="stakeholder-pill">Stakeholders: All 3,691 Polling Unit Agents &amp; Ward / LGA / State Supervisors Across Zamfara State</span>
+
+  <ul>
+    <li><strong>Zero App-Store Bottleneck &amp; Guided Onboarding:</strong> Runs directly in any Android or iOS smartphone browser over 3G/4G with low-bandwidth compression—ideal for rural wards across Zamfara without Play Store/App Store friction.</li>
+    <li><strong>Guided Result Sheet Upload:</strong> Streamlined step-by-step capture and upload of signed <span class="code-pill">EC8A</span> (Governorship) and <span class="code-pill">EC8A(I)</span> (State House of Assembly under Option C) result sheets, itemized vote figures, upload guards, and declaration video verification.</li>
+    <li><strong>GPS-Verified Field Updates &amp; Issue Reporting:</strong> Timed interval reminders, mandatory location-verification banners, structured voting status/issue selectors, and tiered photo, video, and audio voice-note evidence uploads.</li>
+    <li><strong>Supervisor Command View ("Under Your Watch"):</strong> Dedicated team oversight dashboard enabling Ward, LGA, and State Supervisors to monitor every assigned agent, review live field stats &amp; result figures, and chase silent polling units immediately.</li>
+    <li><strong>Built-In Practice Drills &amp; Readiness Scoring:</strong> Interactive mock election tasks enabling all 3,691 personnel across Zamfara to rehearse EC8A uploads and field reporting prior to February 6.</li>
+    <li><strong>Anti-Ghost-Agent Performance Earnings Tracker:</strong> Live agent earnings dashboard tying stipend eligibility to verified readiness drills, GPS arrival, field updates, and uploaded EC8A sheets—driving maximum Election Day compliance while eliminating ghost agents.</li>
+  </ul>
+</section>
+
+<!-- ==================== PAGE 5: SECURITY, CLOUD & RAPID DEPLOYMENT ROADMAP ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 5 of 8</span>
+  </div>
+
+  <h3 style="margin-top: 2px;">D. Enterprise Security, High-Concurrency Cloud &amp; Tribunal Evidence Vault</h3>
+  <ul>
+    <li><strong>100% Private, Single-Tenant Isolation:</strong> Dedicated cloud environment provisioned solely for the Zamfara State Governorship Campaign. Zero shared databases, zero external portals, and strict role-based access controls.</li>
+    <li><strong>Peak-Burst Cloud Architecture &amp; Cyber-Defense:</strong> Production AWS infrastructure (auto-scaling containerized Go API cluster, Multi-AZ PostgreSQL RDS with Read Replicas, ElastiCache Redis + Asynq background workers) fronted by <strong>Cloudflare Enterprise WAF &amp; DDoS Protection</strong>—engineered to absorb Election Day 2:30 PM &ndash; 6:30 PM upload surges and hostile cyberattacks.</li>
+    <li><strong>Tribunal-Ready Legal Evidence Vault:</strong> Immutable, encrypted, geo-tagged archive of all uploaded <span class="code-pill">EC8A</span>&ndash;<span class="code-pill">EC8D</span> result sheets, discrepancy logs, and INEC mismatch dossiers—structured for rapid export to the Legal Team by PU, Ward, or LGA within hours of close of polls.</li>
+  </ul>
+
+  <h2><span class="sec-num">4</span> Rapid Deployment Roadmap</h2>
+  <p>To guarantee 100% statewide operational readiness ahead of <strong>February 6, 2027</strong>, rollout follows a disciplined <strong>Cascading Pyramid Deployment</strong> model executed sequentially upon contract award:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 12%;">Step</th>
+        <th style="width: 24%;">Phase</th>
+        <th style="width: 64%;">Key Operational Deliverables &amp; Milestones</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Step 1</strong></td>
+        <td><strong>Provisioning</strong></td>
+        <td>NDA &amp; contract execution; provision dedicated AWS Production Cluster + Cloudflare WAF/DDoS; configure isolated single-tenant Zamfara State environment (14 LGAs, 147 Wards, 3,529 PUs).</td>
+      </tr>
+      <tr>
+        <td><strong>Step 2</strong></td>
+        <td><strong>State &amp; LGA Setup</strong></td>
+        <td>Onboard Gusau State Situation Room operators &amp; 14 LGA ICT/Command Admins; bulk-ingest official agent &amp; supervisor rosters (State &rarr; LGA &rarr; Ward &rarr; PU) into Party Admin.</td>
+      </tr>
+      <tr>
+        <td><strong>Step 3</strong></td>
+        <td><strong>Cascading Field Rollout</strong></td>
+        <td>14 LGA Admins activate 147 Ward Supervisors; Ward Supervisors activate all 3,529 Polling Unit Agents via zero-install browser links and SMS/WhatsApp onboarding kits.</td>
+      </tr>
+      <tr>
+        <td><strong>Step 4</strong></td>
+        <td><strong>Load Test &amp; Mock Drill</strong></td>
+        <td>Execute full <strong>Zamfara Statewide Practice Election Simulation</strong> across all 14 LGAs using the built-in Practice Module; verify peak telemetry and close any coverage gaps. <strong>Pre-Election Readiness Sign-Off.</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Step 5</strong></td>
+        <td><strong>Live Election Command</strong></td>
+        <td>Pre-election peak infrastructure scale-up; 24/7 Gusau Situation Room live monitoring, real-time parallel collation, and INEC E-EC8A cross-checking across Election Day (Feb 6) through collation close.</td>
+      </tr>
+      <tr>
+        <td><strong>Step 6</strong></td>
+        <td><strong>Legal Archive &amp; Handover</strong></td>
+        <td>Deliver complete Tribunal-Ready EC8A &amp; Discrepancy Evidence Dossiers to the Legal Directorate; maintain encrypted archival hosting.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <div class="callout-title">Why Cascading Deployment Achieves 100% Readiness Across Zamfara</div>
+    Empowering <strong>14 LGA Coordinators</strong> to activate <strong>147 Ward Supervisors</strong>, who activate all <strong>3,529 Polling Unit Agents</strong> via instant zero-install browser links ensures rapid, verified onboarding across both urban Gusau and remote rural wards—with ample time for statewide live rehearsals before February 6.
+  </div>
+</section>
+
+<!-- ==================== PAGE 6: COMMERCIAL INVESTMENT PACKAGES ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 6 of 8</span>
+  </div>
+
+  <h2 class="first-heading"><span class="sec-num">5</span> Commercial Investment &amp; Deployment Packages</h2>
+  <p>
+    We present three comprehensive <strong>Flat Statewide Deployment Packages</strong> denominated in <strong>Nigerian Naira (₦)</strong>, priced transparently across all <strong>3,691 Active Field &amp; Collation Agents</strong> (<strong>3,529 Polling Unit Agents + 147 Ward Supervisors + 14 LGA Supervisors + 1 State Supervisor</strong>) with distinct pricing for <strong>Governorship Only</strong> (Options A &amp; B) versus <strong>Governorship + All 24 State House of Assembly Seats</strong> (Option C).
+  </p>
+
+  <table class="pricing-table">
+    <thead>
+      <tr>
+        <th style="width: 28%;">Deliverable / Component</th>
+        <th class="text-center" style="width: 23%;">Option A<br /><span style="font-weight: 400; font-size: 7.4pt;">Governorship Core</span></th>
+        <th class="text-center rec-col" style="width: 25%;"><span class="rec-tag">Recommended</span><br />Option B<br /><span style="font-weight: 400; font-size: 7.4pt;">Governorship Full Multimedia</span></th>
+        <th class="text-center" style="width: 24%;">Option C<br /><span style="font-weight: 400; font-size: 7.4pt;">Gov + 24 State Assembly</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Elections Covered (Feb 6, 2027)</strong></td>
+        <td class="text-center">Governorship Only<br /><em>(3,691 sheets)</em></td>
+        <td class="text-center rec-col"><strong>Governorship Only</strong><br /><em>(3,691 sheets)</em></td>
+        <td class="text-center"><strong>Governorship + 24 State Assembly</strong> <em>(7,382 sheets)</em></td>
+      </tr>
+      <tr>
+        <td><strong>3-App Suite: Control Center + Party Admin + Election-Web</strong></td>
+        <td class="text-center"><strong>3,691 Agents</strong> (3,529 PUs + 147 Ward, 14 LGA &amp; 1 State)</td>
+        <td class="text-center rec-col"><strong>3,691 Agents</strong> (3,529 PUs + 147 Ward, 14 LGA &amp; 1 State)</td>
+        <td class="text-center"><strong>3,691 Agents</strong> (Dual-Election Mode across all 14 LGAs)</td>
+      </tr>
+      <tr>
+        <td><strong>Result Sheet Media (EC8A&ndash;EC8D)</strong></td>
+        <td class="text-center">Signed EC8A&ndash;EC8D <strong>Photos Only</strong></td>
+        <td class="text-center rec-col"><strong>EC8A&ndash;EC8D Photos + Result Video Verification</strong></td>
+        <td class="text-center"><strong>EC8A &amp; EC8A(I) Photos + Result Video Verification</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Live Field Update Media</strong></td>
+        <td class="text-center"><strong>Text &amp; Status Only</strong> <em>(no photos, video, or voice notes)</em></td>
+        <td class="text-center rec-col"><strong>Full Multimedia:</strong> Text, Live Photos, Video Clips &amp; <strong>Audio Voice Notes</strong></td>
+        <td class="text-center"><strong>Full Multimedia:</strong> Text, Live Photos, Video Clips &amp; <strong>Audio Voice Notes</strong></td>
+      </tr>
+      <tr>
+        <td><strong>AWS Cloud + Cloudflare DDoS/WAF</strong></td>
+        <td class="text-center">High-Availability Production</td>
+        <td class="text-center rec-col"><strong>Enterprise Peak-Burst Multi-AZ + Read Replicas</strong></td>
+        <td class="text-center"><strong>Enterprise Peak-Burst Multi-AZ + Read Replicas</strong></td>
+      </tr>
+      <tr>
+        <td><strong>AI INEC E-EC8A Cross-Check &amp; Mismatch Engine</strong></td>
+        <td class="text-center">Standard Statewide</td>
+        <td class="text-center rec-col"><strong>Priority Real-Time Statewide</strong></td>
+        <td class="text-center"><strong>Priority Real-Time Dual-Election</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Anti-Ghost-Agent Payout Reports</strong></td>
+        <td class="text-center">Included</td>
+        <td class="text-center rec-col">Included</td>
+        <td class="text-center">Included</td>
+      </tr>
+      <tr>
+        <td><strong>Train-the-Trainers &amp; Onboarding</strong></td>
+        <td class="text-center"><strong>Physical Gusau + Extended 14-LGA Refreshers</strong></td>
+        <td class="text-center rec-col"><strong>Physical Gusau + Extended 14-LGA Refreshers</strong></td>
+        <td class="text-center"><strong>Physical Gusau + Extended 14-LGA Refreshers</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Election-Day Engineering Support</strong></td>
+        <td class="text-center"><strong>On-Site Engineers in Gusau Situation Room (Feb 4&ndash;9) + 24/7 DevOps</strong></td>
+        <td class="text-center rec-col"><strong>On-Site Engineers in Gusau Situation Room (Feb 4&ndash;9) + 24/7 DevOps</strong></td>
+        <td class="text-center"><strong>On-Site Engineers in Gusau Situation Room (Feb 4&ndash;9) + 24/7 DevOps</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Encrypted Tribunal Evidence Vault</strong></td>
+        <td class="text-center">60 Days</td>
+        <td class="text-center rec-col"><strong>180 Days (Court-Ready Dossiers)</strong></td>
+        <td class="text-center"><strong>365 Days (Gov &amp; Assembly Dossiers)</strong></td>
+      </tr>
+      <tr class="price-row">
+        <td>TOTAL INVESTMENT<span class="unit-note">3,691 Agents (3,529 PUs + 147 Wards + 14 LGAs + 1 State)</span></td>
+        <td class="text-center">₦110,730,000<span class="unit-note">₦30,000/agent (Gov Only)</span></td>
+        <td class="text-center rec-col">₦184,550,000<span class="unit-note">₦50,000/agent (Gov Full Media)</span></td>
+        <td class="text-center">₦258,370,000<span class="unit-note">₦70,000/agent (~₦35k/election)</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout gold">
+    <div class="callout-title">Commercial Review &amp; Scope Tailoring</div>
+    Package configurations and deployment tiers can be tailored during commercial review to align with His Excellency's priority operational structure, coverage model, or phased deployment requirements.
+  </div>
+</section>
+
+<!-- ==================== PAGE 7: SCOPE BREAKDOWN & MOBILIZATION TERMS ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 7 of 8</span>
+  </div>
+
+  <h3 style="margin-top: 2px;">Scope &amp; Deliverable Breakdown (Recommended Packages &mdash; Options B &amp; C)</h3>
+  <p>Comprehensive breakdown of technical, infrastructure, and operational deliverables covered across all <strong>3,691 Active Agents &amp; Supervisors</strong> in Zamfara State (3,529 PUs + 147 Wards + 14 LGAs + 1 State):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 36%;">Deliverable Pillar</th>
+        <th style="width: 64%;">Included Scope</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>1. Enterprise 3-App Suite, Exclusivity &amp; Collation Engine</strong></td>
+        <td>Exclusive single-tenant deployment of <strong>State Election Control Center</strong>, <strong>Party Admin Portal</strong>, and <strong>Zero-Install Election-Web Field App</strong> (full photo, video &amp; voice-note capture), multi-tier collation verification (<span class="code-pill">EC8A</span>&ndash;<span class="code-pill">EC8E</span>), Section 179(2) 14-LGA spread &amp; over-voting analytics, and anti-ghost-agent accountability engine.</td>
+      </tr>
+      <tr>
+        <td><strong>2. Tier-1 Cloud, Full-Multimedia Bandwidth, Cyber-Defense, SMS &amp; AI</strong></td>
+        <td>Enterprise AWS cluster (Multi-AZ RDS + Read Replicas, ECS peak-burst auto-scaling, Redis, high-throughput S3/CDN multimedia ingestion for photos, video &amp; audio), Cloudflare WAF/DDoS protection, statewide SMS/OTP gateway capacity (3,691 personnel), and AI E-EC8A verification credits.</td>
+      </tr>
+      <tr>
+        <td><strong>3. 14-LGA Cascading Onboarding, Physical Gusau Training &amp; Mock Drill</strong></td>
+        <td>Bulk roster ingestion, Physical Gusau Train-the-Trainers masterclass, Extended 14-LGA Refreshers, digital coordinator training kits, and orchestration of the Zamfara Statewide Practice Election Drill (Step 4).</td>
+      </tr>
+      <tr>
+        <td><strong>4. Embedded Gusau Situation Room Team, 24/7 DevOps &amp; Tribunal Vault</strong></td>
+        <td>On-site engineering team embedded in the Gusau State Situation Room (Feb 4&ndash;9), 24/7 infrastructure monitoring, rapid legal evidence dossier packaging for the Ministry/Legal Team, and encrypted tribunal archive hosting (180 days under Option B; 365 days under Option C).</td>
+      </tr>
+      <tr class="total-row">
+        <td>ALL-IN INVESTMENT</td>
+        <td>Option B (Gov Only): ₦184,550,000 &nbsp;|&nbsp; Option C (Gov + 24 Assembly): ₦258,370,000</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2><span class="sec-num">6</span> Commercial &amp; Mobilization Terms</h2>
+  <p>
+    Because Tier-1 high-concurrency cloud clusters, Cloudflare DDoS protection, statewide SMS gateways, AI compute credits, and dedicated Gusau on-site engineering teams must be provisioned and stress-tested ahead of February 6, 2027, mobilization is structured to guarantee uninterrupted deployment without pre-election administrative bottlenecks:
+  </p>
+
+  <ul>
+    <li><strong>Full Pre-Election Mobilization:</strong> Commercial disbursement terms are finalized upon issuance of Letter of Award / Contract Signing, with <strong>full settlement completed prior to Election Day</strong> so infrastructure provisioning, 14-LGA onboarding, and Election Week Situation Room operations proceed without interruption.</li>
+    <li><strong>Immediate Infrastructure Provisioning:</strong> Dedicated AWS cluster provisioning, cyber-defense hardening, and Zamfara State roster ingestion commence immediately upon contract execution and mobilization confirmation.</li>
+  </ul>
+
+  <div class="callout">
+    <div class="callout-title">Proposal Validity &amp; Deployment Window</div>
+    Due to the operational schedule leading up to February 6, 2027, this commercial proposal and deployment schedule remain valid until <strong>January 10, 2027</strong>. Timely mobilization ensures full 14-LGA cascading onboarding and statewide practice drills prior to Election Day.
+  </div>
+</section>
+
+<!-- ==================== PAGE 8: GOVERNANCE, NEXT STEPS & SIGN-OFF ==================== -->
+<section class="page-sheet">
+  <div class="running-header">
+    <strong>FREE9JA TECHNOLOGIES (InSchool Apps Ltd.)</strong>
+    <span>Zamfara State Governorship Proposal &bull; Page 8 of 8</span>
+  </div>
+
+  <h2 class="first-heading"><span class="sec-num">7</span> Governance, Scope Boundaries &amp; Legal Compliance</h2>
+  <ul>
+    <li><strong>Agent Stipend Separation:</strong> The Campaign Directorate retains 100% financial custody and direct disbursement responsibility for Polling Unit Agent and Supervisor stipends. Our platform delivers verified, fraud-resistant performance payout reports so compensation reaches only verified, active personnel.</li>
+    <li><strong>Strict Electoral Act Compliance:</strong> This platform operates strictly as a <strong>private internal monitoring, parallel collation, and documentary verification system</strong> compliant with the Electoral Act. It does not interface with INEC's voting or BVAS infrastructure and does not publicly declare election results ahead of INEC.</li>
+    <li><strong>Exclusive Data Ownership &amp; Confidentiality:</strong> All agent rosters, uploaded <span class="code-pill">EC8A</span>&ndash;<span class="code-pill">EC8D</span> result sheets, discrepancy logs, and legal dossiers remain the <strong>100% exclusive property of the Client</strong>, governed by a binding Non-Disclosure Agreement (NDA) and strict State Exclusivity (no deployment to any rival governorship campaign in Zamfara State).</li>
+  </ul>
+
+  <h2><span class="sec-num">8</span> Immediate Next Steps for Kickoff</h2>
+  <ol>
+    <li><strong>Select Deployment Tier</strong> (Option A, Option B, or Option C) and schedule a brief executive alignment session in Gusau or virtually if custom scope adjustments are desired.</li>
+    <li><strong>Execute NDA &amp; Engagement Agreement</strong> and confirm mobilization to trigger immediate Step 1 provisioning.</li>
+    <li><strong>Convene Technical Kickoff Session</strong> within 4 hours of award to finalize operational access roles and commence ingestion of State and 14-LGA Coordinator rosters.</li>
+  </ol>
+
+  <div class="sig-block">
+    <div>
+      <div style="font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.9px; color: var(--emerald); font-weight: 700; margin-bottom: 4px;">Respectfully Submitted</div>
+      <div class="sig-name">Chukwu Stanley Edward</div>
+      <div class="sig-role"><strong>Founder</strong> &bull; Free9ja Technologies <em>(A Subsidiary of InSchool Apps Ltd.)</em></div>
+      <div class="sig-role">Tel / WhatsApp: <strong>0902-311-3825</strong></div>
+    </div>
+    <div class="sig-right">
+      <div><strong>Date:</strong> December 31, 2026</div>
+      <div><strong>Ref:</strong> F9J-ZAM-GOV-2027-01</div>
+      <div style="margin-top: 4px; font-style: italic;">CAC &amp; corporate banking details furnished upon Letter of Award.</div>
+    </div>
+  </div>
+
+  <div class="accept-box">
+    <div class="accept-title">Client Selection &amp; Authorization (For Official Use)</div>
+    <p style="font-size: 8.1pt; color: var(--muted); margin: 0 0 8px 0;">
+      Selected Option: &nbsp; &#9744; <strong>Option A (₦110,730,000)</strong> &nbsp;&nbsp; &#9744; <strong>Option B (₦184,550,000)</strong> &nbsp;&nbsp; &#9744; <strong>Option C (₦258,370,000)</strong>
+    </p>
+    <div class="accept-lines">
+      <div>
+        <div class="sig-line"></div>
+        Authorized Representative Name &amp; Title
+      </div>
+      <div>
+        <div class="sig-line"></div>
+        Signature &amp; Official Stamp / Date
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

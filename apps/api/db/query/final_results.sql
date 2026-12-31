@@ -186,9 +186,25 @@ WHERE fr.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('matches_inec')::boolean IS NULL OR fr.matches_inec = sqlc.narg('matches_inec')::boolean)
   AND (sqlc.narg('result_status')::text IS NULL OR fr.result_status = sqlc.narg('result_status')::text)
   AND (sqlc.narg('pu_outcome')::text IS NULL OR fr.pu_outcome = sqlc.narg('pu_outcome')::text)
+  AND (sqlc.narg('dispute_code')::text IS NULL OR sqlc.narg('dispute_code')::text = ANY(fr.dispute_codes))
   AND (sqlc.narg('cursor')::bigint IS NULL OR fr.id < sqlc.narg('cursor')::bigint)
 ORDER BY fr.id DESC
 LIMIT sqlc.arg('limit_val');
+
+-- name: CountControlCenterFinalResultsByDisputeCode :one
+SELECT COUNT(*)::bigint
+FROM election_polling_unit_final_results
+WHERE election_id = sqlc.arg('election_id')
+  AND party_id = sqlc.arg('party_id')
+  AND cardinality(dispute_codes) > 0
+  AND sqlc.arg('dispute_code')::text = ANY(dispute_codes)
+  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (sqlc.narg('matches_inec')::boolean IS NULL OR matches_inec = sqlc.narg('matches_inec')::boolean)
+  AND (sqlc.narg('result_status')::text IS NULL OR result_status = sqlc.narg('result_status')::text)
+  AND (sqlc.narg('pu_outcome')::text IS NULL OR pu_outcome = sqlc.narg('pu_outcome')::text);
 
 -- name: ListPollingUnitsAgentsNotUploaded :many
 SELECT

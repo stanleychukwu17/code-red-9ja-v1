@@ -251,6 +251,10 @@ CREATE INDEX IF NOT EXISTS idx_pu_final_results_summary_cov
 CREATE INDEX IF NOT EXISTS idx_pu_final_results_party_totals_cov
   ON election_polling_unit_final_results (election_id, party_id)
   INCLUDE (polling_unit_result_id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, polling_unit_id);
+-- Partial GIN index for fast dispute_code filtering on flagged agent final polling unit results
+CREATE INDEX IF NOT EXISTS idx_pu_final_results_dispute_codes_gin
+  ON election_polling_unit_final_results USING GIN (dispute_codes)
+  WHERE cardinality(dispute_codes) > 0;
 
 -- ============================================================
 -- collation_results
@@ -413,6 +417,11 @@ CREATE UNIQUE INDEX uq_inec_pu_result ON inec_polling_unit_results (election_id,
 CREATE INDEX IF NOT EXISTS idx_inec_pu_results_party_totals_cov
   ON inec_polling_unit_results (election_id)
   INCLUDE (id, state_id, senatorial_district_id, federal_constituency_id, state_constituency_id, lga_id, ward_id, polling_unit_id);
+
+-- Partial GIN index for fast dispute_code filtering on flagged INEC polling unit results
+CREATE INDEX IF NOT EXISTS idx_inec_pu_results_dispute_codes_gin
+  ON inec_polling_unit_results USING GIN (dispute_codes)
+  WHERE cardinality(dispute_codes) > 0;
 
 
 CREATE TABLE IF NOT EXISTS inec_polling_unit_result_scores (
