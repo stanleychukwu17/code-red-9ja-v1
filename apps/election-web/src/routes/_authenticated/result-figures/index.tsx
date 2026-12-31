@@ -45,6 +45,7 @@ function ResultFiguresPage() {
   const navigate = useNavigate();
   const { hasActiveAssignment, supervisorAssignment, pollingUnitAssignment, role_type, electionGroupId, elections, isLoading } = useAssignments();
   const [activeTab, setActiveTab] = useState<ResultFiguresTabId>("pu");
+  const [source, setSource] = useState<"agent" | "inec">("agent");
   const [selectedElectionId, setSelectedElectionId] = useState<string>("");
 
   // Only expose result tiers at or below the user's assigned role
@@ -115,21 +116,22 @@ function ResultFiguresPage() {
   // Distinguish single-PU fetches from ward/lga/state rollups in the query cache key
   const puCacheKeyPart = activeTab === "pu" && filters.pollingUnitId ? `pu:${filters.pollingUnitId}` : `scope:${activeScopeId}`;
 
-
   // Load cached party logos mapped by upper-cased short_name
   const { partyLogos } = useParties();
 
   // Only load data when we have everything we need
+  const effectiveSource = activeTab === "pu" ? source : "agent";
   const canFetchFigures = Boolean(hasActiveAssignment && role_type && electionGroupId && numericElectionId > 0 && activeScopeId > 0);
 
   // Load the result totals from the server
   const fetchResultFigures = useServerFn(getResultFigures);
   const { data: figuresRes, isLoading: isFiguresLoading, isError: isFiguresError, error: figuresError } = useQuery({
-    queryKey: [...QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId), puCacheKeyPart],
+    queryKey: [...QUERY_KEYS.resultFigures(activeTab, electionGroupId ?? 0, numericElectionId, activeScopeId, effectiveSource), puCacheKeyPart],
     queryFn: async () => {
       const res = await fetchResultFigures({
         data: {
           tab: activeTab,
+          source: effectiveSource,
           election_group_id: electionGroupId!,
           election_id: numericElectionId,
           state_id: filters.stateId ? Number(filters.stateId) : undefined,
@@ -265,6 +267,22 @@ function ResultFiguresPage() {
           />
         </div>
 
+        {/* Source toggle (Agents vs INEC) on the PU tab */}
+        {activeTab === "pu" && numericElectionId > 0 && activeScopeId > 0 && (
+          <div className="flex bg-[#e9ecef] dark:bg-white/10 p-1 rounded-xl w-fit gap-1 select-none items-center h-9 mt-6">
+            {(["agent", "inec"] as const).map((tabSource) => (
+              <button
+                key={tabSource}
+                type="button"
+                onClick={() => setSource(tabSource)}
+                className={`px-4 rounded-lg text-sm font-medium transition-all duration-200 flex items-center justify-center h-full cursor-pointer ${source === tabSource ? "bg-[#222] text-white shadow-sm" : "text-c-50 hover:text-c-80"}`}
+              >
+                {tabSource === "agent" ? "Agents" : "INEC"}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Figures Content */}
         {!numericElectionId ? (
           <ResultFiguresElectionRequired hasElections={elections.length > 0} />
@@ -286,6 +304,7 @@ function ResultFiguresPage() {
             formType={figuresRes.form_type}
             isRollup={figuresRes.is_rollup}
             scopeType={figuresRes.scope_type}
+            source={effectiveSource}
             uploadedCount={figuresRes.uploaded_count}
             result={figuresRes.result}
             partyLogos={partyLogos}

@@ -13,13 +13,14 @@ type ResultFiguresSummaryProps = {
   formType: string;
   isRollup: boolean;
   scopeType?: string;
+  source?: "agent" | "inec";
   uploadedCount?: number;
   result: ResultFigureDetail;
   partyLogos: Record<string, string>;
 };
 
 // Shows vote totals, parties, and proof media
-export function ResultFiguresSummary({ formType, isRollup, scopeType, uploadedCount, result, partyLogos }: ResultFiguresSummaryProps) {
+export function ResultFiguresSummary({ formType, isRollup, scopeType, source = "agent", uploadedCount, result, partyLogos }: ResultFiguresSummaryProps) {
   const mediaRef = useRef<HTMLDivElement | null>(null);
   const hasImage = !isRollup && Boolean(result.result_sheet_image_url);
   const hasVideo = !isRollup && Boolean(result.result_sheet_video_url);
@@ -33,11 +34,14 @@ export function ResultFiguresSummary({ formType, isRollup, scopeType, uploadedCo
     setActiveMedia(hasImage ? "image" : "video");
   }, [result.id, hasImage, hasVideo]);
 
+  // URL of the currently selected media tab (video or image)
   const activeMediaUrl = activeMedia === "video" ? result.result_sheet_video_url : result.result_sheet_image_url;
+  // Label for the jump-to-media button based on what media is attached
   const scrollButtonLabel = hasImage && hasVideo ? "See media" : hasVideo ? "See video" : "See image";
 
+  // Badge label, icon, and styling for the sheet's verification status
   const statusMeta =
-    result.status === "ai_verified"
+    result.status === "ai_verified" || result.status === "verified"
       ? { label: "Verified", icon: CheckCircle2, className: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" }
       : result.status === "disputed"
         ? { label: "Disputed", icon: AlertTriangle, className: "bg-destructive/10 text-destructive border-destructive/20" }
@@ -54,11 +58,12 @@ export function ResultFiguresSummary({ formType, isRollup, scopeType, uploadedCo
   ];
 
   // Label and count for rollup totals
-  const rollupLabel = (scopeType && ROLLUP_SCOPE_LABEL[scopeType]) || "PU rollup";
+  const baseRollupLabel = (scopeType && ROLLUP_SCOPE_LABEL[scopeType]) || "PU rollup";
+  const rollupLabel = source === "inec" ? `INEC ${baseRollupLabel}` : baseRollupLabel;
   const count = uploadedCount ?? 0;
 
   return (
-    <div className="space-y-4 mt-10">
+    <div className="space-y-4 mt-4">
       {/* Header status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {isRollup ? (

@@ -32,8 +32,10 @@ type PollingUnitResultsService interface {
 	ListPollingUnitFinalResults(ctx context.Context, params queries.ListPollingUnitFinalResultsParams) ([]queries.ListPollingUnitFinalResultsRow, error)
 	GetLatestResultForFigures(ctx context.Context, electionID int32, partyID int16, pollingUnitID int32) (queries.PollingUnitResult, error)
 	GetResultScoresByResultIDs(ctx context.Context, resultIDs []int64) ([]queries.PollingUnitResultScore, error)
-	GetResultRollupForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error)
-	ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error)
+	GetINECResultForFigures(ctx context.Context, electionID int32, pollingUnitID int32) (queries.InecPollingUnitResult, error)
+	GetINECResultScoresByResultID(ctx context.Context, inecResultID int64) ([]queries.InecPollingUnitResultScore, error)
+	GetResultRollupForFigures(ctx context.Context, electionID int32, source string, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error)
+	ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, source string, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error)
 }
 
 type CollationResultsService interface {
@@ -795,6 +797,16 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Read optional result source ("agent" or "inec"); defaults to "agent"
+	source := strings.ToLower(strings.TrimSpace(q.Get("source")))
+	if source == "" {
+		source = "agent"
+	}
+	if source != "agent" && source != "inec" {
+		h.utils.RespondError(w, http.StatusBadRequest, "source must be one of: agent, inec")
+		return
+	}
+
 	// Read the election group and election IDs
 	egID := utils.ParsePositiveQueryIntPtr[int32](q, "election_group_id")
 	electionID := utils.ParsePositiveQueryIntPtr[int32](q, "election_id")
@@ -883,7 +895,7 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 			}
 
 			// Get the combined totals for this area (ward, LGA, or state).
-			rollup, err := h.service.GetResultRollupForFigures(r.Context(), *electionID, scope.partyID, rollupScopeType, rollupScopeID)
+			rollup, err := h.service.GetResultRollupForFigures(r.Context(), *electionID, source, scope.partyID, rollupScopeType, rollupScopeID)
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					h.utils.RespondSuccessData(w, http.StatusOK, "No results uploaded yet", resultFiguresResponse{
@@ -901,7 +913,7 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 			}
 
 			// Load ranked per-party vote totals for this scope from election_party_vote_rollups
-			voteRows, err := h.service.ListPartyVoteRollupsForFigures(r.Context(), *electionID, scope.partyID, rollupScopeType, rollupScopeID)
+			voteRows, err := h.service.ListPartyVoteRollupsForFigures(r.Context(), *electionID, source, scope.partyID, rollupScopeType, rollupScopeID)
 			if err != nil {
 				h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch party vote rollups: "+err.Error())
 				return
@@ -965,6 +977,82 @@ func (h *Handler) GetResultFigures(w http.ResponseWriter, r *http.Request) {
 			}
 
 			targetPU = *reqPU
+		}
+
+		// When source=inec, read the INEC IReV EC8A sheet and scores for this polling unit
+		if source == "inec" {
+			// Get the INEC result for this polling unit.
+			inecRes, err := h.service.GetINECResultForFigures(r.Context(), *electionID, targetPU)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					h.utils.RespondSuccessData(w, http.StatusOK, "No INEC result uploaded yet", resultFiguresResponse{
+						Tab:      tab,
+						FormType: "EC8A",
+						Found:    false,
+					})
+					return
+				}
+
+				h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch INEC result figures: "+err.Error())
+				return
+			}
+
+			// Get each party's votes from the INEC result.
+			scoreRows, err := h.service.GetINECResultScoresByResultID(r.Context(), inecRes.ID)
+			if err != nil {
+				h.utils.RespondError(w, http.StatusInternalServerError, "Failed to fetch INEC party scores: "+err.Error())
+				return
+			}
+
+			// Work out each party's vote percentage.
+			parties := make([]resultFigurePartyItem, 0, len(scoreRows))
+			for _, s := range scoreRows {
+				var share float64
+				if inecRes.ValidVotes > 0 {
+					share = math.Round((float64(s.VoteCount)/float64(inecRes.ValidVotes))*10000) / 100
+				}
+
+				parties = append(parties, resultFigurePartyItem{
+					PartyShortName: s.PartyShortName,
+					VoteCount:      int64(s.VoteCount),
+					VoteShare:      share,
+				})
+			}
+			// Put the party with the most votes first.
+			sort.Slice(parties, func(i, j int) bool { return parties[i].VoteCount > parties[j].VoteCount })
+
+			// Make sure dispute codes is a list, not null.
+			disputeCodes := inecRes.DisputeCodes
+			if disputeCodes == nil {
+				disputeCodes = []string{}
+			}
+
+			// Send the INEC result back to the app.
+			h.utils.RespondSuccessData(w, http.StatusOK, "INEC result figures fetched", resultFiguresResponse{
+				Tab:      tab,
+				FormType: "EC8A",
+				Found:    true,
+				Result: &resultFigureDetail{
+					ID:                  inecRes.ID,
+					Status:              inecRes.Status,
+					RegisteredVoters:    int64(inecRes.RegisteredVoters),
+					AccreditedVoters:    int64(inecRes.AccreditedVoters),
+					VotesCast:           int64(inecRes.VotesCast),
+					ValidVotes:          int64(inecRes.ValidVotes),
+					RejectedVotes:       int64(inecRes.RejectedVotes),
+					SerialNumber:        inecRes.SerialNumber.String,
+					SheetDate:           utils.PgDateToString(inecRes.SheetDate),
+					OfficerName:         inecRes.PresidingOfficerName.String,
+					HasOfficerSignature: inecRes.HasPresidingOfficerSignature,
+					ResultSheetImageURL: inecRes.ResultSheetImageUrl.String,
+					AIConfidenceScore:   utils.PtrFromPgNumeric(inecRes.AiConfidenceScore),
+					DisputeCodes:        disputeCodes,
+					DisputedReason:      inecRes.DisputedReason.String,
+					Parties:             parties,
+					CreatedAt:           inecRes.CreatedAt.Time,
+				},
+			})
+			return
 		}
 
 		// Load the latest uploaded EC8A sheet for this election, party, and polling unit

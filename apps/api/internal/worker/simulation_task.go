@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -15,6 +16,7 @@ import (
 const (
 	TaskRunSimulationDemo      = "simulation:run_full_day_demo"
 	TaskRunResultsSimulation   = "simulation:run_results"
+	TaskResetResultsSimulation = "simulation:reset_results"
 	TaskRebuildElectionRollups = "simulation:rebuild_rollups"
 )
 
@@ -22,6 +24,7 @@ const (
 type SimulationService interface {
 	RunFullDayDemo(ctx context.Context, req simulationservice.RunFullDayDemoRequest, jobID string) (*simulationservice.RunFullDayDemoResponse, error)
 	RunResultsSimulation(ctx context.Context, req simulationservice.RunResultsSimulationRequest) (*simulationservice.RunResultsSimulationResponse, error)
+	ResetResultsSimulation(ctx context.Context, req simulationservice.ResetResultsSimulationRequest) (*simulationservice.ResetResultsSimulationResponse, error)
 	RebuildElectionRollups(ctx context.Context, req simulationservice.RebuildRollupsRequest) (*simulationservice.RebuildRollupsResponse, error)
 }
 
@@ -142,6 +145,71 @@ func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskRunResultsSimulation(ct
 	}
 
 	slog.Info("completed results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "total_units_processed", res.TotalUnitsProcessed, "duration_ms", res.DurationMs)
+	return nil
+}
+
+// ResetResultsSimulationPayload wraps a queued PU/INEC results reset run.
+type ResetResultsSimulationPayload struct {
+	Request simulationservice.ResetResultsSimulationRequest `json:"request"`
+}
+
+// DistributeTaskResetResultsSimulation enqueues a results reset job on Asynq.
+func (redisTaskDistributor *RedisTaskDistributor) DistributeTaskResetResultsSimulation(
+	ctx context.Context,
+	payload *ResetResultsSimulationPayload,
+	opts ...asynq.Option,
+) error {
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal reset results simulation payload: %w", err)
+	}
+
+	// Deduplicate accidental double-clicks; no retries on fail, generous runtime for large elections + vacuum.
+	defaults := []asynq.Option{
+		asynq.MaxRetry(0),
+		asynq.Timeout(30 * time.Minute),
+		asynq.Queue("default"),
+		asynq.Unique(5 * time.Minute),
+	}
+	opts = append(defaults, opts...)
+
+	task := asynq.NewTask(TaskResetResultsSimulation, jsonPayload, opts...)
+	info, err := redisTaskDistributor.asynqClient.EnqueueContext(ctx, task)
+	if err != nil {
+		if errors.Is(err, asynq.ErrTaskIDConflict) || errors.Is(err, asynq.ErrDuplicateTask) {
+			slog.Info("results simulation reset task already queued, skipping duplicate", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID)
+			return nil
+		}
+		return fmt.Errorf("failed to enqueue reset results simulation task: %w", err)
+	}
+
+	slog.Info("enqueued reset results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID, "queue", info.Queue)
+	return nil
+}
+
+// ProcessTaskResetResultsSimulation runs a queued PU/INEC results reset job in the background.
+func (redisTaskProcessor *RedisTaskProcessor) ProcessTaskResetResultsSimulation(ctx context.Context, task *asynq.Task) error {
+	var payload ResetResultsSimulationPayload
+	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
+		return fmt.Errorf("failed to unmarshal reset results simulation payload: %w", err)
+	}
+
+	slog.Info("starting reset results simulation task", "election_id", payload.Request.ElectionID, "party_id", payload.Request.PartyID)
+	res, err := redisTaskProcessor.simulationService.ResetResultsSimulation(ctx, payload.Request)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("completed reset results simulation task",
+		"election_id", payload.Request.ElectionID,
+		"party_id", payload.Request.PartyID,
+		"deleted_agent", res.DeletedAgentResults,
+		"deleted_final", res.DeletedFinalResults,
+		"deleted_inec", res.DeletedInecResults,
+		"deleted_collation", res.DeletedCollationResults,
+		"deleted_dirty_queue", res.DeletedDirtyQueue,
+		"deleted_grabber_logs", res.DeletedGrabberLogs,
+	)
 	return nil
 }
 

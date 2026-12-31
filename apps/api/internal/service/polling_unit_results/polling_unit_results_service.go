@@ -253,22 +253,42 @@ func (s *Service) GetResultScoresByResultIDs(ctx context.Context, resultIDs []in
 	return s.queries.GetPollingUnitResultScoresByResultIDs(ctx, resultIDs)
 }
 
-// GetResultRollupForFigures reads the pre-aggregated agent PU result rollup for a single scope.
-func (s *Service) GetResultRollupForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error) {
+// GetINECResultForFigures fetches the INEC EC8A result for an election and polling unit.
+func (s *Service) GetINECResultForFigures(ctx context.Context, electionID int32, pollingUnitID int32) (queries.InecPollingUnitResult, error) {
+	return s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{
+		ElectionID:    electionID,
+		PollingUnitID: pollingUnitID,
+	})
+}
+
+// GetINECResultScoresByResultID returns normalized per-party scores for one INEC polling unit result.
+func (s *Service) GetINECResultScoresByResultID(ctx context.Context, inecResultID int64) ([]queries.InecPollingUnitResultScore, error) {
+	return s.queries.GetINECPollingUnitResultScoresByResultID(ctx, inecResultID)
+}
+
+// GetResultRollupForFigures reads the pre-aggregated PU result rollup for a single scope and source ("agent" or "inec").
+func (s *Service) GetResultRollupForFigures(ctx context.Context, electionID int32, source string, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error) {
+	if source == "inec" {
+		partyID = 0
+	}
+
 	return s.queries.GetElectionResultRollup(ctx, queries.GetElectionResultRollupParams{
 		ElectionID: electionID,
-		Source:     "agent",
+		Source:     source,
 		PartyID:    partyID,
 		ScopeType:  scopeType,
 		ScopeID:    scopeID,
 	})
 }
 
-// ListPartyVoteRollupsForFigures reads ranked per-party agent vote rollups for a single scope.
-func (s *Service) ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error) {
+// ListPartyVoteRollupsForFigures reads ranked per-party vote rollups for a single scope and source ("agent" or "inec").
+func (s *Service) ListPartyVoteRollupsForFigures(ctx context.Context, electionID int32, source string, partyID int16, scopeType string, scopeID int32) ([]queries.ElectionPartyVoteRollup, error) {
+	if source == "inec" {
+		partyID = 0
+	}
 	return s.queries.ListElectionPartyVoteRollups(ctx, queries.ListElectionPartyVoteRollupsParams{
 		ElectionID: electionID,
-		Source:     "agent",
+		Source:     source,
 		PartyID:    partyID,
 		ScopeType:  scopeType,
 		ScopeID:    scopeID,
