@@ -90,6 +90,7 @@ export const getResultFigures = createServerFn({ method: "GET" })
   .inputValidator(
     (data: {
       tab: "pu" | "ward" | "lga" | "state";
+      source?: "agent" | "inec";
       election_group_id: number;
       election_id: number;
       state_id?: number;
@@ -105,6 +106,7 @@ export const getResultFigures = createServerFn({ method: "GET" })
         election_group_id: String(data.election_group_id),
         election_id: String(data.election_id),
       });
+      if (data.source) params.append("source", data.source);
       if (data.state_id) params.append("state_id", String(data.state_id));
       if (data.lga_id) params.append("lga_id", String(data.lga_id));
       if (data.ward_id) params.append("ward_id", String(data.ward_id));

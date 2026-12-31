@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"free9ja/api/internal/config"
 	simulationservice "free9ja/api/internal/service/simulation"
 	"free9ja/api/internal/utils"
 	"free9ja/api/internal/worker"
@@ -213,7 +214,7 @@ func (h *Handler) RunResultsSimulation(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ResetResultsSimulation deletes simulated agent, final, and INEC results for the selected election and party.
+// ResetResultsSimulation enqueues a background Asynq job to delete simulated agent, final, and INEC results.
 func (h *Handler) ResetResultsSimulation(w http.ResponseWriter, r *http.Request) {
 	var req simulationservice.ResetResultsSimulationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -224,8 +225,19 @@ func (h *Handler) ResetResultsSimulation(w http.ResponseWriter, r *http.Request)
 		h.utils.RespondError(w, http.StatusBadRequest, "election_id and party_id are required")
 		return
 	}
-	res, err := h.service.ResetResultsSimulation(r.Context(), req)
-	h.respondSimulationResult(w, res, err)
+	if err := h.distributor.DistributeTaskResetResultsSimulation(r.Context(), &worker.ResetResultsSimulationPayload{
+		Request: req,
+	}); err != nil {
+		h.utils.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to queue results reset: %v", err))
+		return
+	}
+	h.utils.RespondJSON(w, http.StatusAccepted, map[string]interface{}{
+		"success": true,
+		"data": map[string]interface{}{
+			"queued":  true,
+			"message": "Results reset queued in background",
+		},
+	})
 }
 
 // RebuildElectionRollups enqueues a background Asynq job to rebuild agent and shared INEC rollup tables.
@@ -255,4 +267,14 @@ func (h *Handler) RebuildElectionRollups(w http.ResponseWriter, r *http.Request)
 			"message": "Election rollups rebuild queued in background",
 		},
 	})
+}
+
+// TruncateAllResults wipes all results, collation sheets, rollups, and grabber logs (development only).
+func (h *Handler) TruncateAllResults(w http.ResponseWriter, r *http.Request) {
+	if config.Load().Env != "development" {
+		h.utils.RespondError(w, http.StatusForbidden, "Truncating all results is only allowed in development")
+		return
+	}
+	res, err := h.service.TruncateAllResults(r.Context())
+	h.respondSimulationResult(w, res, err)
 }
