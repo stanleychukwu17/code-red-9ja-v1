@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"free9ja/api/internal/constants"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -45,7 +43,6 @@ type UserSeed struct {
 	IsVerified     bool   `json:"is_verified"`
 	IsPolitician   bool   `json:"is_politician"`
 }
-
 
 func verifyFile(filePath string, db *sql.DB) error {
 	log.Printf("Verifying seed file: %s", filePath)
@@ -190,172 +187,9 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 	totalLoaded := 0
 	startTime := time.Now()
 
-	// In-memory cache for party chapters across tiers (national, state, lga, ward)
-	nationalChapters := make(map[int16]int32)
-	stateChapters := make(map[string]int32)
-	lgaChapters := make(map[string]int32)
-	wardChapters := make(map[string]int32)
-
-	chapRows, chapErr := pool.Query(ctx, `SELECT id, party_id, chapter_type, state_id, lga_id, ward_id FROM party_chapters`)
-	if chapErr == nil {
-		for chapRows.Next() {
-			var cid int32
-			var pid int16
-			var ctype string
-			var sid *int16
-			var lid *int32
-			var wid *int32
-			if err := chapRows.Scan(&cid, &pid, &ctype, &sid, &lid, &wid); err == nil {
-				switch ctype {
-				case "national":
-					nationalChapters[pid] = cid
-				case "state":
-					if sid != nil {
-						stateChapters[fmt.Sprintf("%d:%d", pid, *sid)] = cid
-					}
-				case "lga":
-					if lid != nil {
-						lgaChapters[fmt.Sprintf("%d:%d", pid, *lid)] = cid
-					}
-				case "ward":
-					if wid != nil {
-						wardChapters[fmt.Sprintf("%d:%d", pid, *wid)] = cid
-					}
-				}
-			}
-		}
-		chapRows.Close()
-	}
-
 	flushBatch := func(users []UserSeed) error {
 		if len(users) == 0 {
 			return nil
-		}
-
-		// Pre-seed any party chapters required by this batch of users that do not yet exist
-		{
-			type stPair struct{ pid, sid int16 }
-			type lgaPair struct {
-				pid int16
-				lid int32
-			}
-			type wardPair struct {
-				pid int16
-				wid int32
-			}
-
-			missingNat := make(map[int16]struct{})
-			missingState := make(map[stPair]struct{})
-			missingLga := make(map[lgaPair]struct{})
-			missingWard := make(map[wardPair]struct{})
-
-			for _, u := range users {
-				if u.PartyID == nil || *u.PartyID <= 0 {
-					continue
-				}
-				pID := *u.PartyID
-				if _, ok := nationalChapters[pID]; !ok {
-					missingNat[pID] = struct{}{}
-				}
-				if u.CurrentState > 0 {
-					stKey := fmt.Sprintf("%d:%d", pID, u.CurrentState)
-					if _, ok := stateChapters[stKey]; !ok {
-						missingState[stPair{pid: pID, sid: u.CurrentState}] = struct{}{}
-					}
-				}
-				if u.CurrentLga > 0 {
-					lgaKey := fmt.Sprintf("%d:%d", pID, u.CurrentLga)
-					if _, ok := lgaChapters[lgaKey]; !ok {
-						missingLga[lgaPair{pid: pID, lid: u.CurrentLga}] = struct{}{}
-					}
-				}
-				if u.CurrentWard > 0 {
-					wardKey := fmt.Sprintf("%d:%d", pID, u.CurrentWard)
-					if _, ok := wardChapters[wardKey]; !ok {
-						missingWard[wardPair{pid: pID, wid: u.CurrentWard}] = struct{}{}
-					}
-				}
-			}
-
-			if len(missingNat) > 0 || len(missingState) > 0 || len(missingLga) > 0 || len(missingWard) > 0 {
-				chapTx, err := pool.Begin(ctx)
-				if err == nil {
-					chapBatch := &pgx.Batch{}
-					for pID := range missingNat {
-						chapBatch.Queue(`
-							INSERT INTO party_chapters (party_id, chapter_type, country_id)
-							VALUES ($1, 'national', $2)
-							ON CONFLICT (party_id, country_id) WHERE chapter_type = 'national'
-							DO UPDATE SET party_id = EXCLUDED.party_id
-							RETURNING id, party_id
-						`, pID, constants.NigeriaCountryID)
-					}
-					for pair := range missingState {
-						chapBatch.Queue(`
-							INSERT INTO party_chapters (party_id, chapter_type, state_id)
-							VALUES ($1, 'state', $2)
-							ON CONFLICT (party_id, state_id) WHERE chapter_type = 'state'
-							DO UPDATE SET party_id = EXCLUDED.party_id
-							RETURNING id, party_id, state_id
-						`, pair.pid, pair.sid)
-					}
-					for pair := range missingLga {
-						chapBatch.Queue(`
-							INSERT INTO party_chapters (party_id, chapter_type, state_id, lga_id)
-							SELECT $1, 'lga', l.state_id, l.id
-							FROM lgas l WHERE l.id = $2
-							ON CONFLICT (party_id, lga_id) WHERE chapter_type = 'lga'
-							DO UPDATE SET party_id = EXCLUDED.party_id
-							RETURNING id, party_id, lga_id
-						`, pair.pid, pair.lid)
-					}
-					for pair := range missingWard {
-						chapBatch.Queue(`
-							INSERT INTO party_chapters (party_id, chapter_type, state_id, lga_id, ward_id)
-							SELECT $1, 'ward', w.state_id, w.lga_id, w.id
-							FROM wards w WHERE w.id = $2
-							ON CONFLICT (party_id, ward_id) WHERE chapter_type = 'ward'
-							DO UPDATE SET party_id = EXCLUDED.party_id
-							RETURNING id, party_id, ward_id
-						`, pair.pid, pair.wid)
-					}
-
-					br := chapTx.SendBatch(ctx, chapBatch)
-					for range missingNat {
-						var id int32
-						var pid int16
-						if err := br.QueryRow().Scan(&id, &pid); err == nil {
-							nationalChapters[pid] = id
-						}
-					}
-					for range missingState {
-						var id int32
-						var pid int16
-						var sid int16
-						if err := br.QueryRow().Scan(&id, &pid, &sid); err == nil {
-							stateChapters[fmt.Sprintf("%d:%d", pid, sid)] = id
-						}
-					}
-					for range missingLga {
-						var id int32
-						var pid int16
-						var lid int32
-						if err := br.QueryRow().Scan(&id, &pid, &lid); err == nil {
-							lgaChapters[fmt.Sprintf("%d:%d", pid, lid)] = id
-						}
-					}
-					for range missingWard {
-						var id int32
-						var pid int16
-						var wid int32
-						if err := br.QueryRow().Scan(&id, &pid, &wid); err == nil {
-							wardChapters[fmt.Sprintf("%d:%d", pid, wid)] = id
-						}
-					}
-					_ = br.Close()
-					_ = chapTx.Commit(ctx)
-				}
-			}
 		}
 
 		tx, err := pool.Begin(ctx)
@@ -364,9 +198,41 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 		}
 		defer tx.Rollback(ctx)
 
-		// 1. Bulk insert users returning id
-		userBatch := &pgx.Batch{}
+		// 1. Create an unindexed session-local staging table dropped automatically on commit
+		if _, err := tx.Exec(ctx, `
+			CREATE TEMP TABLE tmp_users_seed (
+				email           varchar(255) NOT NULL,
+				avatar          varchar(1000),
+				phone           varchar(25),
+				username        varchar(30),
+				password_hash   varchar(100) NOT NULL,
+				last_name       varchar(30),
+				first_name      varchar(30),
+				middle_name     varchar(30),
+				gender          varchar(10),
+				date_of_birth   date,
+				current_country smallint NOT NULL,
+				current_state   smallint NOT NULL,
+				current_city    integer,
+				current_lga     integer,
+				current_ward    integer,
+				polling_unit_id integer,
+				state_of_origin smallint,
+				account_status  varchar(30),
+				party_id        smallint
+			) ON COMMIT DROP
+		`); err != nil {
+			return fmt.Errorf("failed creating temp table: %w", err)
+		}
+
+		// 2. Binary-stream batch rows into staging table via pgx.CopyFrom
+		rows := make([][]any, 0, len(users))
 		for _, u := range users {
+			var phone *string
+			if u.Phone != "" {
+				p := u.Phone
+				phone = &p
+			}
 			var middleName *string
 			if u.MiddleName != "" {
 				m := u.MiddleName
@@ -376,28 +242,27 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 			if u.PartyID != nil && *u.PartyID > 0 {
 				partyID = u.PartyID
 			}
+			var dob *time.Time
+			if u.DateOfBirth != "" {
+				parsed, err := time.Parse(time.DateOnly, u.DateOfBirth)
+				if err != nil {
+					return fmt.Errorf("invalid date_of_birth %q for %s: %w", u.DateOfBirth, u.Email, err)
+				}
+				dob = &parsed
+			}
 			username := clampUsername(strings.ToLower(u.Username), 30)
 
-			userBatch.Queue(`
-				INSERT INTO users (
-					email, avatar, phone, username, password_hash, last_name, first_name, middle_name,
-					gender, date_of_birth, current_country, current_state, current_city, current_lga,
-					current_ward, polling_unit_id, state_of_origin, account_status, party_id
-				)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-				ON CONFLICT (email) DO NOTHING
-				RETURNING id
-			`,
+			rows = append(rows, []any{
 				strings.ToLower(u.Email),
 				u.Avatar,
-				u.Phone,
+				phone,
 				username,
 				defaultPasswordHash,
 				u.LastName,
 				u.FirstName,
 				middleName,
 				u.Gender,
-				u.DateOfBirth,
+				dob,
 				u.CurrentCountry,
 				u.CurrentState,
 				u.CurrentCity,
@@ -407,135 +272,46 @@ func loadFile(ctx context.Context, filePath string, pool *pgxpool.Pool, batchSiz
 				u.StateOfOrigin,
 				u.AccountStatus,
 				partyID,
+			})
+		}
+
+		cols := []string{
+			"email", "avatar", "phone", "username", "password_hash",
+			"last_name", "first_name", "middle_name", "gender", "date_of_birth",
+			"current_country", "current_state", "current_city", "current_lga",
+			"current_ward", "polling_unit_id", "state_of_origin", "account_status", "party_id",
+		}
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"tmp_users_seed"}, cols, pgx.CopyFromRows(rows)); err != nil {
+			return fmt.Errorf("failed copying users into temp table: %w", err)
+		}
+
+		// 3. Single set-based insert into users (keeps all UNIQUE constraints, triggers, and idempotency)
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO users (
+				email, avatar, phone, username, password_hash, last_name, first_name, middle_name,
+				gender, date_of_birth, current_country, current_state, current_city, current_lga,
+				current_ward, polling_unit_id, state_of_origin, account_status, party_id
 			)
+			SELECT
+				email, avatar, phone, username, password_hash, last_name, first_name, middle_name,
+				gender, date_of_birth, current_country, current_state, current_city, current_lga,
+				current_ward, polling_unit_id, state_of_origin, account_status, party_id
+			FROM tmp_users_seed
+			ON CONFLICT (email) DO NOTHING
+		`); err != nil {
+			return fmt.Errorf("failed inserting users from temp table: %w", err)
 		}
 
-		br := tx.SendBatch(ctx, userBatch)
-		type InsertedUser struct {
-			ID   int64
-			User UserSeed
-		}
-		var inserted []InsertedUser
-
-		for _, u := range users {
-			var newID int64
-			err := br.QueryRow().Scan(&newID)
-			if err != nil {
-				if err == pgx.ErrNoRows {
-					// User already existed (skipped via ON CONFLICT)
-					continue
-				}
-				br.Close()
-				return fmt.Errorf("failed to insert user %s: %w", u.Email, err)
-			}
-			inserted = append(inserted, InsertedUser{ID: newID, User: u})
-		}
-		if err := br.Close(); err != nil {
-			return fmt.Errorf("failed closing user batch: %w", err)
-		}
-
-		if len(inserted) == 0 {
-			return tx.Commit(ctx)
-		}
-
-		// 2. Secondary batch for related tables
-		secBatch := &pgx.Batch{}
-		for _, iu := range inserted {
-			// Insert users_phone_numbers
-			secBatch.Queue(`
-				INSERT INTO users_phone_numbers (user_id, phone, raw_input, phonecode, on_whatsapp, is_default)
-				VALUES ($1, $2, $3, '+234', false, true)
-				ON CONFLICT (phone) DO NOTHING
-			`, iu.ID, iu.User.Phone, iu.User.Phone)
-
-			// Insert users_nin
-			ninStr := fmt.Sprintf("%011d", 10000000000+iu.ID)
-			secBatch.Queue(`
-				INSERT INTO users_nin (user_id, nin)
-				VALUES ($1, $2)
-				ON CONFLICT (user_id) DO NOTHING
-			`, iu.ID, ninStr)
-
-			// Multi-tier Party Membership Enrollment down to Ward level
-			if iu.User.PartyID != nil && *iu.User.PartyID > 0 {
-				pID := *iu.User.PartyID
-
-				// 5a. National Chapter
-				if natID := nationalChapters[pID]; natID > 0 {
-					secBatch.Queue(`
-						INSERT INTO party_membership (user_id, party_id, chapter_id, status)
-						VALUES ($1, $2, $3, 'active')
-						ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-					`, iu.ID, pID, natID)
-					secBatch.Queue(`
-						INSERT INTO party_follows (user_id, party_id, chapter_id)
-						VALUES ($1, $2, $3)
-						ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-					`, iu.ID, pID, natID)
-				}
-
-				// 5b. State Chapter
-				if iu.User.CurrentState > 0 {
-					stKey := fmt.Sprintf("%d:%d", pID, iu.User.CurrentState)
-					if stID := stateChapters[stKey]; stID > 0 {
-						secBatch.Queue(`
-							INSERT INTO party_membership (user_id, party_id, chapter_id, status)
-							VALUES ($1, $2, $3, 'active')
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, stID)
-						secBatch.Queue(`
-							INSERT INTO party_follows (user_id, party_id, chapter_id)
-							VALUES ($1, $2, $3)
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, stID)
-					}
-				}
-
-				// 5c. LGA Chapter
-				if iu.User.CurrentLga > 0 {
-					lgaKey := fmt.Sprintf("%d:%d", pID, iu.User.CurrentLga)
-					if lgaCID := lgaChapters[lgaKey]; lgaCID > 0 {
-						secBatch.Queue(`
-							INSERT INTO party_membership (user_id, party_id, chapter_id, status)
-							VALUES ($1, $2, $3, 'active')
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, lgaCID)
-						secBatch.Queue(`
-							INSERT INTO party_follows (user_id, party_id, chapter_id)
-							VALUES ($1, $2, $3)
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, lgaCID)
-					}
-				}
-
-				// 5d. Ward Chapter
-				if iu.User.CurrentWard > 0 {
-					wardKey := fmt.Sprintf("%d:%d", pID, iu.User.CurrentWard)
-					if wardCID := wardChapters[wardKey]; wardCID > 0 {
-						secBatch.Queue(`
-							INSERT INTO party_membership (user_id, party_id, chapter_id, status)
-							VALUES ($1, $2, $3, 'active')
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, wardCID)
-						secBatch.Queue(`
-							INSERT INTO party_follows (user_id, party_id, chapter_id)
-							VALUES ($1, $2, $3)
-							ON CONFLICT (user_id, party_id, chapter_id) DO NOTHING
-						`, iu.ID, pID, wardCID)
-					}
-				}
-			}
-		}
-
-		brSec := tx.SendBatch(ctx, secBatch)
-		for i := 0; i < secBatch.Len(); i++ {
-			if _, err := brSec.Exec(); err != nil {
-				brSec.Close()
-				return fmt.Errorf("failed executing secondary batch: %w", err)
-			}
-		}
-		if err := brSec.Close(); err != nil {
-			return fmt.Errorf("failed closing secondary batch: %w", err)
+		// 4. Single set-based insert into users_phone_numbers joined by unique email
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO users_phone_numbers (user_id, phone, raw_input, phonecode, on_whatsapp, is_default)
+			SELECT u.id, t.phone, t.phone, '+234', false, true
+			FROM tmp_users_seed t
+			JOIN users u ON u.email = t.email
+			WHERE t.phone IS NOT NULL AND t.phone <> ''
+			ON CONFLICT (phone) DO NOTHING
+		`); err != nil {
+			return fmt.Errorf("failed inserting users_phone_numbers from temp table: %w", err)
 		}
 
 		return tx.Commit(ctx)
@@ -604,7 +380,7 @@ func main() {
 	flag.StringVar(&targetFile, "file", "", "Target single JSON seed file to load or verify")
 	flag.StringVar(&seedsDir, "dir", "apps/api/scripts/seeds/users", "Directory containing seed JSON files")
 	flag.BoolVar(&verifyOnly, "verify-only", false, "Verify seed JSON files without writing to DB")
-	flag.IntVar(&batchSize, "batch-size", 2000, "Batch size per transaction")
+	flag.IntVar(&batchSize, "batch-size", 10000, "Batch size per transaction")
 	flag.IntVar(&workers, "workers", 4, "Concurrent worker routines")
 	flag.Parse()
 

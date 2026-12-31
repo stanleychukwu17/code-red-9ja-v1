@@ -82,6 +82,7 @@ function InecUploadedPage() {
   // Join all loaded pages into one list of results
   const results = data?.pages.flatMap((page: any) => page?.data?.results ?? []) ?? [];
   const totalCount = (data?.pages?.[0] as any)?.data?.total;
+  const inecElectionIdForThatYear = (data?.pages?.[0] as any)?.data?.inec_election_id_for_that_year;
 
   return (
     <div className="space-y-4">
@@ -118,6 +119,7 @@ function InecUploadedPage() {
                   item={item}
                   partyColorMap={partyColorMap}
                   onPreview={setPreviewSheet}
+                  inecElectionIdForThatYear={inecElectionIdForThatYear}
                 />
               ))}
             </div>

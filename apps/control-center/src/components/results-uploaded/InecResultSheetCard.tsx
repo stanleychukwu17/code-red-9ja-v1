@@ -1,3 +1,5 @@
+import { ExternalLink } from "lucide-react";
+import { EXTERNAL_URLS } from "#/lib/config";
 import { getCloudflareThumbnailUrl } from "#/lib/shared/media";
 import type { ResultSheetPreviewData } from "./ResultSheetPreviewDialog";
 
@@ -47,10 +49,16 @@ type InecResultSheetCardProps = {
   item: any;
   partyColorMap: Map<string, string>;
   onPreview: (sheet: ResultSheetPreviewData) => void;
+  inecElectionIdForThatYear?: string;
 };
 
 // Shows one INEC uploaded EC8A sheet card with location info and top 2 parties
-export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResultSheetCardProps) {
+export function InecResultSheetCard({
+  item,
+  partyColorMap,
+  onPreview,
+  inecElectionIdForThatYear,
+}: InecResultSheetCardProps) {
   const mappedScores: BreakdownScore[] = (item.scores ?? []).slice(0, 2).map((sc: any) => ({
     party: sc.party_short_name,
     votes: sc.vote_count ?? 0,
@@ -59,6 +67,11 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
   const imageUrl = item.result_sheet_image_url || "/nigerian_result_sheet_mockup.png";
   const thumbnailUrl = getCloudflareThumbnailUrl(imageUrl);
   const isFlagged = item.status === "disputed" || item.status === "nullified";
+  const irevUrl = EXTERNAL_URLS.irevWardPUs(
+    inecElectionIdForThatYear,
+    item.inec_lga_id,
+    item.inec_ward_id,
+  );
 
   const metadataRows = [
     { label: "State", value: item.state_name },
@@ -71,38 +84,53 @@ export function InecResultSheetCard({ item, partyColorMap, onPreview }: InecResu
   return (
     <article className="space-y-4 w-50">
       {/* Uploaded EC8A Sheet Image */}
-      <button
-        type="button"
-        onClick={() =>
-          onPreview({
-            inec_data: item,
-            scores: (item.scores ?? []).map((sc: any) => ({
-              partyShortName: sc.party_short_name,
-              barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
-              inecPartyVote: sc.vote_count ?? 0,
-            })),
-          })
-        }
-        className="relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60 cursor-pointer block"
-      >
+      <div className="group relative w-full rounded-2xl overflow-hidden bg-muted aspect-4/5 border border-border/60">
+        <button
+          type="button"
+          onClick={() =>
+            onPreview({
+              inec_data: item,
+              scores: (item.scores ?? []).map((sc: any) => ({
+                partyShortName: sc.party_short_name,
+                barColor: partyColorMap.get(sc.party_short_name?.toUpperCase()) ?? "",
+                inecPartyVote: sc.vote_count ?? 0,
+              })),
+            })
+          }
+          className="w-full h-full cursor-pointer block"
+        >
+          <img
+            src={thumbnailUrl}
+            alt={`Result sheet for PU ${item.polling_unit_code}`}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => {
+              if (e.currentTarget.src !== imageUrl) {
+                e.currentTarget.src = imageUrl;
+              }
+            }}
+            className="w-full h-full object-cover"
+          />
+        </button>
+
         {isFlagged && (
-          <span className="absolute top-2 right-2 rounded-full bg-coral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
+          <span className="pointer-events-none absolute top-2 right-2 rounded-full bg-coral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
             Flagged
           </span>
         )}
-        <img
-          src={thumbnailUrl}
-          alt={`Result sheet for PU ${item.polling_unit_code}`}
-          loading="lazy"
-          decoding="async"
-          onError={(e) => {
-            if (e.currentTarget.src !== imageUrl) {
-              e.currentTarget.src = imageUrl;
-            }
-          }}
-          className="w-full h-full object-cover"
-        />
-      </button>
+
+        {irevUrl && (
+          <a
+            href={irevUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1.5 rounded-xl bg-black/75 px-2.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 hover:bg-black/90"
+          >
+            <span>See on IReV</span>
+            <ExternalLink className="size-3 shrink-0" />
+          </a>
+        )}
+      </div>
 
       {/* Location Metadata Strip */}
       <div className="flex flex-col divide-y divide-border rounded-2xl bg-muted/60 px-3 py-1">

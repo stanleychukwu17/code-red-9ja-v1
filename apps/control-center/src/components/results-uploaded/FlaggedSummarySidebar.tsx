@@ -46,6 +46,7 @@ export function formatFlagCode(code: string): string {
 type FlaggedSummarySidebarProps = {
   source: "inec" | "agent";
   title?: string;
+  category?: "dispute" | "inec_mismatch" | "disruption";
   selectedCode?: string;
   onSelectCode?: (code?: string) => void;
 };
@@ -54,6 +55,7 @@ type FlaggedSummarySidebarProps = {
 export function FlaggedSummarySidebar({
   source,
   title = "Flagged Summary",
+  category,
   selectedCode,
   onSelectCode,
 }: FlaggedSummarySidebarProps) {
@@ -98,7 +100,8 @@ export function FlaggedSummarySidebar({
   });
 
   const summary = res?.data;
-  const codes: FlagCodeSummaryItem[] = summary?.codes ?? [];
+  const allCodes: FlagCodeSummaryItem[] = summary?.codes ?? [];
+  const codes = category ? allCodes.filter((c) => c.flag_category === category) : allCodes;
   const maxCount = Math.max(...codes.map((c) => c.pu_count), 1);
   const flaggedPct = summary && summary.uploaded_count > 0
     ? ((summary.flagged_count / summary.uploaded_count) * 100).toFixed(1)
