@@ -11,6 +11,53 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countControlCenterFinalResultsByDisputeCode = `-- name: CountControlCenterFinalResultsByDisputeCode :one
+SELECT COUNT(*)::bigint
+FROM election_polling_unit_final_results
+WHERE election_id = $1
+  AND party_id = $2
+  AND cardinality(dispute_codes) > 0
+  AND $3::text = ANY(dispute_codes)
+  AND ($4::smallint IS NULL OR state_id = $4::smallint)
+  AND (COALESCE(array_length($5::int[], 1), 0) = 0 OR lga_id = ANY($5::int[]))
+  AND ($6::int IS NULL OR ward_id = $6::int)
+  AND ($7::int IS NULL OR polling_unit_id = $7::int)
+  AND ($8::boolean IS NULL OR matches_inec = $8::boolean)
+  AND ($9::text IS NULL OR result_status = $9::text)
+  AND ($10::text IS NULL OR pu_outcome = $10::text)
+`
+
+type CountControlCenterFinalResultsByDisputeCodeParams struct {
+	ElectionID    int32       `json:"election_id"`
+	PartyID       pgtype.Int2 `json:"party_id"`
+	DisputeCode   string      `json:"dispute_code"`
+	StateID       pgtype.Int2 `json:"state_id"`
+	LgaIds        []int32     `json:"lga_ids"`
+	WardID        pgtype.Int4 `json:"ward_id"`
+	PollingUnitID pgtype.Int4 `json:"polling_unit_id"`
+	MatchesInec   pgtype.Bool `json:"matches_inec"`
+	ResultStatus  pgtype.Text `json:"result_status"`
+	PuOutcome     pgtype.Text `json:"pu_outcome"`
+}
+
+func (q *Queries) CountControlCenterFinalResultsByDisputeCode(ctx context.Context, arg CountControlCenterFinalResultsByDisputeCodeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countControlCenterFinalResultsByDisputeCode,
+		arg.ElectionID,
+		arg.PartyID,
+		arg.DisputeCode,
+		arg.StateID,
+		arg.LgaIds,
+		arg.WardID,
+		arg.PollingUnitID,
+		arg.MatchesInec,
+		arg.ResultStatus,
+		arg.PuOutcome,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPollingUnitsAgentsNotUploaded = `-- name: CountPollingUnitsAgentsNotUploaded :one
 SELECT COUNT(*)::bigint
 FROM polling_unit_assignments pua
@@ -372,9 +419,10 @@ WHERE fr.election_id = $1
   AND ($7::boolean IS NULL OR fr.matches_inec = $7::boolean)
   AND ($8::text IS NULL OR fr.result_status = $8::text)
   AND ($9::text IS NULL OR fr.pu_outcome = $9::text)
-  AND ($10::bigint IS NULL OR fr.id < $10::bigint)
+  AND ($10::text IS NULL OR $10::text = ANY(fr.dispute_codes))
+  AND ($11::bigint IS NULL OR fr.id < $11::bigint)
 ORDER BY fr.id DESC
-LIMIT $11
+LIMIT $12
 `
 
 type ListControlCenterFinalResultsParams struct {
@@ -387,6 +435,7 @@ type ListControlCenterFinalResultsParams struct {
 	MatchesInec   pgtype.Bool `json:"matches_inec"`
 	ResultStatus  pgtype.Text `json:"result_status"`
 	PuOutcome     pgtype.Text `json:"pu_outcome"`
+	DisputeCode   pgtype.Text `json:"dispute_code"`
 	Cursor        pgtype.Int8 `json:"cursor"`
 	LimitVal      int32       `json:"limit_val"`
 }
@@ -446,6 +495,7 @@ func (q *Queries) ListControlCenterFinalResults(ctx context.Context, arg ListCon
 		arg.MatchesInec,
 		arg.ResultStatus,
 		arg.PuOutcome,
+		arg.DisputeCode,
 		arg.Cursor,
 		arg.LimitVal,
 	)

@@ -187,7 +187,9 @@ SELECT
   pu.name AS polling_unit_name,
   pu.pu_code AS polling_unit_code,
   pu.ward_name,
+  COALESCE(w.mongo_id, '')::text AS inec_ward_id,
   pu.lga_name,
+  COALESCE(l.mongo_id, '')::text AS inec_lga_id,
   pu.state_name,
   (fr.id IS NOT NULL)::boolean AS agent_uploaded,
   fr.result_status AS agent_result_status,
@@ -195,6 +197,8 @@ SELECT
   fr.matches_inec AS agent_matches_inec
 FROM inec_polling_unit_results r
 JOIN polling_units pu ON r.polling_unit_id = pu.id
+LEFT JOIN lgas l ON pu.lga_id = l.id
+LEFT JOIN wards w ON pu.ward_id = w.id
 LEFT JOIN election_polling_unit_final_results fr
   ON fr.election_id = r.election_id
  AND fr.party_id = sqlc.arg('party_id')::smallint
@@ -205,6 +209,7 @@ WHERE r.election_id = sqlc.arg('election_id')
   AND (sqlc.narg('ward_id')::int IS NULL OR r.ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR r.polling_unit_id = sqlc.narg('polling_unit_id')::int)
   AND (COALESCE(array_length(sqlc.narg('statuses')::text[], 1), 0) = 0 OR r.status = ANY(sqlc.narg('statuses')::text[]))
+  AND (sqlc.narg('dispute_code')::text IS NULL OR sqlc.narg('dispute_code')::text = ANY(r.dispute_codes))
   AND (sqlc.narg('cursor')::bigint IS NULL OR r.id < sqlc.narg('cursor')::bigint)
 ORDER BY r.id DESC
 LIMIT sqlc.arg('limit_val');
@@ -225,6 +230,18 @@ WHERE election_id = sqlc.arg('election_id')
   AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
   AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
   AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id')::int);
+
+-- name: CountINECPollingUnitResultsByDisputeCode :one
+SELECT COUNT(*)::bigint
+FROM inec_polling_unit_results
+WHERE election_id = sqlc.arg('election_id')
+  AND cardinality(dispute_codes) > 0
+  AND sqlc.arg('dispute_code')::text = ANY(dispute_codes)
+  AND (sqlc.narg('state_id')::smallint IS NULL OR state_id = sqlc.narg('state_id')::smallint)
+  AND (COALESCE(array_length(sqlc.narg('lga_ids')::int[], 1), 0) = 0 OR lga_id = ANY(sqlc.narg('lga_ids')::int[]))
+  AND (sqlc.narg('ward_id')::int IS NULL OR ward_id = sqlc.narg('ward_id')::int)
+  AND (sqlc.narg('polling_unit_id')::int IS NULL OR polling_unit_id = sqlc.narg('polling_unit_id')::int)
+  AND (COALESCE(array_length(sqlc.narg('statuses')::text[], 1), 0) = 0 OR status = ANY(sqlc.narg('statuses')::text[]));
 
 -- name: ListPollingUnitsWithoutINECResults :many
 SELECT
