@@ -101,24 +101,27 @@ type ListFinalResultsParams struct {
 	MatchesINEC  *bool
 	ResultStatus *string
 	PUOutcome    *string
+	DisputeCode  *string
 	Cursor       *int64
 	Limit        int32
 }
 
 type InecUploadedResultsPage struct {
-	Total      *int64                   `json:"total,omitempty"`
-	Results    []InecUploadedResultItem `json:"results"`
-	NextCursor *int64                   `json:"next_cursor,omitempty"`
-	HasMore    bool                     `json:"has_more"`
+	Total                     *int64                   `json:"total,omitempty"`
+	InecElectionIDForThatYear string                   `json:"inec_election_id_for_that_year,omitempty"`
+	Results                   []InecUploadedResultItem `json:"results"`
+	NextCursor                *int64                   `json:"next_cursor,omitempty"`
+	HasMore                   bool                     `json:"has_more"`
 }
 
 type ListInecUploadedResultsParams struct {
-	ElectionID int32
-	PartyID    int16
-	Geo        ScopedGeoFilters
-	Statuses   []string
-	Cursor     *int64
-	Limit      int32
+	ElectionID  int32
+	PartyID     int16
+	Geo         ScopedGeoFilters
+	Statuses    []string
+	DisputeCode *string
+	Cursor      *int64
+	Limit       int32
 }
 
 type InecNotUploadedPollingUnitsPage struct {
@@ -437,4 +440,30 @@ type CollationAreasNotUploadedPage struct {
 	Results    []CollationAreaNotUploadedItem `json:"results"`
 	NextCursor *int32                         `json:"next_cursor,omitempty"`
 	HasMore    bool                           `json:"has_more"`
+}
+
+type FlaggedSummaryParams struct {
+	ElectionGroupID int32
+	ElectionID      int32
+	PartyID         int16
+	Source          string // "inec" or "agent"
+	Geo             ScopedGeoFilters
+}
+
+type FlagCodeSummaryItem struct {
+	FlagCategory string `json:"flag_category"`
+	FlagCode     string `json:"flag_code"`
+	PUCount      int32  `json:"pu_count"`
+	LostPUCount  int32  `json:"lost_pu_count"`
+	WonPUCount   int32  `json:"won_pu_count"`
+}
+
+type FlaggedSummaryResult struct {
+	Source             string                `json:"source"`
+	ScopeType          string                `json:"scope_type"`
+	UploadedCount      int32                 `json:"uploaded_count"`
+	FlaggedCount       int32                 `json:"flagged_count"`
+	OverVotingCount    int32                 `json:"over_voting_count"`
+	PartyOutcomesReady bool                  `json:"party_outcomes_ready"`
+	Codes              []FlagCodeSummaryItem `json:"codes"`
 }

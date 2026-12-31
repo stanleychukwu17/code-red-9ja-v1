@@ -268,6 +268,7 @@ func (s *Service) GetINECResultScoresByResultID(ctx context.Context, inecResultI
 
 // GetResultRollupForFigures reads the pre-aggregated PU result rollup for a single scope and source ("agent" or "inec").
 func (s *Service) GetResultRollupForFigures(ctx context.Context, electionID int32, source string, partyID int16, scopeType string, scopeID int32) (queries.ElectionResultRollup, error) {
+	// INEC totals are shared by all parties, so use party ID 0.
 	if source == "inec" {
 		partyID = 0
 	}

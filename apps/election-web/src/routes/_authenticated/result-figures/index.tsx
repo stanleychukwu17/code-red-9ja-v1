@@ -114,7 +114,16 @@ function ResultFiguresPage() {
   }, [activeTab, role_type, filters.pollingUnitId, filters.wardId, filters.lgaId, filters.stateId]);
 
   // Distinguish single-PU fetches from ward/lga/state rollups in the query cache key
-  const puCacheKeyPart = activeTab === "pu" && filters.pollingUnitId ? `pu:${filters.pollingUnitId}` : `scope:${activeScopeId}`;
+  const puCacheKeyPart =
+    activeTab !== "pu"
+      ? `scope:${activeScopeId}`
+      : filters.pollingUnitId
+        ? `pu:${filters.pollingUnitId}`
+        : filters.wardId
+          ? `ward:${filters.wardId}`
+          : filters.lgaId
+            ? `lga:${filters.lgaId}`
+            : `state:${activeScopeId}`;
 
   // Load cached party logos mapped by upper-cased short_name
   const { partyLogos } = useParties();
@@ -206,7 +215,9 @@ function ResultFiguresPage() {
         <TeamFilters
           filters={filters}
           roleType={role_type}
-          showAllPollingUnits={role_type !== "polling_agent"}
+          showAllLgas={activeTab === "pu"}
+          showAllWards={activeTab === "pu"}
+          showAllPollingUnits={activeTab === "pu" && role_type !== "polling_agent"}
           level={activeTab}
           onStateChange={(stateObj) => {
             setFilters((prev) => ({
@@ -287,7 +298,7 @@ function ResultFiguresPage() {
         {!numericElectionId ? (
           <ResultFiguresElectionRequired hasElections={elections.length > 0} />
         ) : activeScopeId <= 0 ? (
-          <ResultFiguresMissingScope missingScopeLabel={missingScopeLabel} />
+          <ResultFiguresMissingScope missingScopeLabel={missingScopeLabel} formType={activeFormType} />
         ) : isFiguresLoading ? (
           <ResultFiguresLoading />
         ) : isFiguresError ? (

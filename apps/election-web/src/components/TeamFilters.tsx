@@ -25,13 +25,15 @@ export type TeamFiltersProps = {
   onLgaChange?: (lga: Lga | null) => void;
   onWardChange?: (ward: Ward | null) => void;
   onPollingUnitChange?: (pu: PollingUnit | null) => void;
+  showAllLgas?: boolean;
+  showAllWards?: boolean;
   showAllPollingUnits?: boolean;
   /** Controls which territory dropdowns are visible (defaults to "pu" = all 4). */
   level?: "pu" | "ward" | "lga" | "state";
 };
 
 // 2x2 geographic territory filters
-export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange, showAllPollingUnits, level = "pu" }: TeamFiltersProps) {
+export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onWardChange, onPollingUnitChange, showAllLgas, showAllWards, showAllPollingUnits, level = "pu" }: TeamFiltersProps) {
   // Show only the dropdowns relevant to the active tier (State is always shown)
   const showLga = level === "pu" || level === "ward" || level === "lga";
   const showWard = level === "pu" || level === "ward";
@@ -72,6 +74,7 @@ export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onW
             selectedId={filters.lgaId ?? undefined}
             stateId={filters.stateId ? Number(filters.stateId) : undefined}
             disabled={isLgaDisabled}
+            showAll={showAllLgas && isStateSupervisor}
             update={(lgaObj) => onLgaChange?.(lgaObj)}
             fetchLGAs={getLGAs}
             size="sm"
@@ -88,6 +91,7 @@ export function TeamFilters({ filters, roleType, onStateChange, onLgaChange, onW
             stateId={filters.stateId ? Number(filters.stateId) : undefined}
             lgaId={filters.lgaId ? Number(filters.lgaId) : undefined}
             disabled={isWardDisabled}
+            showAll={showAllWards && (isStateSupervisor || isLgaSupervisor)}
             update={(wardObj) => onWardChange?.(wardObj)}
             fetchWards={getWards}
             size="sm"

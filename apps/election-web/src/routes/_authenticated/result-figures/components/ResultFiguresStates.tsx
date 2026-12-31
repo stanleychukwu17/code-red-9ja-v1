@@ -14,10 +14,14 @@ export function ResultFiguresElectionRequired({ hasElections }: { hasElections: 
 }
 
 // Message shown when no area is picked yet
-export function ResultFiguresMissingScope({ missingScopeLabel }: { missingScopeLabel: string }) {
+export function ResultFiguresMissingScope({ missingScopeLabel, formType }: { missingScopeLabel: string; formType?: string }) {
+  const article = missingScopeLabel === "LGA" ? "an" : "a";
+  const targetLabel = formType ? `its ${formType} sheet` : "result figures";
   return (
     <div className="rounded-2xl border border-border bg-card p-8 text-center">
-      <p className="text-sm text-muted-foreground">Select a {missingScopeLabel} above to view result figures.</p>
+      <p className="text-sm text-muted-foreground">
+        Select {article} {missingScopeLabel} above to view {targetLabel}.
+      </p>
     </div>
   );
 }

@@ -196,6 +196,11 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		puOutcome = &raw
 	}
 
+	var disputeCode *string
+	if raw := strings.TrimSpace(q.Get("dispute_code")); raw != "" {
+		disputeCode = &raw
+	}
+
 	// Keep the area filters inside the user's allowed area
 	// Get the area filters the user is allowed to see.
 	geo := h.resolveScopedFilters(r.Context(), access, q)
@@ -208,6 +213,7 @@ func (h *Handler) GetFinalUploadedResults(w http.ResponseWriter, r *http.Request
 		MatchesINEC:  matchesINEC,
 		ResultStatus: resultStatus,
 		PUOutcome:    puOutcome,
+		DisputeCode:  disputeCode,
 		Cursor:       cursor,
 		Limit:        limit,
 	})
