@@ -58,6 +58,13 @@ type SubmitResultRequest struct {
 	DisruptionReason       string          `json:"disruption_reason,omitempty"`
 }
 
+type AttachResultVideoRequest struct {
+	FormType               string          `json:"form_type,omitempty"` // "EC8A" (default) or "EC8B"-"EC8D"
+	ResultSheetVideoURL    string          `json:"result_sheet_video_url" validate:"required,url"`
+	ResultSheetVideoFileID *int64          `json:"result_sheet_video_file_id,omitempty"`
+	VideoMetadata          json.RawMessage `json:"video_metadata,omitempty"`
+}
+
 type resultFigurePartyItem struct {
 	PartyShortName string  `json:"party_short_name"`
 	VoteCount      int64   `json:"vote_count"`

@@ -46,6 +46,36 @@ export const submitPollingUnitResult = createServerFn({ method: "POST" })
     }
   });
 
+export const attachResultVideo = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      result_id: number;
+      form_type?: "EC8A" | "EC8B" | "EC8C" | "EC8D";
+      result_sheet_video_url: string;
+      result_sheet_video_file_id?: number;
+      video_metadata?: Record<string, any>;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const response = await apiFetch(API_URL.attachResultVideo(data.result_id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          form_type: data.form_type,
+          result_sheet_video_url: data.result_sheet_video_url,
+          result_sheet_video_file_id: data.result_sheet_video_file_id,
+          video_metadata: data.video_metadata,
+        }),
+      });
+
+      const resData = await response.json();
+      return { ...resData, status: response.status };
+    } catch (error: any) {
+      return { success: false, message: error.message || "Failed to attach video" };
+    }
+  });
+
 export type ResultFigurePartyItem = {
   party_short_name: string;
   vote_count: number;

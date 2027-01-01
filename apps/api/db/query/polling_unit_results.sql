@@ -195,3 +195,15 @@ WHERE election_id = $1
   AND polling_unit_id = $3
 ORDER BY created_at DESC
 LIMIT 1;
+
+-- name: AttachPollingUnitResultVideo :execrows
+UPDATE polling_unit_results
+SET
+  result_sheet_video_url     = sqlc.arg('result_sheet_video_url'),
+  result_sheet_video_file_id = sqlc.narg('result_sheet_video_file_id'),
+  video_captured_at          = sqlc.narg('video_captured_at'),
+  video_device_model         = sqlc.narg('video_device_model'),
+  video_metadata             = sqlc.narg('video_metadata'),
+  updated_at                 = NOW()
+WHERE id = sqlc.arg('id')
+  AND submitted_by = sqlc.arg('submitted_by');

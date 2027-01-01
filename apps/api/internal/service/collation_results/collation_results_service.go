@@ -182,3 +182,35 @@ func (s *Service) ListMyCollationResults(ctx context.Context, userID int64, elec
 func (s *Service) GetLatestCollationResultForFigures(ctx context.Context, params queries.GetLatestCollationResultForFiguresParams) (queries.CollationResult, error) {
 	return s.queries.GetLatestCollationResultForFigures(ctx, params)
 }
+
+// AttachCollationResultVideoInput carries video fields attached asynchronously after an EC8B-EC8D submission succeeds.
+type AttachCollationResultVideoInput struct {
+	ResultID               int64
+	UserID                 int64
+	ResultSheetVideoURL    string
+	ResultSheetVideoFileID *int64
+	VideoMetadata          json.RawMessage
+}
+
+// AttachCollationResultVideo attaches a verification video to an existing collation submission owned by UserID.
+// Returns pgx.ErrNoRows when the result does not exist or does not belong to UserID.
+func (s *Service) AttachCollationResultVideo(ctx context.Context, input AttachCollationResultVideoInput) error {
+	videoCapturedAt, videoDeviceModel, videoMetadataBytes := utils.NormalizeAgentMediaMetadata(input.VideoMetadata)
+
+	rows, err := s.queries.AttachCollationResultVideo(ctx, queries.AttachCollationResultVideoParams{
+		ID:                     input.ResultID,
+		SubmittedBy:            pgtype.Int8{Int64: input.UserID, Valid: true},
+		ResultSheetVideoUrl:    pgtype.Text{String: input.ResultSheetVideoURL, Valid: true},
+		ResultSheetVideoFileID: utils.PgInt8FromPositivePtr(input.ResultSheetVideoFileID),
+		VideoCapturedAt:        videoCapturedAt,
+		VideoDeviceModel:       videoDeviceModel,
+		VideoMetadata:          videoMetadataBytes,
+	})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}

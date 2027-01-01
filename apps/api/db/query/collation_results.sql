@@ -460,3 +460,15 @@ WHERE s.country_id = sqlc.arg('country_id')::smallint
       AND cr.form_type = 'EC8D'
       AND cr.state_id = s.id
   );
+
+-- name: AttachCollationResultVideo :execrows
+UPDATE collation_results
+SET
+  result_sheet_video_url     = sqlc.arg('result_sheet_video_url'),
+  result_sheet_video_file_id = sqlc.narg('result_sheet_video_file_id'),
+  video_captured_at          = sqlc.narg('video_captured_at'),
+  video_device_model         = sqlc.narg('video_device_model'),
+  video_metadata             = sqlc.narg('video_metadata'),
+  updated_at                 = NOW()
+WHERE id = sqlc.arg('id')
+  AND submitted_by = sqlc.arg('submitted_by');

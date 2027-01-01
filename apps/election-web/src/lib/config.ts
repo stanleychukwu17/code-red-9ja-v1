@@ -275,6 +275,8 @@ export const API_URL = {
   teamMembers: `${api}/team/members`,
 
   pollingUnitResults: `${api}/polling-unit-results`,
+  attachResultVideo: (id: string | number) =>
+    `${api}/polling-unit-results/${id}/video`,
   myCollationResults: `${api}/collation-results/mine`,
   resultFigures: `${api}/result-figures`,
   pollingUnitResultById: (id: string | number) =>

@@ -253,6 +253,37 @@ func (s *Service) GetResultScoresByResultIDs(ctx context.Context, resultIDs []in
 	return s.queries.GetPollingUnitResultScoresByResultIDs(ctx, resultIDs)
 }
 
+// AttachResultVideoInput carries video fields attached asynchronously after an EC8A submission succeeds.
+type AttachResultVideoInput struct {
+	ResultID               int64
+	UserID                 int64
+	ResultSheetVideoURL    string
+	ResultSheetVideoFileID *int64
+	VideoMetadata          json.RawMessage
+}
+
+// AttachResultVideo attaches a verification video to an existing EC8A submission owned by UserID.
+// Returns pgx.ErrNoRows when the result does not exist or does not belong to UserID.
+func (s *Service) AttachResultVideo(ctx context.Context, input AttachResultVideoInput) error {
+	videoCapturedAt, videoDeviceModel, videoMetadataBytes := utils.NormalizeAgentMediaMetadata(input.VideoMetadata)
+	rows, err := s.queries.AttachPollingUnitResultVideo(ctx, queries.AttachPollingUnitResultVideoParams{
+		ID:                     input.ResultID,
+		SubmittedBy:            utils.PgInt8FromInt64(input.UserID),
+		ResultSheetVideoUrl:    pgtype.Text{String: input.ResultSheetVideoURL, Valid: true},
+		ResultSheetVideoFileID: utils.PgInt8FromPositivePtr(input.ResultSheetVideoFileID),
+		VideoCapturedAt:        videoCapturedAt,
+		VideoDeviceModel:       videoDeviceModel,
+		VideoMetadata:          videoMetadataBytes,
+	})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
 // GetINECResultForFigures fetches the INEC EC8A result for an election and polling unit.
 func (s *Service) GetINECResultForFigures(ctx context.Context, electionID int32, pollingUnitID int32) (queries.InecPollingUnitResult, error) {
 	return s.queries.GetINECPollingUnitResultByElectionAndPU(ctx, queries.GetINECPollingUnitResultByElectionAndPUParams{

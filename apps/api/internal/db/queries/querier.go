@@ -21,6 +21,8 @@ type Querier interface {
 	ApproveAgentEarnings(ctx context.Context, id int64) (AgentEarning, error)
 	AssignPartyPosition(ctx context.Context, arg AssignPartyPositionParams) (PartyPositionAssignment, error)
 	AssignUserRole(ctx context.Context, arg AssignUserRoleParams) error
+	AttachCollationResultVideo(ctx context.Context, arg AttachCollationResultVideoParams) (int64, error)
+	AttachPollingUnitResultVideo(ctx context.Context, arg AttachPollingUnitResultVideoParams) (int64, error)
 	BackfillNationwideWonCounts(ctx context.Context, arg BackfillNationwideWonCountsParams) error
 	BackfillResultRollupLeaders(ctx context.Context, arg BackfillResultRollupLeadersParams) error
 	BatchUpdateLGAMongoIDs(ctx context.Context, arg BatchUpdateLGAMongoIDsParams) (int64, error)

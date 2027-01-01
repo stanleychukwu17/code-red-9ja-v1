@@ -20,6 +20,7 @@ import (
 	supervisorassignmentsservice "free9ja/api/internal/service/supervisor_assignments"
 	"free9ja/api/internal/utils"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -28,6 +29,7 @@ import (
 type PollingUnitResultsService interface {
 	HasSubmittedResult(ctx context.Context, electionID int32, partyID int16, pollingUnitID int32, userID int64) (bool, error)
 	SubmitResult(ctx context.Context, input pu_results.SubmitResultInput) (queries.PollingUnitResult, error)
+	AttachResultVideo(ctx context.Context, input pu_results.AttachResultVideoInput) error
 	ListResults(ctx context.Context, params queries.ListPollingUnitResultsParams) ([]queries.PollingUnitResult, error)
 	ListPollingUnitFinalResults(ctx context.Context, params queries.ListPollingUnitFinalResultsParams) ([]queries.ListPollingUnitFinalResultsRow, error)
 	GetLatestResultForFigures(ctx context.Context, electionID int32, partyID int16, pollingUnitID int32) (queries.PollingUnitResult, error)
@@ -43,6 +45,7 @@ type CollationResultsService interface {
 	GetCollationResultByID(ctx context.Context, id int64) (queries.CollationResult, error)
 	ListMyCollationResults(ctx context.Context, userID int64, electionGroupID int32) ([]queries.CollationResult, error)
 	GetLatestCollationResultForFigures(ctx context.Context, params queries.GetLatestCollationResultForFiguresParams) (queries.CollationResult, error)
+	AttachCollationResultVideo(ctx context.Context, input collation_results.AttachCollationResultVideoInput) error
 }
 
 type PollingUnitAssignmentsService interface {
@@ -419,6 +422,74 @@ func (h *Handler) SubmitResult(w http.ResponseWriter, r *http.Request) {
 
 	h.utils.RespondSuccess(w, http.StatusCreated, "Collation result submitted successfully", map[string]interface{}{
 		"result": collationResult,
+	})
+}
+
+// AttachResultVideo attaches a verification video to an existing EC8A or collation result owned by the caller.
+func (h *Handler) AttachResultVideo(w http.ResponseWriter, r *http.Request) {
+	claims, ok := apimiddleware.GetClaims(r)
+	if !ok {
+		h.utils.RespondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	// Read and check the result ID from the link
+	resultID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || resultID <= 0 {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid result id")
+		return
+	}
+
+	// Read the request body JSON
+	var req AttachResultVideoRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+
+	// Make sure the video link is valid
+	if err := h.validate.Struct(req); err != nil {
+		h.utils.RespondError(w, http.StatusBadRequest, "result_sheet_video_url must be a valid URL")
+		return
+	}
+
+	// Pick which table to update based on the form type
+	formType := strings.ToUpper(strings.TrimSpace(req.FormType))
+	switch formType {
+	case "", "EC8A":
+		// Attach video to a polling unit (EC8A) result
+		err = h.service.AttachResultVideo(r.Context(), pu_results.AttachResultVideoInput{
+			ResultID:               resultID,
+			UserID:                 claims.UserID,
+			ResultSheetVideoURL:    req.ResultSheetVideoURL,
+			ResultSheetVideoFileID: req.ResultSheetVideoFileID,
+			VideoMetadata:          req.VideoMetadata,
+		})
+	case "EC8B", "EC8C", "EC8D":
+		err = h.collationService.AttachCollationResultVideo(r.Context(), collation_results.AttachCollationResultVideoInput{
+			ResultID:               resultID,
+			UserID:                 claims.UserID,
+			ResultSheetVideoURL:    req.ResultSheetVideoURL,
+			ResultSheetVideoFileID: req.ResultSheetVideoFileID,
+			VideoMetadata:          req.VideoMetadata,
+		})
+	default:
+		h.utils.RespondError(w, http.StatusBadRequest, "form_type must be one of EC8A, EC8B, EC8C, EC8D")
+		return
+	}
+
+	// Send 404 if not found or not owned by this user, otherwise 500
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			h.utils.RespondError(w, http.StatusNotFound, "Result not found or not owned by user")
+			return
+		}
+		h.utils.RespondError(w, http.StatusInternalServerError, "Failed to attach video: "+err.Error())
+		return
+	}
+
+	h.utils.RespondSuccess(w, http.StatusOK, "Video attached successfully", map[string]interface{}{
+		"result_id": resultID,
 	})
 }
 

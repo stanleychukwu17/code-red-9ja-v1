@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attachPollingUnitResultVideo = `-- name: AttachPollingUnitResultVideo :execrows
+UPDATE polling_unit_results
+SET
+  result_sheet_video_url     = $1,
+  result_sheet_video_file_id = $2,
+  video_captured_at          = $3,
+  video_device_model         = $4,
+  video_metadata             = $5,
+  updated_at                 = NOW()
+WHERE id = $6
+  AND submitted_by = $7
+`
+
+type AttachPollingUnitResultVideoParams struct {
+	ResultSheetVideoUrl    pgtype.Text        `json:"result_sheet_video_url"`
+	ResultSheetVideoFileID pgtype.Int8        `json:"result_sheet_video_file_id"`
+	VideoCapturedAt        pgtype.Timestamptz `json:"video_captured_at"`
+	VideoDeviceModel       pgtype.Text        `json:"video_device_model"`
+	VideoMetadata          []byte             `json:"video_metadata"`
+	ID                     int64              `json:"id"`
+	SubmittedBy            pgtype.Int8        `json:"submitted_by"`
+}
+
+func (q *Queries) AttachPollingUnitResultVideo(ctx context.Context, arg AttachPollingUnitResultVideoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachPollingUnitResultVideo,
+		arg.ResultSheetVideoUrl,
+		arg.ResultSheetVideoFileID,
+		arg.VideoCapturedAt,
+		arg.VideoDeviceModel,
+		arg.VideoMetadata,
+		arg.ID,
+		arg.SubmittedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countDistinctSubmittedResultsForAssignment = `-- name: CountDistinctSubmittedResultsForAssignment :one
 SELECT COUNT(*)::int
 FROM polling_unit_results

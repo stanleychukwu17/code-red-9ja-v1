@@ -58,6 +58,21 @@ export type OutboxResultItem = {
   };
   imageMetadata?: ExtractedMediaMetadata;
   videoMetadata?: ExtractedMediaMetadata;
+  // Cached upload results so retries never re-upload already-stored files
+  uploadedImage?: {
+    file_id: number;
+    public_url: string;
+  };
+  uploadedVideo?: {
+    file_id: number;
+    public_url: string;
+  };
+  // Set once the sheet/image submission succeeds so the separate video lane can attach the video later
+  submittedResultId?: number;
+  videoSyncStatus?: "pending" | "syncing" | "failed";
+  videoRetryCount?: number;
+  videoLastError?: string;
+  nextVideoRetryAt?: number; // epoch ms backoff timestamp for automatic video retries
   createdAt: number;
   syncStatus: "pending" | "syncing" | "failed";
   retryCount: number;
@@ -259,6 +274,35 @@ export async function updateResultOutboxItemStatus(
       }
 
       const putReq = store.put(item);
+      putReq.onsuccess = () => resolve();
+      putReq.onerror = () => reject(putReq.error);
+    };
+
+    getReq.onerror = () => reject(getReq.error);
+  });
+}
+
+// Patch arbitrary fields on a queued result upload (e.g. cached uploadedImage/uploadedVideo or submittedResultId)
+export async function patchResultOutboxItem(
+  id: string,
+  patch: Partial<OutboxResultItem>,
+): Promise<void> {
+  const db = await openDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RESULTS_STORE_NAME, "readwrite");
+    const store = tx.objectStore(RESULTS_STORE_NAME);
+    const getReq = store.get(id);
+
+    getReq.onsuccess = () => {
+      const item = getReq.result as OutboxResultItem;
+      if (!item) {
+        resolve();
+        return;
+      }
+
+      const updated: OutboxResultItem = { ...item, ...patch };
+      const putReq = store.put(updated);
       putReq.onsuccess = () => resolve();
       putReq.onerror = () => reject(putReq.error);
     };

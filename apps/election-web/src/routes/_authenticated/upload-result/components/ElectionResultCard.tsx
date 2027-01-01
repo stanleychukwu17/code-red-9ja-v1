@@ -1,6 +1,6 @@
 import { Button } from "@repo/ui/components/button";
 import type { ResultFormType } from "#/lib/outbox-db";
-import { AlertTriangle, Camera, CheckCircle2, CloudUpload, Loader2, Video, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, CloudUpload, Loader2, Video, X } from "lucide-react";
 
 /** Represents a captured media file and its preview blob URL */
 export type MediaFile = {
@@ -82,10 +82,7 @@ export function ElectionResultCard({
       {/* Election title & status */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-base font-bold text-c-90">{election.name}</h3>
-          <span className="mt-1 inline-block rounded-md bg-sidebar-mobile px-2 py-0.5 text-[11px] font-bold text-c-80">
-            Form {formCodeLabel}
-          </span>
+          <h3 className="text-base font-bold text-c-90">Form {formCodeLabel}: {election.name}</h3>
         </div>
         {isSubmitted ? (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full shrink-0">
@@ -223,9 +220,15 @@ export function ElectionResultCard({
               type="button"
               disabled={isSubmittingThis}
               onClick={onToggleDisrupted}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
+              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-full h-10 px-4 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50
+               ${effectiveDisrupted ? "bg-black hover:bg-black/85" : "bg-rose-600 hover:bg-rose-700"
+                }`}
             >
-              <AlertTriangle className="size-3.5" />
+              {effectiveDisrupted ? (
+                <ArrowLeft className="size-3.5" />
+              ) : (
+                <AlertTriangle className="size-3.5" />
+              )}
               {effectiveDisrupted ? "Back to normal EC8A upload" : "Election did not end / Disrupted"}
             </button>
           )}
