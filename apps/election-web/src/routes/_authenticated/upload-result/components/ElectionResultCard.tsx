@@ -214,14 +214,15 @@ export function ElectionResultCard({
             </Button>
           </div>
 
-          {/* Toggle to report disrupted / unfinished election (PU EC8A only) */}
-          {isPollingUnitForm && (
+          {/* Toggle to report disrupted / unfinished election (PU EC8A only; hide once result media is picked) */}
+          {isPollingUnitForm && (effectiveDisrupted || (!media?.image && !media?.video)) && (
             <button
               type="button"
               disabled={isSubmittingThis}
               onClick={onToggleDisrupted}
-              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-full h-10 px-4 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50
-               ${effectiveDisrupted ? "bg-black hover:bg-black/85" : "bg-rose-600 hover:bg-rose-700"
+              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-full h-10 px-4 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${effectiveDisrupted
+                ? "bg-black/80 text-white hover:bg-black/90"
+                : "border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
                 }`}
             >
               {effectiveDisrupted ? (

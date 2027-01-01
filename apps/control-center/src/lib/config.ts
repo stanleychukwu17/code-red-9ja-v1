@@ -110,8 +110,10 @@ export const API_URL = {
 // Query keys
 // ============================================================================
 
-// Shared cache freshness duration (5 minutes) for results-uploaded and result-figures queries
+// How long fetched data stays fresh across control-center (5 minutes).
 export const RESULTS_STALE_TIME_MS = 5 * 60 * 1000;
+// How often control-center queries auto-refresh (2 minutes).
+export const RESULTS_REFETCH_INTERVAL_MS = 2 * 60 * 1000;
 
 export const QUERY_KEYS = {
   auth: {

@@ -11,7 +11,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
-import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
+import { QUERY_KEYS, RESULTS_REFETCH_INTERVAL_MS, RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { ensureQuerySuccess } from "#/lib/shared/query-utils";
 import { getFinalUploadedResults } from "#/lib/server/election-results";
 import { getPageHeader } from "#/lib/shared/meta";
@@ -63,6 +63,7 @@ function PollingUnitCanceledPage() {
     getNextPageParam: (lastPage) => (lastPage?.data?.has_more ? lastPage?.data?.next_cursor : undefined),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: RESULTS_STALE_TIME_MS,
+    refetchInterval: RESULTS_REFETCH_INTERVAL_MS,
   });
 
   // Watch the bottom of the list to trigger infinite pagination

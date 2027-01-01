@@ -5,7 +5,7 @@ import { useElection } from "#/hooks/useElection";
 import { useElectionGroup } from "#/hooks/useElectionGroup";
 import { useOperationalFilters } from "#/hooks/useOperationalFilters";
 import { useUserParty } from "#/hooks/useUserParty";
-import { QUERY_KEYS, RESULTS_STALE_TIME_MS } from "#/lib/config";
+import { QUERY_KEYS, RESULTS_REFETCH_INTERVAL_MS, RESULTS_STALE_TIME_MS } from "#/lib/config";
 import { getFlaggedSummary, type FlagCodeSummaryItem } from "#/lib/server/election-results";
 
 export const FLAG_CODE_LABELS: Record<string, string> = {
@@ -62,16 +62,7 @@ export function FlaggedSummarySidebar({
   const { party } = useUserParty();
   const { selectedGroup } = useElectionGroup();
   const { selectedElection } = useElection();
-  const {
-    stateId,
-    selectorType,
-    senatorialDistrictId,
-    federalConstituencyId,
-    stateConstituencyId,
-    lgaId,
-    wardId,
-    activeLocationLabel,
-  } = useOperationalFilters();
+  const { stateId, selectorType, senatorialDistrictId, federalConstituencyId, stateConstituencyId, lgaId, wardId, activeLocationLabel } = useOperationalFilters();
 
   const filters = {
     source,
@@ -97,6 +88,7 @@ export function FlaggedSummarySidebar({
     }),
     enabled: Boolean(party?.id && selectedGroup?.id && selectedElection?.id),
     staleTime: RESULTS_STALE_TIME_MS,
+    refetchInterval: RESULTS_REFETCH_INTERVAL_MS,
   });
 
   const summary = res?.data;
