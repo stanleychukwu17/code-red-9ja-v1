@@ -1,57 +1,13 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import {
-  PanelLeftClose,
-  PanelRightClose,
-  ChevronRight,
-  Menu,
-  Ellipsis,
-  LogIn,
-  UserPlus,
-  Sun,
-  Monitor,
-  Moon,
-  Settings,
-  LogOut,
-} from "lucide-react";
+import { PanelLeftClose, PanelRightClose, ChevronRight, Menu, Ellipsis, LogIn, UserPlus, Sun, Monitor, Moon, Settings, LogOut } from "lucide-react";
 import { useTheme, type ThemeMode } from "../../hooks/use-theme";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
-  SidebarProvider,
-  SidebarTrigger,
-  useSidebar,
-} from "../sidebar";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, SidebarTrigger, useSidebar } from "../sidebar";
 import { TooltipProvider } from "../tooltip";
 import { AppAvatar, Avatar, AvatarImage } from "../avatar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  PopoverHeader,
-  PopoverDescription,
-} from "../popover";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../dropdown-menu";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../collapsible";
+import { Popover, PopoverContent, PopoverTrigger, PopoverHeader, PopoverDescription } from "../popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../dropdown-menu";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../collapsible";
 import LogoIcon from "../../icons/logo-icon";
 import { Button } from "../button";
 import { cn } from "../../lib/utils";
@@ -228,7 +184,7 @@ export function AppSidebar({
         />
 
         {/* Primary navigation list */}
-        <SidebarContent className="gap-0 overflow-visible">
+        <SidebarContent className="min-h-0 flex-1 gap-0 overflow-y-auto overflow-x-hidden group-data-[collapsible=icon]:overflow-visible">
           <SidebarGroup className="p-0">
             <SidebarMenu className="space-y-0.5">
               {items.map((item) => (
@@ -244,7 +200,7 @@ export function AppSidebar({
 
         {/* Footer profile & auth controls */}
         {showSidebarFooter && (
-          <SidebarFooter className="py-4 px-0">
+          <SidebarFooter className="shrink-0 py-4 px-0">
             <ProfilePicture
               userDetails={userDetails}
               onLogout={onLogout}
